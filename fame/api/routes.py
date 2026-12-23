@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import delete, func, literal_column, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from fame import clock
@@ -684,7 +684,7 @@ async def delete_me(me: Me, db: DB):
 async def diagnostics(me: Me, db: DB):
     """Agregados del motor, sin contenido de conversaciones. Solo en desarrollo."""
     since = clock.now() - timedelta(hours=24)
-    pct = lambda col: func.percentile_cont([0.5, 0.95, 0.99]).within_group(col)  # noqa: E731
+    pct = lambda col: func.percentile_cont(literal_column("array[0.5, 0.95, 0.99]")).within_group(col)  # noqa: E731
     out = {}
     for purpose, n, total, ttft, tps, ctx, cached, mem in await db.execute(
         select(

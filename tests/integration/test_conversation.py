@@ -408,3 +408,21 @@ async def test_typing_is_visible_while_a_slow_model_writes(make_client, worker, 
 
     assert await eventually(typing_before_reply), "debe verse «escribiendo» mientras el modelo sigue generando"
     assert len(await c.wait_reply(cid, 1)) == 1
+
+
+async def test_every_read_endpoint_works_with_real_data(make_client, worker, llm):
+    """Recorre todos los GET de la API tras una conversación: ninguno puede fallar en silencio."""
+    c = await make_client()
+    cid = await c.chat()
+    await c.talk(cid, "holaa")
+    ids = {"conversation_id": cid, "character_id": str(character_uuid("mia"))}
+    spec = (await c.http.get("/openapi.json")).json()["paths"]
+    checked = 0
+    for path, ops in spec.items():
+        if "get" in ops and path.startswith("/v1"):
+            r = await c.http.get(path.format(**ids))
+            assert r.status_code == 200, f"{path} -> {r.status_code} {r.text[:200]}"
+            checked += 1
+    assert checked >= 13
+    d = (await c.http.get("/v1/diagnostics")).json()
+    assert d["generations"]["reply"]["count"] >= 1 and len(d["generations"]["reply"]["inference_ms"]) == 3
