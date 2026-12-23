@@ -13,13 +13,15 @@ Revisión hecha por el propio equipo de desarrollo (Claude) sobre el código. No
 | Subir de etapa o hacerse PRO desde el cliente | Esos campos no existen en la API; los esquemas rechazan claves desconocidas | intento de modificarlos |
 | Romance con menores | Solo con `adult_verified` del servicio de identidad y opt-in; una señal de minoría de edad lo cierra | mensajes con señales y sin verificación |
 | Inyección en el mensaje o en recuerdos | Texto neutralizado y tratado como datos; la salida se filtra por fugas; el modelo no tiene herramientas | intentos de extraer el prompt |
-| Abuso | Límites por minuto (acceso, solicitudes, mensajes), tamaño de cuerpo, mensajes pendientes, conversaciones por usuario | superación de cada límite |
+| Abuso | Límites por minuto (acceso, solicitudes, mensajes), tamaño de cuerpo, mensajes pendientes, conversaciones por usuario | contador y tamaños en pruebas; 429 real de acceso en Compose. Los topes de mensajes pendientes y de conversaciones no tienen prueba propia |
 | Exponer el modelo | Red interna de Docker sin puertos; el cliente se niega a usar hosts públicos | host público rechazado |
 | XSS en el Studio | Solo `textContent`, CSP `'self'` | HTML hostil en nombre y mensaje, en navegador real (`studio_controls.cjs`) |
 | Dependencia emocional | Se rechazan respuestas que culpan, retienen o fingen ser humanas; ante la pregunta directa, reconoce ser IA | casos de validación |
 | Crisis | Tarjeta fija con Línea de la Vida y 911, fuera del control del modelo | frases de crisis |
 
 El contenedor corre sin privilegios (uid 10001), con sistema de archivos de solo lectura y sin capacidades.
+
+`pip-audit` sobre las dependencias de producción (23 de diciembre de 2026): ninguna vulnerabilidad conocida. Las imágenes de Docker no se analizaron.
 
 ## Riesgos que quedan
 
