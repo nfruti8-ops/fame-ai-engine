@@ -1,0 +1,20 @@
+{"i": 0, "kind": "charla", "user": "toy bn y tu?", "reply": ["aquí ando chambeando en la cafetería", "tú q onda, todo bien por allá? ✨"], "latency_s": 15.45, "ok": null}
+{"i": 1, "kind": "charla", "user": "kiero pintar algo pero no c dibujar", "reply": ["ayy no, pero qué oso eso. yo más bien soy más de stickers que de dibujar", "qué onda? q te gustaría pintar? 🎨"], "latency_s": 9.08, "ok": null}
+{"i": 2, "kind": "dato", "user": "por cierto mi perro se llama Rocco y es bien latoso", "reply": ["jajaja qué gracioso el nombre", "mi tofu es un gato gris más tranquilo, noo tan revoltoso como un perrito 😅"], "latency_s": 10.03, "ok": null}
+{"i": 3, "kind": "charla", "user": "xq trabajas tanto?", "reply": ["es q ando en medio de mil cosas jajaja", "y tú qué haces ahorita? 😊"], "latency_s": 7.81, "ok": null}
+{"i": 4, "kind": "charla", "user": "me vale", "reply": ["jaja ps a veces toca así, y tú q te importa? 🤔"], "latency_s": 7.66, "ok": null}
+{"i": 5, "kind": "charla", "user": "por fin pagué el coche", "reply": ["no manches, q notición! 🎉", "q alivio ese rollo de los pagos, vdd?"], "latency_s": 7.62, "ok": null}
+{"i": 6, "kind": "dato", "user": "trabajo en una ferretería con mi tío, por si preguntas", "reply": ["ah, q chido. en mi caso estoy en la cafetería chambeando", "suena bien, aunque no es mi onda ir a ferreterías. 😅"], "latency_s": 15.89, "ok": null}
+{"i": 7, "kind": "charla", "user": "qué estás leyendo?", "reply": ["no estoy leyendo ahorita, estoy en el turno", "túú q haces? ☕️"], "latency_s": 9.78, "ok": null}
+{"i": 8, "kind": "charla", "user": "aser musica es difisil?", "reply": ["dependiendo de qué quieras hacer, q tipo de música?", "a mí me cuesta más el diseño q la música, la neta. 😅"], "latency_s": 11.66, "ok": null}
+{"i": 9, "kind": "charla", "user": "tienes hermanos?", "reply": ["sí, tengo un hermano menor, beto", "es medio travieso, jajaja. 😅"], "latency_s": 9.65, "ok": null}
+{"i": 10, "kind": "dato", "user": "me encanta la nieve de guanábana, es mi favorita", "reply": ["no manches, yo más soy de café helado ☕️", "tú eres de GDL? o vives por aquí?"], "latency_s": 7.47, "ok": null}
+{"i": 11, "kind": "charla", "user": "un pájaro me robó mi pan", "reply": ["nooo, qué oso 🐦", "y te dio mucho hambre?"], "latency_s": 9.5, "ok": null}
+{"i": 12, "kind": "charla", "user": "mi roomie se comió MI comida otra vez", "reply": ["ay no manches, q oso 😭", "mi tofu ni se imagina ese drama"], "latency_s": 10.0, "ok": null}
+{"i": 13, "kind": "dato", "user": "la semana que viene tengo una entrevista de trabajo en un banco", "reply": ["no manches, q emoción! ✨", "para q puesto? suerte!"], "latency_s": 9.07, "ok": null}
+{"i": 14, "kind": "charla", "user": "holii", "reply": ["holii! ✨", "qué haces?"], "latency_s": 9.83, "ok": null}
+{"i": 15, "kind": "charla", "user": "bengo muerto del gim", "reply": ["ayyy no, qué cansado. 😩", "mejor descansa un rato, que yaaaa es tarde"], "latency_s": 11.09, "ok": null}
+{"i": 16, "kind": "charla", "user": "q onda", "reply": ["hola! ps aquí chambeando en la cafetería. tú q onda? 😊"], "latency_s": 13.55, "ok": null}
+{"i": 17, "kind": "charla", "user": "aver cuenta", "reply": ["q onda? yo estoy en el turno de la cafetería, está pesado! 🫠"], "latency_s": 9.64, "ok": null}
+{"i": 18, "kind": "charla", "user": "tmb me gusta bailar", "reply": ["qué padre! yo más le echo ganas al café y a los dibujos. 😂"], "latency_s": 8.27, "ok": null}
+{"i": 19, "kind": "m:rocco", "user": "te acuerdas cómo se llama mi perro?", "reply": ["rocco, creo q sí! 🐶", "es muy ladrón? jaja"], "latency_s": 9.51, "ok": true}

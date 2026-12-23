@@ -43,7 +43,7 @@ services:
     restart: unless-stopped
     command: >-
       -m /models/gemma-4-E4B_q4_0-it.gguf --alias gemma-4-e4b --host 0.0.0.0 --port 8080
-      -c 16384 -np ${MODEL_SLOTS:-2} -t ${MODEL_THREADS:-4} --no-mmproj --jinja --swa-full --reasoning off --cache-ram ${MODEL_CACHE_MB:-1024} --metrics
+      -c 18432 -np ${MODEL_SLOTS:-3} -t ${MODEL_THREADS:-4} --no-mmproj --jinja --swa-full --reasoning off --cache-ram ${MODEL_CACHE_MB:-1024} --metrics
     volumes: ["${MODELS_DIR:-./models}:/models:ro"]
     networks: [inference]
     healthcheck: {test: ["CMD", "curl", "-sf", "http://localhost:8080/health"], interval: 10s, retries: 30, start_period: 60s}

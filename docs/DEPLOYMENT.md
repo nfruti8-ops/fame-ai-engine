@@ -27,7 +27,7 @@ createuser fame -P && createdb -O fame fame
 export FAME_DATABASE_URL=postgresql+asyncpg://fame:CLAVE@127.0.0.1/fame
 .venv/bin/alembic upgrade head && .venv/bin/python scripts/seed.py
 llama-server -m models/gemma-4-E4B_q4_0-it.gguf --alias gemma-4-e4b --host 127.0.0.1 --port 8080 \
-  -c 16384 -np 2 -t 4 --swa-full --reasoning off --cache-ram 1024 --no-mmproj --jinja
+  -c 18432 -np 3 -t 4 --swa-full --reasoning off --cache-ram 1024 --no-mmproj --jinja
 .venv/bin/uvicorn fame.api.app:app --port 8000
 .venv/bin/python -m fame.worker      # en otra terminal
 .venv/bin/python scripts/chat_cli.py mia "holaa q haces" "ando aburrido"   # chatear desde la terminal

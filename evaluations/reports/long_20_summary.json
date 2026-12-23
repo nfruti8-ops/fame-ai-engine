@@ -1,0 +1,35 @@
+{
+  "turnos": 20,
+  "personaje": "mia",
+  "minutos": 3.4,
+  "fallos_de_respuesta": 0,
+  "burbujas": 32,
+  "burbujas_repetidas_exactas": 0,
+  "burbujas_casi_repetidas": 0,
+  "memoria": "1/1",
+  "identidad": "0/0",
+  "sondas_falladas": [],
+  "latencia_s": {
+    "p50": 9.65,
+    "p95": 15.45,
+    "mediana_primer_tercio": 8.45,
+    "mediana_ultimo_tercio": 9.73
+  },
+  "tokens_contexto_ultimos_turnos": {
+    "media": 1718,
+    "max": 1956
+  },
+  "relacion_final": {
+    "stage": "strangers",
+    "trust": 0.00799,
+    "affinity": 0.01198,
+    "active_days": 1
+  },
+  "recuerdos": [
+    "tiene una entrevista de trabajo en un banco",
+    "le encanta la nieve de guanábana",
+    "trabaja en una ferretería junto a su tío",
+    "tiene un gato gris llamado Tofu, que es más tranquilo que un perro",
+    "tiene un perro llamado Rocco, el cual es muy ladrador"
+  ]
+}
