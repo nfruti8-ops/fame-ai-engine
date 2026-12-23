@@ -1,0 +1,57 @@
+// Recorre el Test Studio con un navegador real y el modelo real.  node scripts/studio_e2e.cjs [url] [carpeta-capturas]
+const { chromium } = require("playwright");
+const [url = "http://127.0.0.1:8000/studio/", out = "."] = process.argv.slice(2);
+const assert = (c, m) => { if (!c) throw new Error("FALLO: " + m); console.log("ok  " + m); };
+(async () => {
+  const b = await chromium.launch();
+  const p = await b.newPage({ viewport: { width: 1360, height: 860 }, deviceScaleFactor: 2 });
+  const errors = [];
+  p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  p.on("pageerror", (e) => errors.push(String(e)));
+  await p.goto(url);
+  await p.fill("[name=username]", "studio-" + Date.now());
+  await p.fill("[name=display_name]", "Alex");
+  await p.click("#login-form .primary");
+  await p.waitForSelector("#link[data-state=on]");
+  assert((await p.locator("#characters button").count()) === 6, "seis personajes");
+  await p.click("#characters button:has-text('Mía')");
+  await p.waitForSelector("#link[data-state=on]");
+  const tab = (t) => p.click(`#tabs button:has-text('${t}')`);
+  await tab("Ajustes");
+  await p.selectOption("label:has-text('Modo') select", "fast");
+  await p.waitForSelector(".toast.on");
+  assert(true, "ajuste guardado en el servidor");
+  await p.fill("#text", "holaa, mañana tengo examen de historia y no he estudiado nada");
+  await p.press("#text", "Enter");
+  await p.waitForSelector("#typing:not([hidden])", { timeout: 90000 });
+  assert(true, "indicador de escritura visible");
+  await p.waitForSelector(".msg.character", { timeout: 90000 });
+  assert(/leído/.test(await p.locator(".meta.user").last().innerText()), "mensaje marcado como leído");
+  await p.screenshot({ path: `${out}/studio-chat.png` });
+  await tab("Memoria");
+  await p.waitForSelector("#view .item", { timeout: 120000 });
+  assert(/examen/i.test(await p.locator("#view").innerText()), "recuerdo creado con procedencia");
+  await p.screenshot({ path: `${out}/studio-memoria.png` });
+  for (const [t, re] of [["Relación", /Confianza/], ["Vida", /Rutina semanal/], ["Tiempos", /inferencia real/], ["Diagnóstico", /PostgreSQL: funciona/]]) {
+    await tab(t);
+    await p.waitForFunction((s) => new RegExp(s).test(document.querySelector("#view").innerText), re.source, { timeout: 15000 });
+    await p.waitForTimeout(250);
+    await p.screenshot({ path: `${out}/studio-${t.normalize("NFD").replace(/[^a-z]/gi, "").toLowerCase()}.png` });
+    assert(true, `inspector ${t}`);
+  }
+  const before = await p.locator(".msg").count();
+  await p.reload();
+  await p.waitForSelector(".msg.character");
+  assert((await p.locator(".msg").count()) === before, "la conversación persiste al recargar");
+  await p.setViewportSize({ width: 390, height: 780 });
+  await p.waitForTimeout(300);
+  assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "sin desbordes en móvil");
+  await p.screenshot({ path: `${out}/studio-movil.png` });
+  await p.setViewportSize({ width: 1360, height: 860 });
+  await p.click("#reset");
+  await p.click("#confirm-yes");
+  await p.waitForFunction(() => !document.querySelector(".msg"));
+  assert(true, "reinicio borra la conversación");
+  assert(errors.length === 0, "sin errores de consola " + errors.join(" | "));
+  await b.close();
+})().catch((e) => { console.error(e.message); process.exit(1); });

@@ -1,0 +1,15 @@
+# Inferencia con GPU NVIDIA y vLLM. NO probado en el entorno donde se construyó el proyecto (no tenía GPU).
+#   docker compose -f compose.yaml -f infra/deployment/compose.gpu.yaml up -d
+services:
+  model:
+    image: vllm/vllm-openai:latest  # fija aquí el digest que valides
+    command: >-
+      --model google/gemma-4-12B-it --served-model-name gemma-4-12b --host 0.0.0.0 --port 8080
+      --max-model-len 8192 --gpu-memory-utilization 0.90 --enable-prefix-caching --max-num-seqs 64
+    environment: {HF_HOME: /models/hf, HF_HUB_OFFLINE: "1"}  # descarga los pesos antes, con red
+    volumes: ["${MODELS_DIR:-./models}:/models"]
+    deploy:
+      resources: {reservations: {devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]}}
+  api: &llm
+    environment: {FAME_LLM_MODEL: gemma-4-12b, FAME_LLM_STRUCTURED: json_schema, FAME_LLM_MAX_CONCURRENCY: "48"}
+  worker: *llm

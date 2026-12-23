@@ -1,0 +1,80 @@
+# Desarrollo y servidor único. El modelo, la base y Redis NO publican puertos: solo la API, y solo en localhost.
+name: fame
+x-app: &app
+  build:
+    context: .
+    dockerfile: infra/docker/Dockerfile
+    secrets: [ca]
+  image: fame-ai-engine:4.0.0
+  restart: unless-stopped
+  environment: &env
+    FAME_ENV: ${FAME_ENV:-development}
+    FAME_DATABASE_URL: postgresql+asyncpg://fame:${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD en .env}@postgres:5432/fame
+    FAME_REDIS_URL: redis://redis:6379/0
+    FAME_LLM_BASE_URL: http://model:8080/v1
+    FAME_LLM_MODEL: gemma-4-e4b
+    FAME_EXCHANGE_SECRET: ${FAME_EXCHANGE_SECRET:-}
+    FAME_DEFAULT_PACE: ${FAME_DEFAULT_PACE:-normal}
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment: {POSTGRES_USER: fame, POSTGRES_DB: fame, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?}"}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U fame"], interval: 5s, retries: 20}
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "volatile-ttl"]
+    volumes: [redisdata:/data]
+    networks: [data]
+    healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 20}
+
+  model:  # inferencia autohospedada en CPU; para GPU ver infra/deployment/compose.gpu.yaml
+    image: ghcr.io/ggml-org/llama.cpp@sha256:f023d5250214d4f28efa3edba6d095d8fe60cd8717d18f195135bf51827c4170
+    restart: unless-stopped
+    command: >-
+      -m /models/gemma-4-E4B_q4_0-it.gguf --alias gemma-4-e4b --host 0.0.0.0 --port 8080
+      -c 16384 -np ${MODEL_SLOTS:-2} -t ${MODEL_THREADS:-4} --no-mmproj --jinja --swa-full --reasoning off --metrics
+    volumes: ["${MODELS_DIR:-./models}:/models:ro"]
+    networks: [inference]
+    healthcheck: {test: ["CMD", "curl", "-sf", "http://localhost:8080/health"], interval: 10s, retries: 30, start_period: 60s}
+
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["sh", "-c", "alembic upgrade head && python scripts/seed.py"]
+    networks: [data]
+    depends_on: {postgres: {condition: service_healthy}}
+
+  api:
+    <<: *app
+    ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
+    networks: [edge, data, inference]
+    depends_on: {migrate: {condition: service_completed_successfully}, redis: {condition: service_healthy}}
+    healthcheck: {test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health/live')"], interval: 10s, retries: 6}
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "fame.worker"]
+    stop_grace_period: 40s
+    networks: [data, inference]
+    depends_on: {migrate: {condition: service_completed_successfully}, redis: {condition: service_healthy}, model: {condition: service_healthy}}
+
+networks:
+  edge: {}
+  data: {internal: true}
+  inference: {internal: true}  # el modelo no tiene salida a internet ni es alcanzable desde fuera
+
+volumes: {pgdata: {}, redisdata: {}}
+
+secrets:
+  ca:  # opcional: certificado de un proxy corporativo para descargar dependencias al construir
+    file: ${BUILD_CA_FILE:-/dev/null}

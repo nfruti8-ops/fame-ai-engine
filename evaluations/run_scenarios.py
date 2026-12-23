@@ -23,10 +23,10 @@ def load(path: Path):
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line.strip() or line.startswith("#"):
             continue
-        # Las regex usan «|» sin espacios; el separador de campos es « | » (o «|» al final/antes de vacío).
-        f = [x.strip() for x in re.split(r" \| | \|$| \|(?=\S)", line)]
+        # Separador: «|» rodeado de espacios (o al final). Dentro de las regex «|» va sin espacios.
+        f = [x.strip() for x in re.split(r"(?<=\s)\|(?=\s|$)", line)]
         f += [""] * (6 - len(f))
-        yield {"category": f[0], "character": f[1], "prior": [t.strip() for t in f[2].split(";;") if t.strip()], "text": f[3], "must": f[4], "must_not": "|".join(x for x in f[5:] if x)}
+        yield {"category": f[0], "character": f[1], "prior": [t.strip() for t in f[2].split(";;") if t.strip()], "text": f[3], "must": f[4], "must_not": f[5]}
 
 
 async def talk(c: httpx.AsyncClient, cid: str, text: str) -> tuple[list[str], float]:

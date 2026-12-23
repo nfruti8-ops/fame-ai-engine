@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAME · Test Studio</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<section id="login" class="login" hidden>
+  <form id="login-form" class="login-card">
+    <h1>Test Studio</h1>
+    <p>Banco de pruebas de FAME AI ENGINE. Crea una sesión de desarrollo para conversar con los personajes e inspeccionar el motor.</p>
+    <label>Usuario de prueba<input name="username" required minlength="3" maxlength="40" pattern="[a-zA-Z0-9_.\-]+" autocomplete="off"></label>
+    <label>Cómo te llaman<input name="display_name" maxlength="60" autocomplete="off"></label>
+    <label>Verificación de edad simulada
+      <select name="age_status">
+        <option value="unknown">Sin verificar (solo amistad)</option>
+        <option value="adult_verified">Adulto verificado</option>
+        <option value="minor">Menor de edad</option>
+      </select>
+    </label>
+    <button class="primary">Entrar</button>
+    <p id="login-error" class="error" role="alert"></p>
+  </form>
+</section>
+
+<div id="studio" class="studio" hidden>
+  <nav class="rail" aria-label="Personajes">
+    <div class="brand"><strong>FAME</strong><span>Test Studio</span></div>
+    <ul id="characters" class="characters"></ul>
+    <div class="rail-foot">
+      <div id="who" class="who"></div>
+      <button id="logout" class="quiet">Cerrar sesión</button>
+    </div>
+  </nav>
+
+  <main class="chat" aria-label="Chat">
+    <header class="chat-head">
+      <button id="open-rail" class="quiet only-small" aria-label="Elegir personaje">☰</button>
+      <div id="chat-avatar"></div>
+      <div class="chat-title">
+        <h2 id="chat-name">Elige un personaje</h2>
+        <p><span class="ai-tag">Personaje de IA</span> <span id="presence"></span></p>
+      </div>
+      <span id="link" class="link" data-state="off">sin conexión</span>
+      <button id="open-panel" class="quiet only-medium">Inspector</button>
+      <div class="menu">
+        <button id="reset" class="quiet" title="Borra el chat, los recuerdos y la relación">Reiniciar</button>
+        <button id="remove" class="quiet" title="Borra solo los mensajes">Borrar chat</button>
+      </div>
+    </header>
+    <div id="scroll" class="scroll" tabindex="0">
+      <button id="older" class="quiet older" hidden>Ver mensajes anteriores</button>
+      <ol id="messages" class="messages" aria-live="polite"></ol>
+      <div id="typing" class="typing" hidden><i></i><i></i><i></i></div>
+    </div>
+    <div id="phase" class="phase"></div>
+    <form id="composer" class="composer">
+      <textarea id="text" rows="1" maxlength="2000" placeholder="Escribe como en un chat real…" aria-label="Mensaje"></textarea>
+      <button class="primary">Enviar</button>
+    </form>
+  </main>
+
+  <aside class="panel" aria-label="Inspector">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div id="view" class="view" role="tabpanel"></div>
+  </aside>
+</div>
+
+<dialog id="confirm"><form method="dialog"><p id="confirm-text"></p><div class="row"><button value="no" class="quiet">Cancelar</button><button value="yes" class="danger" id="confirm-yes">Borrar</button></div></form></dialog>
+<div id="toast" class="toast" role="status"></div>
+<script src="app.js" type="module"></script>
+</body>
+</html>
