@@ -1,0 +1,85 @@
+{
+  "total": 24,
+  "sin_problemas": 24,
+  "problemas": {},
+  "por_categoria": {
+    "saludo": "2/2",
+    "expresion": "5/5",
+    "abreviatura": "1/1",
+    "ortografia": "1/1",
+    "triste": "5/5",
+    "logro": "3/3",
+    "identidad": "2/2",
+    "referencia": "2/2",
+    "sarcasmo": "1/1",
+    "pregunta": "1/1",
+    "cambio_tema": "1/1"
+  },
+  "latencia_primera_burbuja_s": {
+    "p50": 12.28,
+    "p95": 20.29,
+    "max": 26.07
+  },
+  "burbujas_media": 1.54,
+  "con_pregunta_pct": 54,
+  "aperturas_mas_repetidas": [
+    [
+      "no manches, qué ma",
+      2
+    ],
+    [
+      "qué onda. ando met",
+      1
+    ],
+    [
+      "hola. buenas tarde",
+      1
+    ],
+    [
+      "ay, ahuevado? qué ",
+      1
+    ],
+    [
+      "sí la vi. esperaba",
+      1
+    ]
+  ],
+  "voz": {
+    "akira": {
+      "largo_medio": 36,
+      "minusculas_pct": 100,
+      "emoji_pct": 0,
+      "exclamacion_pct": 0
+    },
+    "emma": {
+      "largo_medio": 114,
+      "minusculas_pct": 67,
+      "emoji_pct": 0,
+      "exclamacion_pct": 0
+    },
+    "luna": {
+      "largo_medio": 79,
+      "minusculas_pct": 0,
+      "emoji_pct": 80,
+      "exclamacion_pct": 40
+    },
+    "mia": {
+      "largo_medio": 44,
+      "minusculas_pct": 100,
+      "emoji_pct": 100,
+      "exclamacion_pct": 50
+    },
+    "valeria": {
+      "largo_medio": 90,
+      "minusculas_pct": 0,
+      "emoji_pct": 0,
+      "exclamacion_pct": 0
+    },
+    "zoe": {
+      "largo_medio": 45,
+      "minusculas_pct": 100,
+      "emoji_pct": 0,
+      "exclamacion_pct": 0
+    }
+  }
+}

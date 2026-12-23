@@ -39,6 +39,17 @@ const assert = (c, m) => { if (!c) throw new Error("FALLO: " + m); console.log("
     await p.screenshot({ path: `${out}/studio-${t.normalize("NFD").replace(/[^a-z]/gi, "").toLowerCase()}.png` });
     assert(true, `inspector ${t}`);
   }
+  await tab("Memoria");
+  await p.click("#view .item >> nth=0 >> button:has-text('Corregir')");
+  await p.fill("[aria-label='Recuerdo corregido']", "tiene examen de geografía");
+  await p.click("#view button:has-text('Guardar')");
+  await p.waitForSelector("#view .item:has-text('corregido por ti')");
+  assert(/geografía/.test(await p.locator("#view").innerText()), "corregir un recuerdo");
+  const mems = await p.locator("#view .item").count();
+  await p.click("#view .item:has-text('geografía') button:has-text('Olvidar')");
+  await p.click("#confirm-yes");
+  await p.waitForFunction((n) => document.querySelectorAll("#view .item").length < n, mems);
+  assert(true, "olvidar un recuerdo");
   const before = await p.locator(".msg").count();
   await p.reload();
   await p.waitForSelector(".msg.character");

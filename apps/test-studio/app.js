@@ -7,7 +7,7 @@ const h = (tag, props = {}, ...kids) => {
     if (k === "class") el.className = v;
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else if (k === "css") for (const [p, x] of Object.entries(v)) el.style.setProperty(p, x);
-    else if (k in el && typeof v !== "string") el[k] = v;
+    else if (k in el && (typeof v !== "string" || (k === "value" && tag === "textarea"))) el[k] = v; // textarea ignora el atributo value
     else el.setAttribute(k, v);
   }
   el.append(...kids.flat(9).filter((x) => x != null && x !== false));
