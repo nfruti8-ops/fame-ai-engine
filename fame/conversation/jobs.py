@@ -55,7 +55,7 @@ async def cancel_turns(db: AsyncSession, conversation_id: uuid.UUID) -> None:
     )
 
 
-async def claim(db: AsyncSession, limit: int, kinds: list[str] | None = None) -> list[Job]:
+async def claim(db: AsyncSession, limit: int, kinds: list[str] | None = None, *, oldest_first: bool = False) -> list[Job]:
     """Reclama trabajos vencidos, incluidos los de workers caídos (arrendamiento expirado)."""
     now = clock.real_now()
     q = (
@@ -66,7 +66,7 @@ async def claim(db: AsyncSession, limit: int, kinds: list[str] | None = None) ->
                 (Job.status == "running") & (Job.lease_until < now),
             )
         )
-        .order_by(Job.priority, Job.run_at)
+        .order_by(*((Job.run_at,) if oldest_first else (Job.priority, Job.run_at)))
         .limit(limit)
         .with_for_update(skip_locked=True)
     )

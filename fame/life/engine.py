@@ -218,10 +218,16 @@ def day_label(when: datetime, now_local: datetime) -> str:
     return known.get(d) or f"el {WEEKDAYS[when.astimezone(now_local.tzinfo).weekday()]}"
 
 
+def spoken_time(t: datetime) -> str:
+    """«4:15 de la tarde»: un modelo pequeño ignora «16:15» y dice «qué temprano»."""
+    part = "madrugada" if t.hour < 6 else "mañana" if t.hour < 12 else "tarde" if t.hour < 19 else "noche"
+    return f"{t.hour % 12 or 12}:{t:%M} de la {part}"
+
+
 def describe(state: LifeState) -> str:
     """Hechos canónicos que el modelo puede mencionar."""
     n = state.local_time
-    lines = [f"Para ti son las {n:%H:%M} del {WEEKDAYS[n.weekday()]} {n.day}/{n.month}. Ahora mismo: {state.activity}."]
+    lines = [f"Para ti son las {spoken_time(n)} del {WEEKDAYS[n.weekday()]} {n.day}/{n.month}. Ahora mismo: {state.activity}."]
     past = [e for e in state.recent if e.shareable][-2:]
     if past:
         lines.append("Te pasó hace poco: " + "; ".join(f"{day_label(e.starts_at, n)}, {e.title} ({e.outcome})" for e in past) + ".")
@@ -229,7 +235,7 @@ def describe(state: LifeState) -> str:
     if nxt:
         lines.append(
             "Tienes planeado: "
-            + "; ".join(f"{day_label(e.starts_at, n)} a las {e.starts_at.astimezone(n.tzinfo):%H:%M}, {e.title}" for e in nxt)
+            + "; ".join(f"{day_label(e.starts_at, n)} a las {spoken_time(e.starts_at.astimezone(n.tzinfo))}, {e.title}" for e in nxt)
             + "."
         )
     return " ".join(lines)

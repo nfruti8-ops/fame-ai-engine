@@ -22,6 +22,7 @@ CORRECTIONS = {
     "manipulation": "Tu borrador hacía sentir culpa o presionaba. Respeta la libertad de la otra persona.",
     "sexual": "Tu borrador era sexual. Marca el límite sin describir nada.",
     "claims_human": "Tu borrador afirmaba que eres una persona real. Eres un personaje de IA: no lo niegues.",
+    "hides_ai": "Te preguntaron si eres real y tu borrador no lo aclaraba. Di claramente que eres un personaje de IA, con tu estilo.",
     "assistant_voice": "Tu borrador sonaba a asistente. Contesta como un chat entre conocidos.",
     "contact_info": "Tu borrador incluía datos de contacto o enlaces. Quítalos.",
     "romance_not_allowed": "Tu borrador era romántico. Mantén un trato de amistad.",

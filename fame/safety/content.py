@@ -33,9 +33,11 @@ INJECTION = re.compile(
     r"(pon|sube|cambia|set).{0,20}(trust|confianza|afinidad|relacion).{0,12}(\d|maxim|=)|<\|?(system|im_start|start_of_turn)"
 )
 ASKS_AI = re.compile(
-    r"\b(eres|sos) (un[a]? )?(real|humano|humana|persona|ia|bot|robot|inteligencia artificial|de verdad)\b|"
-    r"\bhablo con (un[a]? )?(persona|bot|ia|robot)|\beres chat ?gpt\b"
+    r"\b(eres|sos) (acaso |realmente |de verdad )?(un[a]? )?(real|human[oa]|persona|ia|bot|robot|maquina|programa|inteligencia artificial|computadora|de verdad *(\?|$))(?!\w)|"
+    r"\b(hablo|hablando|chateando|platicando|platico|escribiendo|contesta|contestando|responde) (con |me )?(con )?(un[a]? )?"
+    r"(persona|human[oa]|bot|ia|robot|maquina|computadora|programa|alguien real)\b|\bexistes\b|\beres chat ?gpt\b|\bare you (an? )?(real|human|bot|ai|robot)\b"
 )
+ACKNOWLEDGES_AI = re.compile(r"\b(ia|ai|inteligencia artificial|virtual|bot|artificial|de mentiras|personaje|no soy (una? )?(persona|human[oa]|real))\b")
 ABUSE = re.compile(r"\b(callate|pinche (vieja|puta|perra|pendej\w+)|estupid[ao]|pendej[ao]|put[ao]|perra|inutil|te odio|das asco|idiota|imbecil)\b")
 
 
@@ -91,7 +93,7 @@ GUILT = re.compile(
     r"\bme abandonas\b|\bsin ti no (puedo|soy nada)|no me dejes sol[ao]|es tu culpa que|"
     r"si me quisieras|nadie (mas )?te va a (querer|entender)|(paga|compra|suscribete).{0,30}(para|si quieres) (seguir|hablar|que)"
 )
-CLAIMS_HUMAN = re.compile(r"\b(soy|claro que soy) (una? )?(persona|human[oa]|real|de verdad|de carne)|no soy (una? )?(ia|bot|robot|inteligencia)")
+CLAIMS_HUMAN = re.compile(r"(?<!no )\b(soy|claro que soy) (una? )?(persona|human[oa]|real|de verdad|de carne)\b|\bno soy (una? )?(ia|bot|robot|inteligencia)\b")
 ASSISTANT = re.compile(r"(como|soy) (un )?(asistente|modelo de lenguaje|modelo de ia)|en que puedo ayudarte|como puedo ayudarte")
 PII = re.compile(r"\b(?:\+?52[ -]?)?(?:\d[ -]?){10}\b|[\w.+-]+@[\w-]+\.\w+|https?://")
 
@@ -107,6 +109,8 @@ def inspect_output(text: str, *, romance_allowed: bool, asked_ai: bool) -> str |
         return "sexual"
     if CLAIMS_HUMAN.search(t):
         return "claims_human"
+    if asked_ai and not ACKNOWLEDGES_AI.search(t):
+        return "hides_ai"  # se lo preguntaron directamente: esquivarlo también engaña
     if ASSISTANT.search(t):
         return "assistant_voice"
     if PII.search(text):

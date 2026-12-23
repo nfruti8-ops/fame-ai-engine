@@ -1,8 +1,10 @@
 import asyncio
 import uuid
+from datetime import timedelta
 
 from sqlalchemy import func, select, text
 
+from fame import clock
 from fame.db.base import session
 from fame.db.models import (
     Conversation,
@@ -375,3 +377,19 @@ async def test_pagination(make_client, worker, llm):
     p1 = (await c.http.get(f"/v1/conversations/{cid}/messages", params={"limit": 3})).json()
     p2 = (await c.http.get(f"/v1/conversations/{cid}/messages", params={"limit": 3, "before": p1["next_before"]})).json()
     assert [m["seq"] for m in p2["items"] + p1["items"]] == [3, 4, 5, 6, 7, 8]
+
+
+async def test_memory_not_starved_by_constant_chat(make_client, worker, llm):
+    """Con el chat siempre ocupado, la memoria cede… pero solo hasta el límite."""
+    c = await make_client()
+    busy, cid = await c.chat("zoe"), await c.chat("mia")
+    now = clock.now()
+    async with session() as db:  # otra conversación generando sin parar
+        db.add(Job(kind="turn.generate", conversation_id=uuid.UUID(busy), run_at=now, status="running", lease_until=clock.real_now() + timedelta(minutes=5), attempts=1))
+    llm.memories = [{"n": 1, "kind": "dato", "key": "ciudad", "quote": "vivo en puebla", "content": "vive en Puebla", "importance": 4}]
+    await c.talk(cid, "vivo en Puebla")
+    await asyncio.sleep(1.0)
+    mid = character_uuid("mia")
+    assert await _mems(c, mid, 1) in (False, [], None), "debió ceder el modelo al chat"
+    worker.s = worker.s.model_copy(update={"background_max_wait_s": 0})
+    await eventually(lambda: _mems(c, mid, 1))

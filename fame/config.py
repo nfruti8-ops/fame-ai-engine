@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     worker_poll_ms: int = 150
     job_lease_s: int = 180
     job_max_attempts: int = 4
+    background_max_wait_s: int = 45  # la memoria cede ante el chat, pero no más de esto
 
     # Funciones adultas: desactivadas salvo decisión explícita del operador
     adult_intimacy_enabled: bool = False

@@ -88,8 +88,9 @@ async def main() -> None:
     a.add_argument("--out", default="scenarios")
     a.add_argument("--concurrency", type=int, default=2)
     a.add_argument("--only")
+    a.add_argument("--dataset", default="scenarios_es_mx.txt")
     o = a.parse_args()
-    items = [s for s in load(ROOT / "datasets" / "scenarios_es_mx.txt") if not o.only or s["category"] in o.only.split(",")]
+    items = [s for s in load(ROOT / "datasets" / o.dataset) if not o.only or s["category"] in o.only.split(",")]
     sem, rows = asyncio.Semaphore(o.concurrency), []
 
     async def one(i: int, s: dict) -> None:

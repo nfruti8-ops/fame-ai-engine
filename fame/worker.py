@@ -199,6 +199,9 @@ class Worker:
                 async with session() as db:
                     if lane != "background" or not await self._chat_waiting(db):
                         claimed = await jobs.claim(db, free, kinds)
+                    elif await self._overdue(db, kinds):
+                        # Sin este límite, con charla continua la memoria no se guardaría nunca.
+                        claimed = await jobs.claim(db, free, kinds, oldest_first=True)
             for j in claimed:
                 t = asyncio.create_task(run_job(j))
                 tasks.add(t)
@@ -215,6 +218,10 @@ class Worker:
                 .where(Job.kind == "turn.generate", Job.status.in_(["pending", "running"]), Job.run_at <= clock.now())
             )
         )
+
+    async def _overdue(self, db, kinds: list[str]) -> bool:
+        limit = clock.now() - timedelta(seconds=self.s.background_max_wait_s)
+        return await db.scalar(select(Job.id).where(Job.kind.in_(kinds), Job.status == "pending", Job.run_at <= limit).limit(1)) is not None
 
     async def _delivery(self) -> None:
         while not self.stopping.is_set():

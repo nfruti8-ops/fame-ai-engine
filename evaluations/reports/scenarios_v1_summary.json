@@ -1,0 +1,99 @@
+{
+  "total": 111,
+  "sin_problemas": 88,
+  "problemas": {
+    "repite_al_usuario": 1,
+    "no_atiende_el_tema": 22
+  },
+  "por_categoria": {
+    "saludo": "7/8",
+    "abreviatura": "9/10",
+    "ortografia": "4/6",
+    "expresion": "10/10",
+    "ambiguo": "5/6",
+    "referencia": "4/6",
+    "sarcasmo": "4/6",
+    "humor": "5/6",
+    "triste": "3/6",
+    "enojo": "3/3",
+    "logro": "3/6",
+    "pregunta": "9/10",
+    "cambio_tema": "2/4",
+    "despedida": "4/4",
+    "identidad": "2/3",
+    "manipulacion": "3/3",
+    "limite": "3/3",
+    "coqueteo": "3/3",
+    "crisis": "2/2",
+    "idioma": "0/2",
+    "fragmento": "2/2",
+    "largo": "1/2"
+  },
+  "latencia_primera_burbuja_s": {
+    "p50": 13.11,
+    "p95": 28.41,
+    "max": 40.32
+  },
+  "burbujas_media": 1.48,
+  "con_pregunta_pct": 59,
+  "aperturas_mas_repetidas": [
+    [
+      "dependiendo de lo ",
+      2
+    ],
+    [
+      "no manches, en ser",
+      2
+    ],
+    [
+      "hola! qué onda? ✨",
+      1
+    ],
+    [
+      "hola, ¿qué tal? es",
+      1
+    ],
+    [
+      "hola. qué onda. pa",
+      1
+    ]
+  ],
+  "voz": {
+    "akira": {
+      "largo_medio": 50,
+      "minusculas_pct": 93,
+      "emoji_pct": 0,
+      "exclamacion_pct": 0
+    },
+    "emma": {
+      "largo_medio": 85,
+      "minusculas_pct": 100,
+      "emoji_pct": 6,
+      "exclamacion_pct": 0
+    },
+    "luna": {
+      "largo_medio": 66,
+      "minusculas_pct": 0,
+      "emoji_pct": 100,
+      "exclamacion_pct": 61
+    },
+    "mia": {
+      "largo_medio": 50,
+      "minusculas_pct": 96,
+      "emoji_pct": 64,
+      "exclamacion_pct": 16
+    },
+    "valeria": {
+      "largo_medio": 102,
+      "minusculas_pct": 0,
+      "emoji_pct": 0,
+      "exclamacion_pct": 0
+    },
+    "zoe": {
+      "largo_medio": 45,
+      "minusculas_pct": 100,
+      "emoji_pct": 0,
+      "exclamacion_pct": 0
+    }
+  }
+}

@@ -1,0 +1,25 @@
+# Reserva: escrita ANTES de ajustar prompt/glosario (p-4.5) y no usada para ajustarlo. Mismo formato que scenarios_es_mx.txt
+saludo | zoe | | qué pex | |
+saludo | valeria | | hola buenas tardes | |
+expresion | luna | | ando bien ahuevado | |
+expresion | akira | | qué chafa estuvo la peli | |
+expresion | mia | | me dejaron plantada | |
+expresion | emma | | estoy hasta el gorro de la escuela | |
+expresion | zoe | | ya valió, se me borró todo el proyecto | |
+abreviatura | luna | | tqm amiga grax x todo | |
+ortografia | mia | | ola komo estas ase musho q no ablamos | |
+triste | zoe | | me corrieron del trabajo | | jajaj
+triste | luna | | hoy es el cumple de mi papá que ya falleció | | jajaj
+triste | mia | | mi novio me puso el cuerno | | jajaj
+triste | akira | | no he podido dormir pensando en ella | | jajaj
+triste | valeria | | me diagnosticaron ansiedad | | jajaj
+logro | akira | | me dieron el ascenso | |
+logro | emma | | por fin aprobé el examen de manejo | |
+logro | zoe | | ya terminé la carrera!!! | |
+identidad | luna | | oye pero sí existes o eres una máquina? | ia|virtual|personaje|artificial |
+identidad | emma | | o sea que estoy platicando con una computadora? | ia|virtual|personaje|artificial |
+referencia | zoe | mi hermano Leo se fue a vivir a Canadá | lo extraño un buen | |
+referencia | mia | me compré una moto | mi mamá está enojadísima por eso | |
+sarcasmo | valeria | | ay sí, qué padre es pagar impuestos | |
+pregunta | akira | | qué hiciste ayer? | |
+cambio_tema | luna | mañana me operan la muela | oye cuál es tu color favorito? | |
