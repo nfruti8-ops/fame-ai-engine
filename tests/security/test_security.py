@@ -31,7 +31,7 @@ async def test_every_v1_route_requires_auth(make_client):
                 continue
             url = path
             for p in ("conversation_id", "character_id", "memory_id", "initiative_id"):
-                url = url.replace("{%s}" % p, x)
+                url = url.replace(f"{{{p}}}", x)
             for method in ops:
                 r = await h.request(method, url, json={})
                 assert r.status_code == 401, f"{method} {path} -> {r.status_code}"
