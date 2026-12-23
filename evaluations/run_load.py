@@ -7,6 +7,7 @@ import argparse
 import asyncio
 import json
 import time
+import uuid
 
 import httpx
 from run_scenarios import ROOT, new_chat
@@ -38,10 +39,12 @@ async def user(api: str, slug: str, stop: float, rows: list, k: int) -> None:
             t0 = time.perf_counter()
             row = {"ok": False}
             try:
-                r = await c.post(f"/v1/conversations/{cid}/messages", json={"text": f"{SAY[(i + k) % len(SAY)]}", "client_message_id": f"{k}-{i}"})
+                r = await c.post(f"/v1/conversations/{cid}/messages", json={"text": f"{SAY[(i + k) % len(SAY)]}", "client_message_id": uuid.uuid4().hex})
                 row["post_s"] = time.perf_counter() - t0
                 done = r.status_code != 202
                 row["error"] = f"http {r.status_code}" if done else None
+                if r.status_code in (401, 422):
+                    raise SystemExit(f"petición mal formada, medición inválida: {r.text[:200]}")
                 while not done and time.perf_counter() - t0 < 120:
                     p = (await c.get(f"/v1/conversations/{cid}/events", params={"after": cur, "wait": 20})).json()
                     cur = p["cursor"]
@@ -55,7 +58,7 @@ async def user(api: str, slug: str, stop: float, rows: list, k: int) -> None:
                             row["ok"] = done = True
                 if not done:
                     row["error"] = "timeout"
-            except httpx.HTTPError as e:
+            except (httpx.HTTPError, json.JSONDecodeError) as e:
                 row["error"] = type(e).__name__
             row["end"] = time.perf_counter()
             rows.append(row)

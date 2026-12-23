@@ -426,3 +426,19 @@ async def test_every_read_endpoint_works_with_real_data(make_client, worker, llm
     assert checked >= 13
     d = (await c.http.get("/v1/diagnostics")).json()
     assert d["generations"]["reply"]["count"] >= 1 and len(d["generations"]["reply"]["inference_ms"]) == 3
+
+
+async def test_many_people_open_the_same_character_at_once(make_client, llm):
+    """Caso real de la prueba de carga: interbloqueo en la ficha y más de 100 lecturas en espera agotaban Redis."""
+    cs = [await make_client() for _ in range(24)]
+    chars = [x["id"] for x in (await cs[0].http.get("/v1/characters")).json()]
+    for mid in chars[:4]:  # el PRIMER mensaje crea la relación (bloquea la ficha) y además toca simular su vida
+        cids = [(await c.http.post("/v1/conversations", json={"character_id": mid})).json()["id"] for c in cs]
+        async with session() as db:
+            await db.execute(text("update characters set last_simulated_at = last_simulated_at - interval '5 minutes'"))
+        rs = await asyncio.gather(*(c.say(i, "hola") for c, i in zip(cs, cids, strict=True)))
+        assert {r.status_code for r in rs} == {202}
+    cid = await cs[0].chat()
+    waits = await asyncio.gather(*(cs[0].http.get(f"/v1/conversations/{cid}/events", params={"after": "9999999999999-0", "wait": 1}) for _ in range(130)), return_exceptions=True)
+    bad = [w for w in waits if isinstance(w, Exception) or w.status_code != 200]
+    assert not bad, f"{len(bad)} de 130 lecturas en espera fallaron: {bad[0]!r}"

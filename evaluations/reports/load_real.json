@@ -1,0 +1,93 @@
+{
+  "tipo": "modelo real",
+  "niveles": [
+    {
+      "conversaciones_simultaneas": 1,
+      "duracion_s": 80.3,
+      "turnos": 8,
+      "errores": 0,
+      "tasa_error_pct": 0.0,
+      "tipos_error": [],
+      "turnos_por_s": 0.1,
+      "burbujas_por_s": 0.187,
+      "primera_burbuja_s": {
+        "p50": 9.813,
+        "p95": 14.718,
+        "p99": 14.718
+      },
+      "post_aceptado_s": {
+        "p50": 0.023,
+        "p95": 0.025,
+        "p99": 0.025
+      },
+      "cpu_maquina_pct": 93,
+      "ram_usada_pico_mb": 5692
+    },
+    {
+      "conversaciones_simultaneas": 2,
+      "duracion_s": 88.7,
+      "turnos": 10,
+      "errores": 0,
+      "tasa_error_pct": 0.0,
+      "tipos_error": [],
+      "turnos_por_s": 0.113,
+      "burbujas_por_s": 0.147,
+      "primera_burbuja_s": {
+        "p50": 21.103,
+        "p95": 24.256,
+        "p99": 24.256
+      },
+      "post_aceptado_s": {
+        "p50": 0.024,
+        "p95": 0.049,
+        "p99": 0.049
+      },
+      "cpu_maquina_pct": 96,
+      "ram_usada_pico_mb": 5725
+    },
+    {
+      "conversaciones_simultaneas": 4,
+      "duracion_s": 93.4,
+      "turnos": 10,
+      "errores": 0,
+      "tasa_error_pct": 0.0,
+      "tipos_error": [],
+      "turnos_por_s": 0.107,
+      "burbujas_por_s": 0.171,
+      "primera_burbuja_s": {
+        "p50": 27.549,
+        "p95": 49.93,
+        "p99": 49.93
+      },
+      "post_aceptado_s": {
+        "p50": 0.036,
+        "p95": 0.099,
+        "p99": 0.099
+      },
+      "cpu_maquina_pct": 96,
+      "ram_usada_pico_mb": 5805
+    },
+    {
+      "conversaciones_simultaneas": 8,
+      "duracion_s": 115.0,
+      "turnos": 18,
+      "errores": 0,
+      "tasa_error_pct": 0.0,
+      "tipos_error": [],
+      "turnos_por_s": 0.157,
+      "burbujas_por_s": 0.235,
+      "primera_burbuja_s": {
+        "p50": 44.629,
+        "p95": 57.94,
+        "p99": 57.94
+      },
+      "post_aceptado_s": {
+        "p50": 0.033,
+        "p95": 0.128,
+        "p99": 0.128
+      },
+      "cpu_maquina_pct": 96,
+      "ram_usada_pico_mb": 5798
+    }
+  ]
+}

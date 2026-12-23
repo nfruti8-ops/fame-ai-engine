@@ -155,10 +155,17 @@ async def ensure_world(db: AsyncSession, character: Character, now: datetime) ->
 
 async def get_state(db: AsyncSession, character: Character, now: datetime) -> LifeState:
     if character.last_simulated_at is None or now - character.last_simulated_at >= timedelta(minutes=1):
-        # Bloqueo solo cuando toca simular: dos peticiones no rellenan el mismo hueco dos veces.
-        locked = await db.get(Character, character.id, with_for_update=True, populate_existing=True)
-        assert locked is not None
-        await ensure_world(db, locked, now)
+        # Simula uno solo. NO KEY UPDATE convive con las claves foráneas de otras transacciones y SKIP LOCKED evita esperar:
+        # con FOR UPDATE, dos primeros mensajes simultáneos al mismo personaje se interbloqueaban.
+        first_time = character.last_simulated_at is None
+        locked = await db.scalar(
+            select(Character)
+            .where(Character.id == character.id)
+            .with_for_update(key_share=True, skip_locked=not first_time)
+            .execution_options(populate_existing=True)
+        )
+        if locked is not None:
+            await ensure_world(db, locked, now)
     tz = ZoneInfo(character.timezone)
     local = now.astimezone(tz)
     blocks = list(await db.scalars(select(CharacterSchedule).where(CharacterSchedule.character_id == character.id)))

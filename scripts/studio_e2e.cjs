@@ -31,13 +31,14 @@ const assert = (c, m) => { if (!c) throw new Error("FALLO: " + m); console.log("
   await tab("Memoria");
   await p.waitForSelector("#view .item", { timeout: 120000 });
   assert(/examen/i.test(await p.locator("#view").innerText()), "recuerdo creado con procedencia");
+  assert(!/\b(false|undefined|null|NaN)\b/.test(await p.locator("#view").innerText()), "memoria sin valores rotos");
   await p.screenshot({ path: `${out}/studio-memoria.png` });
   for (const [t, re] of [["Relación", /Confianza/], ["Vida", /Rutina semanal/], ["Tiempos", /inferencia real/], ["Diagnóstico", /PostgreSQL: funciona/]]) {
     await tab(t);
     await p.waitForFunction((s) => new RegExp(s).test(document.querySelector("#view").innerText), re.source, { timeout: 15000 });
     await p.waitForTimeout(250);
     await p.screenshot({ path: `${out}/studio-${t.normalize("NFD").replace(/[^a-z]/gi, "").toLowerCase()}.png` });
-    assert(true, `inspector ${t}`);
+    assert(!/\b(false|undefined|null|NaN|Invalid Date|\[object)/.test(await p.locator("#view").innerText()), `inspector ${t}, sin valores rotos`);
   }
   await tab("Memoria");
   await p.click("#view .item >> nth=0 >> button:has-text('Corregir')");

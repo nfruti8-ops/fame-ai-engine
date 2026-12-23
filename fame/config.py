@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     rate_auth_per_min: int = 20
     max_pending_user_messages: int = 12
     max_conversations_per_user: int = 50
+    max_live_chats: int = 2000  # chats abiertos a la vez por proceso de API (una conexión de Redis cada uno)
 
     # Conversación
     default_pace: Literal["instant", "fast", "normal", "realistic"] = "normal"

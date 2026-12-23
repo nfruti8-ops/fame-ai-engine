@@ -14,6 +14,7 @@ from fame.config import get_settings
 
 log = logging.getLogger("fame.events")
 _redis: Redis | None = None
+_waiting: Redis | None = None
 MAXLEN, TTL_S = 1000, 7 * 86400
 
 
@@ -21,16 +22,26 @@ def redis() -> Redis:
     global _redis
     if _redis is None:
         _redis = Redis.from_url(
-            get_settings().redis_url, decode_responses=True, socket_timeout=35, socket_connect_timeout=3
-        )  # socket_timeout > espera máxima del sondeo largo (25 s)
+            get_settings().redis_url, decode_responses=True, socket_timeout=10, socket_connect_timeout=3, max_connections=300
+        )
     return _redis
 
 
+def _waiting_redis() -> Redis:
+    """Conexiones aparte para lecturas en espera: cada chat abierto ocupa una y no debe dejar sin conexión a lo demás."""
+    global _waiting
+    if _waiting is None:
+        s = get_settings()
+        _waiting = Redis.from_url(s.redis_url, decode_responses=True, socket_timeout=35, socket_connect_timeout=3, max_connections=s.max_live_chats)
+    return _waiting
+
+
 async def close() -> None:
-    global _redis
-    if _redis is not None:
-        await _redis.aclose()
-    _redis = None
+    global _redis, _waiting
+    for r in (_redis, _waiting):
+        if r is not None:
+            await r.aclose()
+    _redis = _waiting = None
 
 
 def stream_key(conversation_id: uuid.UUID) -> str:
@@ -53,8 +64,7 @@ async def publish(conversation_id: uuid.UUID, items: list[tuple[str, dict[str, A
 
 
 async def read(conversation_id: uuid.UUID, after: str, block_ms: int | None = None, count: int = 100):
-    # `redis` usa un pool: cada lectura bloqueante ocupa una conexión solo mientras espera.
-    res = await redis().xread({stream_key(conversation_id): after}, count=count, block=block_ms)
+    res = await (_waiting_redis() if block_ms else redis()).xread({stream_key(conversation_id): after}, count=count, block=block_ms)
     if not res:
         return []
     return [{"id": i, "type": f["type"], "data": json.loads(f["data"])} for i, f in res[0][1]]
