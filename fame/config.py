@@ -59,7 +59,7 @@ class Settings(BaseSettings):
     default_pace: Literal["instant", "fast", "normal", "realistic"] = "normal"
     turn_debounce_ms: int = 900
     worker_poll_ms: int = 150
-    job_lease_s: int = 180
+    job_lease_s: int = 30  # el worker lo renueva mientras vive; si muere, otro retoma el trabajo pasado este tiempo
     job_max_attempts: int = 4
     background_max_wait_s: int = 45  # la memoria cede ante el chat, pero no más de esto
 

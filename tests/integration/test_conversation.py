@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import func, select, text
 
 from fame import clock
+from fame.config import get_settings
 from fame.db.base import session
 from fame.db.models import (
     Conversation,
@@ -167,7 +168,7 @@ async def test_invalid_plan_is_regenerated_with_correction(make_client, worker, 
     assert g.attempts == 3 and g.detail["rejections"] == ["invalid_json", "manipulation"]
 
 
-async def test_restart_recovers_pending_work(make_client, llm):
+async def test_restart_recovers_pending_work(make_client, clean_jobs, llm):
     """Se mata al worker con trabajo a medias: otro worker lo retoma sin perder ni duplicar."""
     c = await make_client()
     cid = await c.chat()
@@ -442,3 +443,23 @@ async def test_many_people_open_the_same_character_at_once(make_client, llm):
     waits = await asyncio.gather(*(cs[0].http.get(f"/v1/conversations/{cid}/events", params={"after": "9999999999999-0", "wait": 1}) for _ in range(130)), return_exceptions=True)
     bad = [w for w in waits if isinstance(w, Exception) or w.status_code != 200]
     assert not bad, f"{len(bad)} de 130 lecturas en espera fallaron: {bad[0]!r}"
+
+
+async def test_long_job_keeps_its_lease(make_client, clean_jobs, llm, monkeypatch):
+    """Con arrendamiento corto, una generación lenta no debe ser retomada por otro worker."""
+    monkeypatch.setattr(get_settings(), "job_lease_s", 1)
+    ws = [Worker(), Worker()]
+    ts = [asyncio.create_task(w.run()) for w in ws]
+    try:
+        c = await make_client()
+        cid = await c.chat()
+        llm.delay = 3.5
+        await c.say(cid, "holaa")
+        await c.wait_reply(cid, 1)
+        async with session() as db:
+            j = await db.scalar(select(Job).where(Job.conversation_id == uuid.UUID(cid), Job.kind == "turn.generate"))
+        assert j.attempts == 1 and len(llm.prompts) == 1
+    finally:
+        for w in ws:
+            w.stopping.set()
+        await asyncio.gather(*ts)

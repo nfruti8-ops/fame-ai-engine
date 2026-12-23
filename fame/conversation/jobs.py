@@ -80,6 +80,11 @@ async def claim(db: AsyncSession, limit: int, kinds: list[str] | None = None, *,
     return jobs
 
 
+async def renew(db: AsyncSession, ids: list[uuid.UUID]) -> None:
+    until = clock.real_now() + timedelta(seconds=get_settings().job_lease_s)
+    await db.execute(update(Job).where(Job.id.in_(ids), Job.status == "running").values(lease_until=until))
+
+
 async def finish(db: AsyncSession, job_id: uuid.UUID, status: str = "done", error: str | None = None) -> None:
     await db.execute(
         update(Job)

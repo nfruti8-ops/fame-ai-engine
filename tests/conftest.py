@@ -105,13 +105,18 @@ async def llm(_db):
 
 
 @pytest.fixture
-async def worker(llm):
+async def clean_jobs(llm):
+    """Sin trabajos sobrantes de otras pruebas ni reloj adelantado."""
     clock.set_offset(0)
     await events.redis().delete(clock.OFFSET_KEY)
     async with session() as db:
         await db.execute(text("delete from jobs"))
         await db.execute(text("update character_world_events set status='planned'"))
         await db.execute(text("update characters set last_simulated_at=null"))
+
+
+@pytest.fixture
+async def worker(clean_jobs):
     w = Worker()
     t = asyncio.create_task(w.run())
     yield w

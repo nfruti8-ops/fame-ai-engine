@@ -9,6 +9,7 @@ iniciativa -> planificación y envío espontáneo
 import asyncio
 import logging
 import signal
+import uuid
 from datetime import timedelta
 
 from sqlalchemy import delete, func, or_, select
@@ -183,6 +184,7 @@ class Worker:
         self.stopping = asyncio.Event()
         self.s = get_settings()
         self.running: dict[str, set[asyncio.Task]] = {"turns": set(), "background": set()}
+        self.held: set[uuid.UUID] = set()
 
     async def _sleep(self, seconds: float) -> None:
         try:
@@ -203,7 +205,9 @@ class Worker:
                         # Sin este límite, con charla continua la memoria no se guardaría nunca.
                         claimed = await jobs.claim(db, free, kinds, oldest_first=True)
             for j in claimed:
+                self.held.add(j.id)
                 t = asyncio.create_task(run_job(j))
+                t.add_done_callback(lambda _, i=j.id: self.held.discard(i))
                 tasks.add(t)
                 t.add_done_callback(tasks.discard)
             if not claimed:
@@ -241,6 +245,17 @@ class Worker:
                 last_purge = clock.real_now()
             await self._sleep(3 if self.s.dev_tools else 20)
 
+    async def _renew(self) -> None:
+        """Sigue renovando durante el apagado ordenado, hasta que no quede trabajo en curso."""
+        while not self.stopping.is_set() or self.held:
+            if self.held:
+                async with session() as db:
+                    await jobs.renew(db, list(self.held))
+            if self.stopping.is_set():
+                await asyncio.sleep(min(1, self.s.job_lease_s / 3))
+            else:
+                await self._sleep(self.s.job_lease_s / 3)
+
     async def _clock(self) -> None:
         while not self.stopping.is_set():
             await clock.refresh(events.redis(), self.s.dev_tools)
@@ -261,6 +276,7 @@ class Worker:
         turns = max(4, self.s.llm_max_concurrency * 2)
         async with asyncio.TaskGroup() as tg:
             tg.create_task(self._guarded(self._clock))
+            tg.create_task(self._guarded(self._renew))
             tg.create_task(self._guarded(self._delivery))
             tg.create_task(self._guarded(self._lane, "turns", ["turn.read", "turn.generate"], turns))
             tg.create_task(self._guarded(self._lane, "background", ["memory.extract", "conversation.summarize"], 1))
