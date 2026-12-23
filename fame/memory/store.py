@@ -165,7 +165,9 @@ def render(r: Recalled, tz: ZoneInfo, now: datetime) -> str:
     who = "Tú le contaste" if m.source == "character_said" else "La otra persona"
     when = f" [{'fue' if m.event_at < now else 'es'} {day_label(m.event_at, local)}]" if m.event_at else ""
     doubt = " (no lo confirmó: no lo des por hecho)" if m.certainty == "inferred" else ""
-    return f"{who}: {m.content}{when}{doubt}"
+    # La cita evita que un resumen impreciso («latoso» → «ladrador») se convierta en un hecho.
+    quote = f" (dijo: «{m.evidence[:90]}»)" if m.source == "user_said" and m.evidence else ""
+    return f"{who}: {m.content}{when}{quote}{doubt}"
 
 
 async def mark_followed_up(db: AsyncSession, ids: list[uuid.UUID]) -> None:

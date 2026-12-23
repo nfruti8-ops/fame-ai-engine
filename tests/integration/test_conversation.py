@@ -1,6 +1,6 @@
 import asyncio
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import func, select, text
 
@@ -242,7 +242,8 @@ async def test_reminder_is_sent_even_without_initiative(make_client, worker, llm
     cid = await c.chat()
     await c.talk(cid, "recuérdame mañana a las 5 pm comprar croquetas")
     llm.plans = [["oye, las croquetas!"]]
-    await c.http.post("/v1/dev/clock", json={"hours": 36})
+    due = datetime.fromisoformat((await c.http.get("/v1/initiatives")).json()[0]["due_at"])
+    await c.http.post("/v1/dev/clock", json={"hours": (due - clock.now()).total_seconds() / 3600 + 0.05})  # sirve a cualquier hora del día
 
     async def got():
         return [x for x in await c.messages(cid) if x["trigger"] == "initiative"]
