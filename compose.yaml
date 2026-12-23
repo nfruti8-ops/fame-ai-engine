@@ -15,6 +15,7 @@ x-app: &app
     FAME_LLM_MODEL: gemma-4-e4b
     FAME_EXCHANGE_SECRET: ${FAME_EXCHANGE_SECRET:-}
     FAME_DEFAULT_PACE: ${FAME_DEFAULT_PACE:-normal}
+    FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}  # uvicorn: de quién se acepta X-Forwarded-For
   read_only: true
   tmpfs: [/tmp]
   cap_drop: [ALL]
@@ -42,7 +43,7 @@ services:
     restart: unless-stopped
     command: >-
       -m /models/gemma-4-E4B_q4_0-it.gguf --alias gemma-4-e4b --host 0.0.0.0 --port 8080
-      -c 16384 -np ${MODEL_SLOTS:-2} -t ${MODEL_THREADS:-4} --no-mmproj --jinja --swa-full --reasoning off --metrics
+      -c 16384 -np ${MODEL_SLOTS:-2} -t ${MODEL_THREADS:-4} --no-mmproj --jinja --swa-full --reasoning off --cache-ram ${MODEL_CACHE_MB:-1024} --metrics
     volumes: ["${MODELS_DIR:-./models}:/models:ro"]
     networks: [inference]
     healthcheck: {test: ["CMD", "curl", "-sf", "http://localhost:8080/health"], interval: 10s, retries: 30, start_period: 60s}

@@ -6,6 +6,7 @@ from importlib.resources import files
 
 import yaml
 
+from fame.personality.profile import Profile
 from fame.safety.content import fold
 
 LOSS = re.compile(
@@ -21,6 +22,12 @@ WIN = re.compile(
     r"por fin (\w+ )?(pague|termine|aprobe|acabe|logre|pude)|(ya )?termine (la|mi) (carrera|tesis|primer\w* \w+)|me gradue|"
     r"subi \d+|me saque un (9|10)|no me mori|lo logre|quede en)\b"
 )
+ABOUT_YOU = [  # (pregunta sobre el personaje, dato de su ficha)
+    (re.compile(r"\b(donde vives|de donde (eres|sos)|en (que|q) ciudad|por donde vives|donde andas viviendo)\b"), "vives en {city}; no menciones otra ciudad como tuya"),
+    (re.compile(r"\b(cuantos anos tienes|(que|q) edad tienes|tu edad)\b"), "tienes {age} años"),
+    (re.compile(r"\b(te dedicas|(en )?(que|q) (trabajas|estudias|chambeas)|tu (trabajo|chamba))\b"), "{occupation}"),
+    (re.compile(r"\b(como te llamas|tu nombre|quien eres)\b"), "te llamas {name}"),
+]
 EN = re.compile(r"\b(the|you|are|what|hey|hello|do|like|is|my|how|have|i'm|im|this|that|with|and|not|don't|it's)\b")
 ES = re.compile(r"\b(que|de|la|el|no|y|en|me|mi|es|un|una|por|con|lo|te|se|ya|q)\b")
 
@@ -29,6 +36,13 @@ ES = re.compile(r"\b(que|de|la|el|no|y|en|me|mi|es|un|una|por|con|lo|te|se|ya|q)
 def _glossary() -> list[tuple[re.Pattern[str], str]]:
     raw = files("fame.conversation").joinpath("glossary_es_mx.yaml").read_text(encoding="utf-8")
     return [(re.compile(p), meaning) for p, meaning in yaml.safe_load(raw)]
+
+
+def self_facts(texts: list[str], profile: Profile) -> list[str]:
+    """Si preguntan un dato de la ficha, se repite junto al mensaje: a un modelo pequeño se le olvida."""
+    t = fold("\n".join(texts))
+    facts = [f.format(city=profile.city, age=profile.age, occupation=profile.occupation, name=profile.name) for p, f in ABOUT_YOU if p.search(t)]
+    return ["Te preguntan por ti. Dato exacto: " + "; ".join(facts) + "."] if facts else []
 
 
 def hints(texts: list[str], *, crisis: bool = False) -> list[str]:

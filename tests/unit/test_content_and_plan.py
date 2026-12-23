@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from fame.conversation.cues import hints
+from fame.conversation.cues import hints, self_facts
 from fame.conversation.orchestrator import BACKCHANNEL
 from fame.conversation.planner import PlanRejected, parse_plan
 from fame.db.models import Message
@@ -147,3 +147,10 @@ def test_cues(text, expected):
 @pytest.mark.parametrize("text", ["holaa qué haces?", "qué comida te gusta?", "ya me voy a dormir", "me like", "jajaja sale", "mi vecino es bien mala onda"])
 def test_cues_stay_quiet(text):
     assert not hints([text]), hints([text])
+
+
+def test_self_facts_and_foreign_symbols():
+    # Casos reales: Mía dijo vivir en Coyoacán y una burbuja terminó en «】，».
+    assert "Guadalajara" in self_facts(["y tú dónde vives?"], MIA)[0]
+    assert not self_facts(["vivo en Puebla"], MIA)
+    assert _plan(["q te apetece comer?】，"]).messages[0].text == "q te apetece comer?"

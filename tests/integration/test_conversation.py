@@ -393,3 +393,17 @@ async def test_memory_not_starved_by_constant_chat(make_client, worker, llm):
     assert await _mems(c, mid, 1) in (False, [], None), "debió ceder el modelo al chat"
     worker.s = worker.s.model_copy(update={"background_max_wait_s": 0})
     await eventually(lambda: _mems(c, mid, 1))
+
+
+async def test_typing_is_visible_while_a_slow_model_writes(make_client, worker, llm):
+    c = await make_client()
+    cid = await c.chat()
+    llm.delay = 2.5
+    await c.say(cid, "holaa")
+
+    async def typing_before_reply():
+        evs = (await c.http.get(f"/v1/conversations/{cid}/events")).json()["events"]
+        return any(e["type"] == "character.state" and e["data"]["phase"] == "TYPING" for e in evs) and llm.active
+
+    assert await eventually(typing_before_reply), "debe verse «escribiendo» mientras el modelo sigue generando"
+    assert len(await c.wait_reply(cid, 1)) == 1

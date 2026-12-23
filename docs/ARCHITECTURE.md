@@ -55,6 +55,20 @@ Ningún worker duerme para simular una pausa: los tiempos son marcas en la base,
 | `fame/inference` | Interfaz `LLMProvider` y cliente para servidores propios |
 | `fame/voice_contracts` | Interfaces de voz (sin implementación) |
 
+## Base de datos
+
+23 tablas; el esquema completo está en `fame/db/models.py` y la migración en `database/migrations/versions/`.
+
+| Grupo | Tablas |
+|---|---|
+| Personas | `users`, `auth_sessions`, `user_preferences` |
+| Personajes (compartido) | `characters`, `character_personalities`, `character_schedules`, `character_world_events`, `simulation_events` |
+| Por persona y personaje | `relationship_states`, `relationship_events`, `character_emotional_states`, `character_configurations`, `memories`, `memory_revisions`, `pending_initiatives` |
+| Conversación | `conversations`, `messages`, `message_delivery_jobs`, `conversation_summaries` |
+| Operación | `jobs`, `model_versions`, `generation_metrics`, `audit_events` |
+
+La agenda y los sucesos de un personaje son iguales para todo el mundo; lo que sabe o siente por ti, no: cada consulta filtra por persona y personaje.
+
 ## Decisiones que se apartan de la especificación
 
 - **Un paquete `fame/` en lugar de `services/*` separados.** La especificación permite simplificar. Son módulos con fronteras claras, pero un solo despliegue: separarlos en procesos añadiría red y fallos parciales sin ganancia a esta escala. API, worker e inferencia sí son procesos independientes.

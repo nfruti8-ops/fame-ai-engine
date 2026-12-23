@@ -9,7 +9,8 @@ import json
 from typing import Any
 
 # Sin llaves, corchetes, <, > ni | dentro del texto: así no se cuelan restos de plantilla en una burbuja.
-CHAR = r'([^"\\{}\[\]<>|\x00-\x1F] | "\\" ["])'
+# Solo alfabeto latino, puntuación y emojis: el modelo a veces remataba con «】，» u otros signos ajenos.
+CHAR = r'([^"\\{}\[\]<>|\x00-\x1F\u0400-\u1FFF\u2E80-\uD7FF\uF900-\uFE0E\uFE10-\uFFFF] | "\\" ["])'
 
 
 def _lit(s: str) -> str:

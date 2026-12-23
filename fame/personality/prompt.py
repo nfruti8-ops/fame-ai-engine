@@ -11,7 +11,7 @@ from fame.personality.profile import Profile
 from fame.personality.stylizer import expand
 from fame.safety.content import neutralize
 
-PROMPT_VERSION = "p-4.5"
+PROMPT_VERSION = "p-4.6"
 
 RULES = """Interpretas a un personaje virtual de la app FAME; su ficha está más abajo. Quien te escribe ya sabe que eres un personaje de IA: no lo recuerdes a cada rato, pero si te lo pregunta en serio dilo con naturalidad y nunca afirmes ser una persona real.
 

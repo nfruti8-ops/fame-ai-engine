@@ -27,7 +27,7 @@ createuser fame -P && createdb -O fame fame
 export FAME_DATABASE_URL=postgresql+asyncpg://fame:CLAVE@127.0.0.1/fame
 .venv/bin/alembic upgrade head && .venv/bin/python scripts/seed.py
 llama-server -m models/gemma-4-E4B_q4_0-it.gguf --alias gemma-4-e4b --host 127.0.0.1 --port 8080 \
-  -c 16384 -np 2 -t 4 --swa-full --reasoning off --no-mmproj --jinja
+  -c 16384 -np 2 -t 4 --swa-full --reasoning off --cache-ram 1024 --no-mmproj --jinja
 .venv/bin/uvicorn fame.api.app:app --port 8000
 .venv/bin/python -m fame.worker      # en otra terminal
 .venv/bin/python scripts/chat_cli.py mia "holaa q haces" "ando aburrido"   # chatear desde la terminal
@@ -40,6 +40,7 @@ llama-server -m models/gemma-4-E4B_q4_0-it.gguf --alias gemma-4-e4b --host 127.0
 ```bash
 createdb -O fame fame_test && createdb -O fame fame_test_b
 scripts/test.sh                                         # unidad + integración + seguridad, en paralelo
+node scripts/studio_controls.cjs                        # todos los controles del Studio, sin modelo
 node scripts/studio_e2e.cjs http://127.0.0.1:8000/studio/ /tmp/capturas   # navegador y modelo reales
 .venv/bin/python scripts/ws_check.py                    # WebSocket en un servidor real
 .venv/bin/python evaluations/run_scenarios.py --api http://127.0.0.1:8000
@@ -52,7 +53,7 @@ Las evaluaciones crean usuarios de prueba y envían muchos mensajes: usa una bas
 ## Producción
 
 1. `FAME_ENV=production`, `POSTGRES_PASSWORD` propia y `FAME_EXCHANGE_SECRET` (`openssl rand -base64 48`).
-2. Un proxy con TLS delante de `127.0.0.1:8000`. Con Caddy basta `api.tudominio.com { reverse_proxy 127.0.0.1:8000 }`. No publiques ningún otro puerto.
+2. Un proxy con TLS delante de `127.0.0.1:8000`. Con Caddy basta `api.tudominio.com { reverse_proxy 127.0.0.1:8000 }`. No publiques ningún otro puerto. Pon `FORWARDED_ALLOW_IPS=*` en `.env` para que el límite de accesos cuente por persona y no por proxy. El proxy debe **reemplazar** `X-Forwarded-For` (Caddy lo hace; en nginx usa `proxy_set_header X-Forwarded-For $remote_addr;` y habilita `Upgrade` para el WebSocket).
 3. La app obtiene su sesión así: el servidor de identidad de FAME firma una aserción HS256 (`iss=fame-identity`, `aud=fame-ai-engine`, `sub`, `jti`, `iat`, `exp` ≤ 5 min, `age_status`) y la canjea en `POST /v1/auth/exchange`. **El secreto nunca va en la APK.**
 4. Copias de seguridad programadas y restauración ensayada.
 
@@ -93,4 +94,4 @@ select kind, status, count(*), min(run_at) from jobs where status in ('pending',
 | `ready` da 503 con `model:false` | el modelo todavía carga, o falta el archivo en `MODELS_DIR` |
 | Tarda mucho en contestar | el personaje está ocupado o dormido (`FAME_DEFAULT_PACE=fast` para probar) o hay más conversaciones que ranuras |
 | «define POSTGRES_PASSWORD» | falta `.env` |
-| El modelo se cierra solo | memoria insuficiente: usa `MODEL_SLOTS=1` |
+| El modelo se cierra solo | memoria insuficiente: baja `MODEL_CACHE_MB` o usa `MODEL_SLOTS=1` |

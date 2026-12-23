@@ -15,7 +15,7 @@ Revisión hecha por el propio equipo de desarrollo (Claude) sobre el código. No
 | Inyección en el mensaje o en recuerdos | Texto neutralizado y tratado como datos; la salida se filtra por fugas; el modelo no tiene herramientas | intentos de extraer el prompt |
 | Abuso | Límites por minuto (acceso, solicitudes, mensajes), tamaño de cuerpo, mensajes pendientes, conversaciones por usuario | superación de cada límite |
 | Exponer el modelo | Red interna de Docker sin puertos; el cliente se niega a usar hosts públicos | host público rechazado |
-| XSS en el Studio | Solo `textContent`, CSP `'self'` | cabeceras y HTML hostil |
+| XSS en el Studio | Solo `textContent`, CSP `'self'` | HTML hostil en nombre y mensaje, en navegador real (`studio_controls.cjs`) |
 | Dependencia emocional | Se rechazan respuestas que culpan, retienen o fingen ser humanas; ante la pregunta directa, reconoce ser IA | casos de validación |
 | Crisis | Tarjeta fija con Línea de la Vida y 911, fuera del control del modelo | frases de crisis |
 
@@ -29,7 +29,7 @@ El contenedor corre sin privilegios (uid 10001), con sistema de archivos de solo
 - **El servidor no termina TLS.** Hace falta un proxy delante (ver `DEPLOYMENT.md`).
 - **`FAME_EXCHANGE_SECRET` es simétrico**: quien lo tenga puede crear identidades. Debe vivir solo en los dos servidores, nunca en la APK.
 - **El límite de uso es por ventana fija**, así que admite una ráfaga breve entre dos ventanas.
-- **Límites de acceso por IP:** detrás de un proxy hay que configurar `--proxy-headers` y `--forwarded-allow-ips`; de lo contrario todas las personas comparten el mismo límite.
+- **Límites de acceso por IP:** detrás de un proxy hay que poner `FORWARDED_ALLOW_IPS` (ver `DEPLOYMENT.md`); de lo contrario todas las personas comparten el mismo límite.
 - El modo de intimidad adulta está apagado y, aun activado, no permite contenido sexual explícito. Activarlo es una decisión legal del operador.
 
 ## Antes de producción

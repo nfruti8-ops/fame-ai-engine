@@ -360,7 +360,8 @@ class Orchestrator:
             conv.phase = "PREPARING_RESPONSE"
         await events.publish(conv.id, [("character.state", {"phase": "PREPARING_RESPONSE"})])
 
-        watcher = asyncio.create_task(self._watch_version(conv.id, version))
+        read_done = datetime.fromisoformat(p["reading_done_at"]) if p.get("reading_done_at") else clock.now()
+        watcher = asyncio.create_task(self._watch_version(conv.id, version, typing_from=max(read_done, clock.now()) + timedelta(seconds=1.2)))
         worker = asyncio.create_task(self._generate_plan(ctx))
         done, _ = await asyncio.wait({watcher, worker}, return_when=asyncio.FIRST_COMPLETED)
         if worker not in done:
@@ -374,22 +375,38 @@ class Orchestrator:
         plan, result, rejections = worker.result()
         await self._commit_plan(job, gen_id, ctx, plan, result, rejections, trigger)
 
-    async def _watch_version(self, conv_id: uuid.UUID, version: int) -> None:
-        """Termina cuando el turno deja de ser vigente: así se libera el modelo cuanto antes."""
-        while await self.is_current(conv_id, version):  # noqa: ASYNC110 — el cambio llega de otro proceso
+    async def _watch_version(self, conv_id: uuid.UUID, version: int, typing_from: datetime) -> None:
+        """Termina cuando el turno deja de ser vigente: así se libera el modelo cuanto antes.
+
+        Si el modelo sigue redactando pasada la lectura, muestra «escribiendo…»: con inferencia lenta la persona
+        vería silencio y luego el mensaje de golpe.
+        """
+        shown = False
+        while await self.is_current(conv_id, version):  # el cambio llega de otro proceso
+            if not shown and clock.now() >= typing_from:
+                shown = True
+                async with session() as db:
+                    changed = await db.scalar(
+                        update(Conversation)
+                        .where(Conversation.id == conv_id, Conversation.turn_version == version, Conversation.phase == "PREPARING_RESPONSE")
+                        .values(phase="TYPING")
+                        .returning(Conversation.id)
+                    )
+                if changed:
+                    await events.publish(conv_id, [("character.state", {"phase": "TYPING"})])
             await asyncio.sleep(0.5)
 
     async def _generate_plan(self, ctx: ctx_mod.TurnContext) -> tuple[ConversationPlan, LLMResult, list[str]]:
         s = get_settings()
         rejections: list[str] = []
         prompt = ctx.prompt
-        for attempt in range(MAX_PLAN_ATTEMPTS):
+        for _attempt in range(MAX_PLAN_ATTEMPTS):
             result = await get_provider().generate(
                 LLMRequest(
                     messages=prompt,
                     json_schema=wire_schema(ctx.cfg["max_bubbles"]),
                     max_tokens=s.llm_max_tokens,
-                    temperature=s.llm_temperature if attempt == 0 else 0.7,
+                    temperature=0.3 if "crisis" in ctx.report.flags else s.llm_temperature,
                 )
             )
             try:

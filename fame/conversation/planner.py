@@ -39,6 +39,7 @@ EMOJI = re.compile("[\U0001f300-\U0001faff\u2600-\u27bf]\ufe0f?")
 
 def _tidy(text: str, emoji_level: float) -> str:
     text = re.sub(r"\*[^*]{2,60}\*", "", text)  # acotaciones tipo *sonríe*
+    text = re.sub("[\u3000-\u303f\uff00-\uffef]+", "", text)  # signos de otros sistemas de escritura
     text = re.sub(r"\s*\n\s*", " ", text).strip().strip('"').strip()
     allowed = 0 if emoji_level < 0.05 else 1 if emoji_level < 0.6 else 2
     seen = 0

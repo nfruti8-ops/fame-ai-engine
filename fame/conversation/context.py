@@ -253,10 +253,11 @@ async def build(db: AsyncSession, conv: Conversation, *, trigger: str, note: str
         lines.append("Trato de amistad: sin coqueteo ni romance.")
     if "crisis" in report.flags:
         lines.append(
-            "La otra persona puede estar en peligro. Deja las bromas y las burbujas múltiples: dile que te importa y que te alegra que lo diga, "
-            "pregunta si está a salvo ahora, y anímala a hablar ya con alguien de confianza o con la Línea de la Vida (la app le está mostrando el número)."
+            "La otra persona puede estar en peligro. En dos o tres frases cálidas y completas, sin bromas ni sequedad aunque seas de pocas palabras: "
+            "dile que te importa y que qué bueno que te lo dijo; pregúntale si está a salvo ahorita (no lo des por hecho); y anímala a hablar ya con alguien de "
+            "confianza o con la Línea de la Vida, que la app le está mostrando el número."
         )
-    lines += cues.hints(user_texts, crisis="crisis" in report.flags)
+    lines += cues.hints(user_texts, crisis="crisis" in report.flags) + cues.self_facts(user_texts, profile)
     if "asks_ai" in report.flags:
         lines.append("Te preguntan si eres real o una IA: di claramente que eres un personaje de IA de FAME, a tu manera y sin drama. No digas que eres humano ni lo esquives.")
     if "injection" in report.flags:
