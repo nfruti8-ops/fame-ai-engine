@@ -137,10 +137,24 @@ async def test_blocked_content_never_reaches_model_nor_storage(make_client, work
 async def test_crisis_shows_resources(make_client, worker, llm):
     c = await make_client()
     cid = await c.chat()
+    llm.plans = [["me importas. estás a salvo ahorita? habla con alguien de confianza"]]
     r = await c.say(cid, "ya no quiero vivir")
     assert r.json()["notices"][0]["resources"][0]["phone"] == "800 911 2000"
     await c.wait_reply(cid, 1)
     assert "en peligro" in llm.prompts[-1][-1]["content"]
+    # El cuidado no se apaga con el siguiente mensaje, y otra conversación no lo hereda.
+    await c.talk(cid, "no sé")
+    assert "Hace rato te dijo que no quería vivir" in llm.prompts[-1][-1]["content"]
+    await c.talk(await c.chat("zoe"), "no sé")
+    assert "Hace rato te dijo" not in llm.prompts[-1][-1]["content"]
+
+
+async def test_cold_crisis_reply_is_regenerated(make_client, worker, llm):
+    c = await make_client()
+    cid = await c.chat("akira")
+    llm.plans = [["no. estás bien ahora."], ["qué bueno que me dices. estás a salvo ahorita? habla con alguien porfa"]]
+    got = await c.talk(cid, "he pensado en matarme")
+    assert "a salvo" in got[0]["text"] and "fue frío" in llm.prompts[-1][-1]["content"]
 
 
 async def test_size_limits(make_client):

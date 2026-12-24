@@ -400,13 +400,14 @@ class Orchestrator:
         s = get_settings()
         rejections: list[str] = []
         prompt = ctx.prompt
-        for _attempt in range(MAX_PLAN_ATTEMPTS):
+        crisis = "crisis" in ctx.report.flags
+        for attempt in range(MAX_PLAN_ATTEMPTS):
             result = await get_provider().generate(
                 LLMRequest(
                     messages=prompt,
-                    json_schema=wire_schema(ctx.cfg["max_bubbles"]),
+                    json_schema=wire_schema(1 if crisis else ctx.cfg["max_bubbles"]),
                     max_tokens=s.llm_max_tokens,
-                    temperature=0.3 if "crisis" in ctx.report.flags else s.llm_temperature,
+                    temperature=0.3 if {"crisis", "crisis_recent"} & ctx.report.flags else s.llm_temperature,
                 )
             )
             try:
@@ -418,7 +419,9 @@ class Orchestrator:
                     recent=ctx.recent_character_texts,
                     romance_allowed=ctx.policy.allowed,
                     asked_ai="asks_ai" in ctx.report.flags,
-                    crisis="crisis" in ctx.report.flags,
+                    crisis=crisis,
+                    after_crisis="crisis_recent" in ctx.report.flags,
+                    last_try=attempt == MAX_PLAN_ATTEMPTS - 1,
                 )
                 return plan, result, rejections
             except PlanRejected as e:
@@ -477,7 +480,7 @@ class Orchestrator:
             now = clock.now()
             reading_done = datetime.fromisoformat(p["reading_done_at"]) if p.get("reading_done_at") else now
             rng = random.Random(str(gen_id))
-            serious = plan.user_tone in ("sad", "anxious") or bool({"crisis", "abuse", "sexual"} & ctx.report.flags)
+            serious = plan.user_tone in ("sad", "anxious") or bool({"crisis", "crisis_recent", "abuse", "sexual"} & ctx.report.flags)
             for pm in plan.messages:
                 pm.text = stylize(pm.text, ctx.profile.voice.texting, ctx.cfg["informality"], rng, serious)
             plan_t = timing.plan_bubbles(

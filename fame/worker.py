@@ -84,13 +84,19 @@ async def handle_memory(job: Job) -> None:
         result = await get_provider().generate(
             LLMRequest(messages=extraction.build_messages(msgs), json_schema=extraction.SCHEMA, max_tokens=400, temperature=0.1)
         )
+        proposals = extraction.parse(result.text)
+        if missed := extraction.overlooked(msgs, proposals):
+            again = await get_provider().generate(
+                LLMRequest(messages=extraction.build_messages(missed), json_schema=extraction.SCHEMA, max_tokens=300, temperature=0.1)
+            )
+            proposals += extraction.parse(again.text)
     stats: dict = {}
     async with session() as db:
         conv = await db.get(Conversation, job.conversation_id, with_for_update=True)
         if conv is None or conv.memory_cursor_seq != version_cursor:
             return  # otro worker ya procesó este tramo, o la conversación se borró
         if result:
-            stats = await extraction.persist(db, user, conv, msgs, extraction.parse(result.text), allow_sensitive=prefs.memory_store_sensitive)
+            stats = await extraction.persist(db, user, conv, msgs, proposals, allow_sensitive=prefs.memory_store_sensitive)
         conv.memory_cursor_seq = msgs[-1].seq
         if conv.memory_cursor_seq < conv.last_seq:
             await jobs.enqueue(

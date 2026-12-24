@@ -130,9 +130,31 @@ def validate(p: Proposal, source: Message | None) -> str | None:
         return "contenido ajeno al mensaje"
     if source.role == "user" and "?" in source.text and quote.endswith("?"):
         return "era una pregunta"
+    if source.role == "user" and SARCASM.search(src):
+        return "sarcasmo"
+    if source.role == "character" and re.search(r"\bme (dijiste|contaste|platicaste)\b", src):
+        return "es un dato de la otra persona"
     if "injection" in inspect_input(source.text).flags:
         return "mensaje manipulador"
     return None
+
+
+SARCASM = re.compile(r"^(si,? claro|ay,? si|uy,? si|wow,? que|genial,? otr[oa]|aja,? si)\b")
+FAVORITE = re.compile(r"\b(me (encanta|fascina|choca|llamo)|odio|adoro|soy alergic[oa]|favorit[oa]s?|vivo en|(mi|mis) [a-zñ]+ se llaman?)\b")
+
+
+def overlooked(msgs: list[Message], proposals: list[Proposal]) -> list[Message]:
+    """Mensajes con un dato personal explícito que el modelo pasó por alto: merecen una segunda lectura a solas."""
+    seen = {p.n for p in proposals}
+    out = [m for m in msgs if m.role == "user" and m.seq not in seen and "?" not in m.text and FAVORITE.search(fold(m.text)) and not SARCASM.search(fold(m.text))]
+    return [m for m in out if len(re.findall(r"\w+", m.text)) >= 3][:4]
+
+
+def trim_invented(content: str, source: str) -> str:
+    """Quita la coletilla que el mensaje no respalda: «…llamado Rocco que es muy juguetón» si dijo «latoso»."""
+    head, sep, tail = re.sub(r",\s*(que|el cual|la cual)\b", r" \1", content).partition(" que es ")
+    words = re.findall(r"[a-zñ]{4,}", fold(tail))
+    return head if sep and len(head) > 8 and words and not all(w[:4] in fold(source) for w in words) else content
 
 
 async def persist(
@@ -147,6 +169,7 @@ async def persist(
             stats["rejected"] += 1
             continue
         assert src is not None
+        p.content = trim_invented(p.content, src.text)
         kind = sensitive_kind(f"{p.content} {src.text}")
         # Credenciales, tarjetas, identificadores y contenido íntimo no se guardan ni con permiso.
         if kind and (not allow_sensitive or kind in {"credential", "card", "national_id", "intimate"}):

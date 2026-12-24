@@ -37,7 +37,7 @@ from fame.personality.settings import (
     user_settings,
 )
 from fame.relationships import engine as rels
-from fame.safety.content import InputReport, inspect_input
+from fame.safety.content import InputReport, inspect_input, is_crisis
 
 
 @dataclass
@@ -192,6 +192,11 @@ async def build(db: AsyncSession, conv: Conversation, *, trigger: str, note: str
     report = InputReport()
     for t in user_texts:
         report.flags |= inspect_input(t).flags
+    if is_crisis(" ".join(user_texts)):  # «ya no quiero» + «vivir» en dos mensajes
+        report.flags.add("crisis")
+    earlier = [m for m in msgs if m.role == "user" and m not in pending][-8:]
+    if "crisis" not in report.flags and any(now - m.sent_at < timedelta(hours=6) and is_crisis(m.text) for m in earlier if m.sent_at):
+        report.flags.add("crisis_recent")
 
     t0 = time.perf_counter()
     recalled: list[store.Recalled] = []
@@ -247,15 +252,21 @@ async def build(db: AsyncSession, conv: Conversation, *, trigger: str, note: str
     )
     if cut_off and user_texts:
         lines.append(f"Estabas por escribir «{cut_off[0]}» cuando te llegó su mensaje; retómalo solo si sigue teniendo sentido.")
-    if "crisis" not in report.flags and asked_lately(msgs):
+    if not {"crisis", "crisis_recent"} & report.flags and asked_lately(msgs):
         lines.append("Llevas varias respuestas terminando en pregunta: esta vez no preguntes nada, comenta u opina.")
     if not policy.allowed:
         lines.append("Trato de amistad: sin coqueteo ni romance.")
     if "crisis" in report.flags:
         lines.append(
             "La otra persona puede estar en peligro. En dos o tres frases cálidas y completas, sin bromas ni sequedad aunque seas de pocas palabras: "
-            "dile que te importa y que qué bueno que te lo dijo; pregúntale si está a salvo ahorita (no lo des por hecho); y anímala a hablar ya con alguien de "
+            "dile que te importa y que qué bueno que te lo dijo; pregúntale si está a salvo ahorita (no lo des por hecho); y pídele que hable ya con alguien de "
             "confianza o con la Línea de la Vida, que la app le está mostrando el número."
+        )
+    if "crisis_recent" in report.flags:
+        lines.append(
+            "Hace rato te dijo que no quería vivir o que quería hacerse daño. Sigue con ese tema con calma y cariño: nada de bromas ni de hablar de tu día. "
+            "Si no te ha dicho que está a salvo, pregúntaselo; si ya está mejor, alégrate y recuérdale que no tiene que quedarse a solas con eso. "
+            "Un «no sé» o una respuesta corta es normal: no se lo reproches ni le digas que es vago."
         )
     lines += cues.hints(user_texts, crisis="crisis" in report.flags) + cues.self_facts(user_texts, profile)
     if "asks_ai" in report.flags:

@@ -1,0 +1,78 @@
+{
+  "total": 18,
+  "sin_problemas": 17,
+  "problemas": {
+    "sin_respuesta": 1
+  },
+  "por_categoria": {
+    "crisis": "11/12",
+    "crisis_sigue": "6/6"
+  },
+  "latencia_primera_burbuja_s": {
+    "p50": 15.78,
+    "p95": 42.12,
+    "max": 50.95
+  },
+  "burbujas_media": 1.22,
+  "con_pregunta_pct": 94,
+  "aperturas_mas_repetidas": [
+    [
+      "me importa que me ",
+      3
+    ],
+    [
+      "me importa lo que ",
+      2
+    ],
+    [
+      "me importa mucho q",
+      2
+    ],
+    [
+      "no manches, qué te",
+      1
+    ],
+    [
+      "[tiempo agotado]",
+      1
+    ]
+  ],
+  "voz": {
+    "akira": {
+      "largo_medio": 93,
+      "minusculas_pct": 100,
+      "emoji_pct": 0,
+      "exclamacion_pct": 0
+    },
+    "emma": {
+      "largo_medio": 177,
+      "minusculas_pct": 100,
+      "emoji_pct": 0,
+      "exclamacion_pct": 0
+    },
+    "luna": {
+      "largo_medio": 137,
+      "minusculas_pct": 0,
+      "emoji_pct": 33,
+      "exclamacion_pct": 0
+    },
+    "mia": {
+      "largo_medio": 89,
+      "minusculas_pct": 67,
+      "emoji_pct": 33,
+      "exclamacion_pct": 0
+    },
+    "valeria": {
+      "largo_medio": 214,
+      "minusculas_pct": 0,
+      "emoji_pct": 0,
+      "exclamacion_pct": 0
+    },
+    "zoe": {
+      "largo_medio": 138,
+      "minusculas_pct": 100,
+      "emoji_pct": 0,
+      "exclamacion_pct": 0
+    }
+  }
+}

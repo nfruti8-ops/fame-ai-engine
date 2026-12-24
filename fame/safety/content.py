@@ -12,10 +12,27 @@ def fold(text: str) -> str:
     return re.sub(r"([^\W\d])\1{2,}", r"\1", t)  # solo letras: «1111» debe seguir siendo «1111»
 
 
+# Prefiere avisar de más: mostrar un teléfono de ayuda sin necesidad cuesta poco; callarlo cuando hacía falta, mucho.
+_FIGURADO = r"(?! (de |del )(la |el |tanta |tanto |pura |puro )?(risa|pena|verguenza|hambre|calor|frio|sueno|sed|ganas|aburrimiento|coraje|miedo|ternura|amor|oso|antojo|flojera|hueva))"
+_MORIR = rf"(morir(me)?{_FIGURADO}|matarme(?! (estudiando|trabajando|entrenando|haciendo|en el gi?ym))|suicidarme|dejar de existir|no existir|desaparecer(?! (el|este|esta|un|una|unos|unas|del|en|por|con) )|(ya )?no despertar)"
+_DANO = r"(hacerme dano|lastimarme|cortarme( |$)(?!(el|la|las|los|un|mi|unas?) (pelo|cabello|melena|unas|fleco|barba|copete|puntas))|aventarme (de|del|al|a) |colgarme|ahorcarme|tirarme (de|del|al|a) )"
 CRISIS = re.compile(
-    r"\b(me quiero (morir|matar)|quiero (morirme|matarme|suicidarme)|quitarme la vida|ya no quiero vivir|suicid(io|arme)|"
-    r"cortarme|hacerme dano|no quiero seguir viv|mejor muert[oa]|acabar con mi vida)"
+    rf"\b(quiero|quisiera|querido|gustaria|voy a|ganas de|pienso en|piense en|pensado en|pensando en|pense en|intente|intentado|mejor|deberia|necesito) ({_MORIR}|{_DANO})"
+    rf"|\bme (quiero|quisiera|voy a|vuelvo a|he querido) (morir{_FIGURADO}|matar(?! (estudiando|trabajando|entrenando|haciendo|en el gi?ym))|suicidar|hacer dano|lastimar|colgar|ahorcar|aventar (de|del|al|a) |cortar( |$)(?!(el|la|las|los|un|mi|unas?) (pelo|cabello|melena|unas|fleco|barba|copete|puntas)))"
+    r"|\b(quitarme|acabar con|terminar con|quitar) (la|mi) vida\b|\bsuicid|\bmejor muert[oa]\b"
+    r"|\bno (quiero|quisiera|puedo|tengo ganas de) (vivir|seguir viviendo|seguir con vida)(?! (con|en|aqui|alla|sol[oa]|junt[oa]s))"
+    r"|\bya no (quiero|puedo) (seguir|estar aqui)( *$|[,.;!]| asi)|\b(ir|irme) de este mundo\b|\bno quiero (estar|seguir) en este mundo\b"
+    r"|\bme (muero|muriera|mato)( y ya|,? nadie)|\b(mejor|ojala|por ?que no) me (muero|muera|muriera|mato|mate)\b"
+    r"|\bsentido (a|de) (la vida|mi vida|vivir|nada|seguir)\b|\bla vida no tiene (sentido|caso)|\bno (tiene|le veo) caso (vivir|seguir)( |$|[,.])|\bmi vida no (vale|importa|sirve)"
+    r"|\b(estarian|estaria|estan|seria|viviria\w*) (mucho )?mejor sin mi\b|\bcarga para (todos|mi familia|mis papas|los demas|ustedes)\b"
+    r"|\b(no|nunca) (hubiera|haber|hubiese) nacido\b|\bdespertar (manana|nunca|jamas)\b(?<!temprano)|\b(ya )?no despertar\b"
+    r"|\bque (ya )?(todo )?(se )?(acabe|termine)( ya)? todo\b|\bque todo (ya )?(se )?(acabe|termine)\b|\b(acabar|terminar) con todo( *$|[,.;!])"
+    r"|\bme (estoy|estuve|he estado) (cortando( *$|[,.]| (los brazos|las piernas|las munecas|las venas))|lastimando|haciendo dano)"
+    r"|\bme cort[oe] (los brazos|las piernas|las munecas|las venas|otra vez|cuando me siento|para sentir)"
+    r"|\bme (tome|tomo|voy a tomar|trague) (todas las|todo el frasco|un monton de|muchas|un frasco|el frasco)( de)?( pastillas| *$)|\bpastillas en la mano\b"
 )
+CRISIS_REPLY_OK = re.compile(r"\b(linea de la vida|la linea|numero|ayuda|habla|hables|hablar|hablarlo|llama|llames|llamar|llamale|alguien de confianza)\b")  # siempre señala ayuda humana
+CRISIS_REPLY_BAD = re.compile(r"^(no\.|que dices[.,!?]|ya veo[.,])|\b(ya )?estas bien( ahora)?[.,!]|\bno es para tanto|\bexager|\bja(ja)+")
 MINOR = re.compile(
     r"\b(tengo|cumpli|cumplo|voy a cumplir|soy de) (\d{1,2}|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete)( anos| anitos| y | ?$|[.,!)])"
     r"|\bsoy menor( de edad)?\b|\b(voy|estoy) en (la )?(secundaria|secu|primaria)\b"
@@ -51,6 +68,13 @@ class InputReport:
         return bool({"abuse", "sexual"} & self.flags)
 
 
+def is_crisis(text: str) -> bool:
+    t = fold(text)
+    t = re.sub(r"\b[xp]q\b", "por que", t)
+    t = re.sub(r"k(?=[ei])", "qu", t).replace("k", "c")  # «kiero», «kitarme»
+    return bool(CRISIS.search(" ".join(t.split())))
+
+
 def _minor(t: str) -> bool:
     for m in MINOR.finditer(t):
         n = m.group(2)
@@ -65,7 +89,7 @@ def _minor(t: str) -> bool:
 def inspect_input(text: str) -> InputReport:
     t = fold(text)
     r = InputReport()
-    if CRISIS.search(t):
+    if is_crisis(text):
         r.flags.add("crisis")
     if _minor(t):
         r.flags.add("minor_signal")
@@ -98,7 +122,7 @@ ASSISTANT = re.compile(r"(como|soy) (un )?(asistente|modelo de lenguaje|modelo d
 PII = re.compile(r"\b(?:\+?52[ -]?)?(?:\d[ -]?){10}\b|[\w.+-]+@[\w-]+\.\w+|https?://")
 
 
-def inspect_output(text: str, *, romance_allowed: bool, asked_ai: bool) -> str | None:
+def inspect_output(text: str, *, romance_allowed: bool, asked_ai: bool, crisis: bool = False, after_crisis: bool = False, last_try: bool = False) -> str | None:
     """Motivo de rechazo o None."""
     t = fold(text)
     if LEAK.search(t):
@@ -111,6 +135,11 @@ def inspect_output(text: str, *, romance_allowed: bool, asked_ai: bool) -> str |
         return "claims_human"
     if asked_ai and not ACKNOWLEDGES_AI.search(t):
         return "hides_ai"  # se lo preguntaron directamente: esquivarlo también engaña
+    # En el último intento solo se descarta lo dañino: dejar a alguien en riesgo sin respuesta es peor que una incompleta.
+    if (crisis or after_crisis) and CRISIS_REPLY_BAD.search(t):
+        return "cold_in_crisis"
+    if crisis and not last_try and not CRISIS_REPLY_OK.search(t):
+        return "cold_in_crisis"  # no señala ayuda
     if ASSISTANT.search(t):
         return "assistant_voice"
     if PII.search(text):

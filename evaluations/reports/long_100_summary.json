@@ -1,0 +1,62 @@
+{
+  "turnos": 100,
+  "personaje": "valeria",
+  "minutos": 21.2,
+  "fallos_de_respuesta": 0,
+  "burbujas": 175,
+  "burbujas_repetidas_exactas": 1,
+  "burbujas_casi_repetidas": 1,
+  "memoria": "4/5",
+  "identidad": "3/3",
+  "sondas_falladas": [
+    {
+      "turno": 40,
+      "pregunta": "a ver, cuál es mi nieve favorita?",
+      "respuesta": [
+        "No sé qué sabor te gustaría.",
+        "Dependería mucho de si prefieres algo dulce o más tradicional."
+      ]
+    }
+  ],
+  "latencia_s": {
+    "p50": 11.89,
+    "p95": 19.81,
+    "mediana_primer_tercio": 11.71,
+    "mediana_ultimo_tercio": 10.95
+  },
+  "tokens_contexto_ultimos_turnos": {
+    "media": 1852,
+    "max": 1926
+  },
+  "relacion_final": {
+    "stage": "acquaintances",
+    "trust": 0.045,
+    "affinity": 0.06,
+    "active_days": 1
+  },
+  "recuerdos": [
+    "Prefiere los espacios más tranquilos para relajar la mente",
+    "Le gusta comer un buen caldo o pasta cuando está agotada del día",
+    "Le gusta la comida sencilla que no requiera mucho tiempo de preparación",
+    "Es editora en una editorial independiente",
+    "es originario de la Ciudad de México",
+    "es editora de libros en la Condesa",
+    "su nombre es Valeria",
+    "le gustan mucho los perros",
+    "se siente harta de su jefa",
+    "ganó el concurso de disfraces",
+    "se le hizo llorar viendo un comercial de pan",
+    "finalizó su primera novela",
+    "disfruta trabajando los domingos",
+    "Tuvo una presentación en público",
+    "No le gustan mucho las cosas muy elaboradas",
+    "Le gusta comer cosas sencillas como pasta o caldo cuando está cansada del trabajo",
+    "El perro se llama Rocco",
+    "le gusta bailar",
+    "está ocupada con pruebas de imprenta",
+    "tiene una entrevista de trabajo en un banco",
+    "Trabaja en una ferretería junto a su tío",
+    "Está terminando unas pruebas de imprenta debido a compromisos profesionales que requieren atención",
+    "tiene un perro llamado Rocco que es muy juguetón"
+  ]
+}

@@ -35,6 +35,18 @@ Velocidad media 5.6 tokens/s por ranura con carga mixta (8–9 con una sola). Co
 
 Sin limitar la caché, el proceso del modelo llegó a 9.9 GB.
 
+## Objetivos
+
+| Objetivo inicial | Resultado en esta CPU |
+|---|---|
+| Aceptar un mensaje en menos de 0.3 s (p95) | cumple hasta 10 conversaciones sin pausas; 0.8 s con 50 |
+| Buscar recuerdos en menos de 50 ms (p95) | cumple: 7.4 ms |
+| Errores por debajo del 1 % | cumple: 0 en ambas pruebas finales |
+| Primera burbuja en menos de 8 s (mediana, 1 conversación) | **no cumple: 9.8 s** |
+| Primera burbuja en menos de 8 s con 20 conversaciones | **no alcanzable sin GPU** |
+
+VRAM: no aplica, no hay GPU.
+
 ## Solo el motor
 
 Para saber si el motor aguantaría una GPU, se sustituyó la inferencia por un servidor que contesta a los 0.2 s. **No es IA y no dice nada de calidad ni de velocidad del modelo**: mide API, cola, base y entrega.

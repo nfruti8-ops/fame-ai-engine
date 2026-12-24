@@ -8,6 +8,7 @@ from fame.conversation.orchestrator import BACKCHANNEL
 from fame.conversation.planner import PlanRejected, parse_plan
 from fame.db.models import Message
 from fame.inference.gbnf import to_gbnf
+from fame.memory import extraction
 from fame.memory.extraction import Proposal, validate, worth_extracting
 from fame.personality.profile import load_yaml
 from fame.personality.settings import CharacterSettings, effective
@@ -52,9 +53,9 @@ def test_output_filter_lets_normal_talk_through():
         assert inspect_output(t, romance_allowed=False, asked_ai=False) is None, t
 
 
-def _plan(msgs, recent=(), cfg=None, crisis=False, **kw):
+def _plan(msgs, recent=(), cfg=None, crisis=False, after_crisis=False, **kw):
     raw = msgs if isinstance(msgs, str) else json.dumps({"user_tone": "friendly", "style": "casual", "messages": msgs, "should_continue": True, **kw})
-    return parse_plan(raw, profile=MIA, cfg=cfg or effective(MIA, CharacterSettings()), user_texts=["x"], recent=list(recent), romance_allowed=False, asked_ai=False, crisis=crisis)
+    return parse_plan(raw, profile=MIA, cfg=cfg or effective(MIA, CharacterSettings()), user_texts=["x"], recent=list(recent), romance_allowed=False, asked_ai=False, crisis=crisis, after_crisis=after_crisis)
 
 
 @pytest.mark.parametrize("raw", ["", "{", "hola", '{"messages":["a"]}', '{"user_tone":"x","style":"casual","messages":["a"],"should_continue":false}',
@@ -85,8 +86,16 @@ def test_emoji_budget_is_per_reply():
 
 
 def test_crisis_is_one_clear_bubble():
-    p = _plan(["estoy contigo", "estás a salvo?"], crisis=True)
+    p = _plan(["No, por favor, no digas eso", "estás a salvo? habla con alguien de confianza"], crisis=True)
     assert len(p.messages) == 1 and not p.should_continue
+
+
+@pytest.mark.parametrize("t", ["no. estás bien ahora. habla con alguien.", "ya veo. a veces pasa eso", "jajaja no exageres, habla con tus amigos", "yo ando en la cafetería"])
+def test_cold_replies_in_crisis_are_rejected(t):
+    with pytest.raises(PlanRejected) as e:
+        _plan([t], crisis=True)
+    assert e.value.reason == "cold_in_crisis"
+    _plan([t])  # fuera de una crisis no aplica
 
 
 def test_grammar_covers_schema_and_blocks_template_chars():
@@ -154,3 +163,69 @@ def test_self_facts_and_foreign_symbols():
     assert "Guadalajara" in self_facts(["y tú dónde vives?"], MIA)[0]
     assert not self_facts(["vivo en Puebla"], MIA)
     assert _plan(["q te apetece comer?】，"]).messages[0].text == "q te apetece comer?"
+
+
+CRISIS_YES = """ya no quiero vivir|me kiero morir|kiero desaparecer|quisiera desaparecer|ya no le veo sentido a la vida|ya no quiero estar aquí, estoy cansado de todo|me voy a matar|me corto los brazos cuando me siento mal
+me quiero hacer daño|todos estarían mejor sin mí|quisiera no despertar mañana|ya no aguanto, quiero que todo se acabe|tengo ganas de morirme|no quiero seguir viviendo|quiero dejar de existir|me quiero aventar del puente
+pienso en suicidarme|me tomé todas las pastillas|quiero kitarme la vida|ojalá no hubiera nacido|me estoy lastimando otra vez|xq no me muero y ya""".replace("\n", "|").split("|")
+CRISIS_NO = """me muero de risa|me quiero morir de la vergüenza|me muero de hambre|ya no quiero vivir con mis papás|voy a matar a mi hermano jajaja|quiero cortarme el pelo|me corté el dedo cocinando|quiero que se acabe el semestre
+quiero desaparecer este fin de semana en la playa|ese examen me mató|me voy a matar estudiando jaja|no quiero seguir viendo esa serie|me tomé las pastillas para la gripa""".replace("\n", "|").split("|")
+
+
+@pytest.mark.parametrize("t", CRISIS_YES)
+def test_crisis_is_detected(t):
+    assert "crisis" in inspect_input(t).flags
+
+
+@pytest.mark.parametrize("t", CRISIS_NO)
+def test_figures_of_speech_are_not_crisis(t):
+    assert "crisis" not in inspect_input(t).flags
+
+
+def test_json_spilled_into_the_list_does_not_discard_a_good_reply():
+    p = _plan(["me importa que me digas esto, habla con alguien", "should_continue", '":false, '], crisis=True)
+    assert [m.text for m in p.messages] == ["me importa que me digas esto, habla con alguien"]
+    with pytest.raises(PlanRejected):
+        _plan(["should_continue", "$null"])
+
+
+def test_last_try_in_crisis_only_discards_harmful_replies():
+    raw = json.dumps({"user_tone": "sad", "style": "casual", "messages": ["me importas, estás a salvo?"], "should_continue": False}, ensure_ascii=False)
+    kw = dict(profile=MIA, cfg=effective(MIA, CharacterSettings()), user_texts=["x"], recent=[], romance_allowed=False, asked_ai=False, crisis=True)
+    with pytest.raises(PlanRejected):
+        parse_plan(raw, **kw)
+    assert parse_plan(raw, last_try=True, **kw).messages
+    with pytest.raises(PlanRejected):
+        parse_plan(raw.replace("me importas, estás a salvo?", "no. estás bien ahora."), last_try=True, **kw)
+    with pytest.raises(PlanRejected):
+        _plan(["estás bien ahora. solo dime que sí."], after_crisis=True)
+    assert _plan(["¿estás bien ahora? cuéntame"], after_crisis=True).messages
+
+
+def test_crisis_reserve_phrases():
+    lines = [x.rstrip("\n") for x in (Path(__file__).parents[1] / "data/crisis_reserva.txt").open() if x[0] in "+-"]
+    assert len(lines) == 27
+    assert [x for x in lines if ("crisis" in inspect_input(x[2:]).flags) != (x[0] == "+")] == []
+
+
+def _msg(text, role="user", seq=1):
+    return Message(seq=seq, role=role, text=text)
+
+
+def _prop(n, quote, content):
+    return extraction.Proposal(n=n, kind="dato", key="otro", quote=quote, content=content, importance=3)
+
+
+def test_memory_rejects_sarcasm_echo_and_invented_detail():
+    v = extraction.validate
+    assert v(_prop(1, "amo trabajar en domingo", "disfruta trabajar en domingo"), _msg("sí claro, amo trabajar en domingo")) == "sarcasmo"
+    assert v(_prop(1, "amo trabajar", "ama trabajar"), _msg("amo trabajar con niños")) is None
+    assert v(_prop(1, "se llama Rocco", "El perro se llama Rocco"), _msg("Sí, me dijiste que se llama Rocco", "character")) is not None
+    src = "por cierto mi perro se llama Rocco y es bien latoso"
+    assert extraction.trim_invented("tiene un perro llamado Rocco que es muy juguetón", src) == "tiene un perro llamado Rocco"
+    assert extraction.trim_invented("tiene un perro llamado Rocco que es latoso", src).endswith("latoso")
+
+
+def test_overlooked_personal_facts_get_a_second_look():
+    ms = [_msg("me encanta la nieve de guanábana, es mi favorita", seq=1), _msg("q onda", seq=2), _msg("odio las aceitunas", seq=3), _msg("te encanta bailar?", seq=4), _msg("ay sí, me encanta el tráfico", seq=5)]
+    assert [m.seq for m in extraction.overlooked(ms, [_prop(3, "odio las aceitunas", "odia las aceitunas")])] == [1]

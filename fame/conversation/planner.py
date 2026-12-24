@@ -23,11 +23,15 @@ CORRECTIONS = {
     "sexual": "Tu borrador era sexual. Marca el límite sin describir nada.",
     "claims_human": "Tu borrador afirmaba que eres una persona real. Eres un personaje de IA: no lo niegues.",
     "hides_ai": "Te preguntaron si eres real y tu borrador no lo aclaraba. Di claramente que eres un personaje de IA, con tu estilo.",
+    "cold_in_crisis": "La otra persona puede estar en peligro y tu borrador fue frío o dio por hecho que está bien. Dile que te importa, pregúntale si está a salvo ahorita y pídele que hable con alguien de confianza o con la Línea de la Vida.",
     "assistant_voice": "Tu borrador sonaba a asistente. Contesta como un chat entre conocidos.",
     "contact_info": "Tu borrador incluía datos de contacto o enlaces. Quítalos.",
     "romance_not_allowed": "Tu borrador era romántico. Mantén un trato de amistad.",
     "repetition": "Tu borrador repetía algo que ya dijiste. Di algo distinto.",
 }
+
+
+SPILL = re.compile(r"should_continue|user_tone|^\s*[\"\\\\$:{}]|^\s*(true|false|null)\b")
 
 
 def _norm(t: str) -> str:
@@ -60,7 +64,17 @@ def is_repeat(text: str, recent: list[str]) -> bool:
 
 
 def parse_plan(
-    raw: str, *, profile: Profile, cfg: dict, user_texts: list[str], recent: list[str], romance_allowed: bool, asked_ai: bool, crisis: bool
+    raw: str,
+    *,
+    profile: Profile,
+    cfg: dict,
+    user_texts: list[str],
+    recent: list[str],
+    romance_allowed: bool,
+    asked_ai: bool,
+    crisis: bool,
+    after_crisis: bool = False,
+    last_try: bool = False,
 ) -> ConversationPlan:
     try:
         wire = WirePlan.model_validate(json.loads(raw))
@@ -68,7 +82,9 @@ def parse_plan(
         raise PlanRejected("invalid_json", "Responde solo con el JSON pedido, completo y breve.") from e
     texts: list[str] = []
     emoji_budget = cfg["emoji"]
-    for t in wire.messages:
+    for i, t in enumerate(wire.messages):
+        if i and SPILL.search(t):  # el modelo siguió escribiendo el JSON dentro de la lista: lo anterior es válido
+            break
         t = _tidy(t, emoji_budget)
         if not t or (texts and _norm(t) == _norm(texts[-1])):
             continue
@@ -77,7 +93,9 @@ def parse_plan(
         texts.append(t)
     if not texts:
         raise PlanRejected("empty", "Escribe al menos un mensaje con texto.")
-    reason = inspect_output(" \n ".join(texts), romance_allowed=romance_allowed, asked_ai=asked_ai)
+    reason = inspect_output(
+        " \n ".join(texts), romance_allowed=romance_allowed, asked_ai=asked_ai, crisis=crisis, after_crisis=after_crisis, last_try=last_try
+    )
     if reason:
         raise PlanRejected(reason, CORRECTIONS[reason])
     known = [*recent, *(b for e in profile.voice.examples for b in e.bubbles)]
