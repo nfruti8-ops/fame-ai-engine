@@ -114,7 +114,8 @@ async def delete(db: AsyncSession, user_id: uuid.UUID, memory_id: uuid.UUID) -> 
     return True
 
 
-SLANG = {"chamba": ["trabajo"], "chambeo": ["trabajo"], "jale": ["trabajo"], "mascota": ["perro", "gato"], "cumple": ["cumpleanos"], "helado": ["nieve"], "nieve": ["helado"]}
+PETS = ["perro", "perra", "gato", "gata", "tortuga", "conejo", "hamster", "perico", "pajaro", "pez", "cuyo"]
+SLANG = {"chamba": ["trabajo"], "chambeo": ["trabajo"], "jale": ["trabajo"], "mascota": PETS, "mascotas": PETS, "animal": PETS, "animales": PETS, "cumple": ["cumpleanos"], "helado": ["nieve"], "nieve": ["helado"]}
 
 
 ASKED_KEY = [  # «en qué trabajo?» busca la ocupación antes que «una entrevista de trabajo»
@@ -130,7 +131,14 @@ ASKING = {"acuerdas", "recuerdas", "sabes", "cual", "cuales", "llama", "llamo", 
 def query_terms(texts: list[str]) -> list[str]:
     words = re.findall(r"[a-zñ]{3,}", fold(" ".join(texts)))
     words = [x for w in words for x in (w, *SLANG.get(w, []))]
-    return list(dict.fromkeys(w for w in words if w not in STOP))[:16]
+    return list(dict.fromkeys(w for w in words if w not in STOP))[:24]
+
+
+def said_recently(question: list[str], earlier: list[str]) -> list[str]:
+    """Lo que contó hace un momento y aún no se ha guardado como recuerdo: la extracción corre después de contestar."""
+    terms = {t[:5] for t in query_terms(question) if t not in ASKING and len(t) > 3}
+    hits = [m for m in earlier if "?" not in m and terms & {w[:5] for w in re.findall(r"[a-zñ]{4,}", fold(m))}]
+    return [m[:120] for m in reversed(hits)][:2]
 
 
 @dataclass

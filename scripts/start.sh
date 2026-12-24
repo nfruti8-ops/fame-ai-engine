@@ -16,6 +16,15 @@ port=$(sed -n 's/^API_PORT=\([0-9]*\).*/\1/p' .env); url="http://localhost:${por
 echo "Esperando a que el modelo esté listo (la primera vez puede tardar unos minutos)…"
 for _ in $(seq 1 180); do
   if curl -fs --noproxy '*' "$url/health/ready" >/dev/null 2>&1; then
+    if [ -n "${CODESPACE_NAME:-}" ]; then
+      echo; echo "LISTO. Abre esta dirección (también en tu celular, con tu cuenta de GitHub):"
+      echo "https://${CODESPACE_NAME}-${port:-8000}.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}/studio/"
+      # GitHub apaga el equipo tras 30 min sin actividad en la terminal: aquí se ve la de los chats. Las comprobaciones
+      # internas se ocultan para que, si nadie lo usa, sí se apague y no gaste horas.
+      echo; echo "Actividad de los chats (deja esta ventana abierta):"
+      docker compose logs -f --since 1s --no-log-prefix api | grep --line-buffered -v "/health" || true
+      exit 0
+    fi
     echo "Listo: $url/studio/"
     (command -v open >/dev/null && open "$url/studio/") || (command -v xdg-open >/dev/null && xdg-open "$url/studio/" >/dev/null 2>&1) || true
     exit 0

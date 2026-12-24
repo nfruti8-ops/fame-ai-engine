@@ -32,7 +32,7 @@ ABOUT_YOU = [  # (pregunta sobre el personaje, dato de su ficha)
 _MINE = r"(mi|mis|mio|mia)"
 ABOUT_SELF = re.compile(
     rf"\b(cual|cuales|como|cuando|donde|quien|(de )?(que|q)) (es|son|era|eran|fue|se llama\w*) (\w+ )?{_MINE}\b|"
-    rf"\b(te acuerdas|recuerdas|sabes|t acuerdas) .{{0,30}}\b({_MINE}|me (gusta|encanta|llamo)|trabajo|vivo|estudio|naci|cumplo|te (dije|conte))\b|"
+    rf"\b(te acuerdas|recuerdas|sabes|t acuerdas) .{{0,30}}\b({_MINE}|me (gusta|encanta|llamo)|tengo|trabajo|vivo|estudio|naci|cumplo|te (dije|conte))\b|"
     r"\b(que|q) te (dije|conte|platique)\b|\bte (dije|conte|platique) (de|que|q)\b.*\?|"
     r"\b(en (que|q)|donde) (trabajo|chambeo|vivo|estudio)\b(?! (estas|andas|tienes))|\b(que|q) estudio\b|\bcomo me llamo\b|\bcuando cumplo\b"
 )
@@ -67,11 +67,11 @@ def may_ask_about_self(texts: list[str]) -> bool:
     return any(QUESTION.search(t) and FIRST_PERSON.search(t) and not TO_YOU.search(t) for t in map(fold, texts))
 
 
-def about_self_line(found: list[Memory]) -> str:
+def about_self_line(told: list[str]) -> str:
     """El dato va pegado a la pregunta: en la lista general, un modelo pequeño lo confunde con la vida del personaje."""
-    if not found:
+    if not told:
         return "Te pregunta por algo suyo. Si nada de lo que te ha contado lo responde, dile que no te acuerdas o que no te lo ha dicho; no lo inventes."
-    said = "; ".join(f"«{fact_text(m)}»" for m in found)
+    said = "; ".join(f"«{t}»" for t in told)
     return f"Te pregunta por algo SUYO y sí te lo contó, con estas palabras: {said}. Contesta con ese dato exacto; es de su vida, no de la tuya."
 
 

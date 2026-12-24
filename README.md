@@ -13,6 +13,8 @@ scripts/start.sh                                                    # Mac y Linu
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1          # Windows (escrito, sin probar en un Windows real)
 ```
 
+¿Sin computadora potente, o quieres usarlo desde el celular? [Ábrelo como sitio web en GitHub Codespaces](docs/CODESPACES.md) (preparado, sin probar todavía ahí).
+
 O paso a paso:
 
 ```bash

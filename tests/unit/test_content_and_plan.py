@@ -9,7 +9,7 @@ from fame.conversation.orchestrator import BACKCHANNEL
 from fame.conversation.planner import PlanRejected, parse_plan
 from fame.db.models import Message
 from fame.inference.gbnf import to_gbnf
-from fame.memory import extraction
+from fame.memory import extraction, store
 from fame.memory.extraction import Proposal, validate, worth_extracting
 from fame.personality.profile import load_yaml
 from fame.personality.settings import CharacterSettings, effective
@@ -233,7 +233,7 @@ def test_overlooked_personal_facts_get_a_second_look():
 
 
 @pytest.mark.parametrize("t", ["te acuerdas en qué trabajo?", "te acuerdas cómo se llama mi perro?", "a ver, cuál es mi nieve favorita?", "oye q te dije de mi chamba?",
-                               "te acuerdas de qué era mi entrevista?", "cómo se llama mi mascota?", "en q trabajo yo?", "sabes dónde vivo?", "cómo me llamo?", "cuándo es mi cumple?"])
+                               "te acuerdas de qué era mi entrevista?", "te acuerdas q animal tengo?", "cómo se llama mi mascota?", "en q trabajo yo?", "sabes dónde vivo?", "cómo me llamo?", "cuándo es mi cumple?"])
 def test_question_about_the_person_is_recognized(t):
     assert cues.asks_about_self([t])
 
@@ -279,3 +279,14 @@ def test_general_form_of_a_question_about_the_person(t):
 @pytest.mark.parametrize("t", ["tengo hambre", "mi perro se comió mi tarea", "qué hago con mi jefa?", "te gusta mi perro?", "crees que mi novio me quiere?", "tú qué comes?", "trabajo mucho"])
 def test_advice_or_statements_are_not_treated_as_such(t):
     assert not cues.may_ask_about_self([t])
+
+
+def test_asking_for_a_pet_finds_any_animal():
+    assert {"tortuga", "perro"} <= set(store.query_terms(["te acuerdas q animal tengo?"]))
+
+
+def test_fact_told_a_moment_ago_is_found_before_it_is_stored():
+    earlier = ["holaa", "tengo una tortuga y mi hermana se llama Sara", "te gusta mi hermana?"]
+    assert store.said_recently(["y mi hermana cómo se llama?"], earlier) == [earlier[1]]
+    assert store.said_recently(["te acuerdas q animal tengo?"], earlier) == [earlier[1]]
+    assert store.said_recently(["cuándo es mi cumple?"], earlier) == []

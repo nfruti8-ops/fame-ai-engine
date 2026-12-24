@@ -1,0 +1,11 @@
+{
+  // GitHub Codespaces: abre el proyecto como sitio web privado, también desde el celular. Guía: docs/CODESPACES.md
+  "name": "FAME AI Engine",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": { "ghcr.io/devcontainers/features/docker-in-docker:2": {} },
+  "hostRequirements": { "cpus": 4, "memory": "16gb", "storage": "32gb" },
+  "forwardPorts": [8000],
+  "portsAttributes": { "8000": { "label": "Test Studio", "onAutoForward": "notify" } },
+  // Se repite cada vez que se abre: arranca lo que esté apagado y no borra nada.
+  "postAttachCommand": "bash scripts/start.sh"
+}

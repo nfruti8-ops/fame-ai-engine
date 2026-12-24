@@ -96,6 +96,8 @@ Todas las filas parten de copias idénticas de la conversación de 500 turnos, c
 
 En la versión final contestó bien 10 de 10 preguntas sobre el personaje y admitió no saber 6 de 6 datos que nunca se le dijeron. **Las reservas ya no son independientes**: tras ver sus fallos se amplió el arreglo, así que con frases nuevas hay que esperar más errores. Sigue fallando a veces con «de qué chambeo?», y en una ocasión inventó una dirección. Datos: `recall_*.jsonl`; se repite con `evaluations/run_recall.py`.
 
+Después de medir la tabla se añadió la búsqueda en los mensajes recientes y por tipo de animal (`p-5.6`). Con el modelo real solo se probó con dos personajes: 3 de 4 preguntas bien; Mía negó una vez lo de la tortuga.
+
 La batería de 111 frases y las de 20 y 100 turnos no se repitieron tras este cambio.
 
 ## Comparación por pares

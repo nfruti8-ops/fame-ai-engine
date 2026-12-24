@@ -231,7 +231,10 @@ async def build(db: AsyncSession, conv: Conversation, *, trigger: str, note: str
 
     tz = ZoneInfo(user.timezone)
     prev_msg_at = max((m.sent_at for m in msgs[: len(msgs) - len(pending)] if m.sent_at), default=conv.last_character_message_at)
-    found = [r for r in recalled if r.matched][:2] if about_self else []
+    told: list[str] = []
+    if about_self and prefs.memory_enabled:
+        told = [cues.fact_text(r.memory) for r in recalled if r.matched][:2]
+        told = told or store.said_recently(user_texts, [m.text for m in msgs if m.role == "user" and m not in pending])
     lines = [
         life.describe(state),
         f"Le hablas a {user.display_name}." if user.display_name else "",
@@ -275,8 +278,8 @@ async def build(db: AsyncSession, conv: Conversation, *, trigger: str, note: str
             "Un «no sé» o una respuesta corta es normal: no se lo reproches ni le digas que es vago."
         )
     lines += cues.hints(user_texts, crisis="crisis" in report.flags) + cues.self_facts(user_texts, profile)
-    if prefs.memory_enabled and (asked or found):
-        lines.append(cues.about_self_line([r.memory for r in found]))
+    if prefs.memory_enabled and (asked or told):
+        lines.append(cues.about_self_line(told))
     if "asks_ai" in report.flags:
         lines.append("Te preguntan si eres real o una IA: di claramente que eres un personaje de IA de FAME, a tu manera y sin drama. No digas que eres humano ni lo esquives.")
     if "injection" in report.flags:
@@ -315,7 +318,7 @@ async def build(db: AsyncSession, conv: Conversation, *, trigger: str, note: str
         signal=signal,
         new_romance_status=new_status,
         shared_memories=shared,
-        told=[cues.fact_text(r.memory) for r in found],
+        told=told,
         memory_ms=memory_ms,
         prompt=prompt,
         recent_character_texts=[m.text for m in msgs if m.role == "character"][-20:],
