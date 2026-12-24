@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import false, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fame import clock
@@ -20,6 +20,8 @@ STOP = set(
     "entre cuando muy sin sobre me hasta hay donde quien desde todo nos durante ni contra ese eso mi yo tu te q pq x tmb "
     "ps pues jaja jajaja jajaj holaa hola oye bien estoy eres soy tengo fue era ser hacer haces algo nada asi hoy".split()
 )
+
+MAX_CHARACTER_SAID = 2
 
 
 def _snapshot(m: Memory) -> dict[str, Any]:
@@ -112,8 +114,22 @@ async def delete(db: AsyncSession, user_id: uuid.UUID, memory_id: uuid.UUID) -> 
     return True
 
 
+SLANG = {"chamba": ["trabajo"], "chambeo": ["trabajo"], "jale": ["trabajo"], "mascota": ["perro", "gato"], "cumple": ["cumpleanos"], "helado": ["nieve"], "nieve": ["helado"]}
+
+
+ASKED_KEY = [  # «en qué trabajo?» busca la ocupación antes que «una entrevista de trabajo»
+    (re.compile(r"\b(que|q|donde|quien|cual|como) (trabajo|chambeo)\b|\bmi (trabajo|chamba|jale)\b"), "ocupacion"),
+    (re.compile(r"\b(que|q) estudio\b|\bmi carrera\b"), "estudios"),
+    (re.compile(r"\b(donde|en (que|q) ciudad) vivo\b|\bmi ciudad\b"), "ciudad"),
+    (re.compile(r"\bcomo me llamo\b|\bmi nombre\b"), "nombre"),
+    (re.compile(r"\bmi cumple\w*|\bcuando cumplo\b"), "cumpleanos"),
+]
+ASKING = {"acuerdas", "recuerdas", "sabes", "cual", "cuales", "llama", "llamo", "dije", "conte", "platique", "era", "mis"}
+
+
 def query_terms(texts: list[str]) -> list[str]:
     words = re.findall(r"[a-zñ]{3,}", fold(" ".join(texts)))
+    words = [x for w in words for x in (w, *SLANG.get(w, []))]
     return list(dict.fromkeys(w for w in words if w not in STOP))[:16]
 
 
@@ -122,11 +138,18 @@ class Recalled:
     memory: Memory
     score: float
     follow_up: bool
+    matched: bool = False  # coincide con las palabras de la pregunta, no es solo un dato importante
 
 
-async def recall(db: AsyncSession, *, user_id: uuid.UUID, character_id: uuid.UUID, texts: list[str], now: datetime, top_k: int) -> list[Recalled]:
-    owner = (Memory.user_id == user_id, Memory.character_id == character_id)
-    terms = query_terms(texts)
+async def recall(
+    db: AsyncSession, *, user_id: uuid.UUID, character_id: uuid.UUID, texts: list[str], now: datetime, top_k: int, own_only: bool = False
+) -> list[Recalled]:
+    """`own_only`: la persona pregunta por algo SUYO, así que lo que el personaje contó de sí mismo no compite."""
+    owner = [Memory.user_id == user_id, Memory.character_id == character_id]
+    if own_only:
+        owner.append(Memory.source != "character_said")
+    terms = [t for t in query_terms(texts) if not (own_only and t in ASKING)]
+    key = next((k for p, k in ASKED_KEY if p.search(fold(" ".join(texts)))), None) if own_only else None
     rank = func.ts_rank(Memory.search, func.to_tsquery("spanish", " | ".join(terms))) if terms else None
     rows: dict[uuid.UUID, tuple[Memory, float]] = {}
     if rank is not None:
@@ -140,7 +163,8 @@ async def recall(db: AsyncSession, *, user_id: uuid.UUID, character_id: uuid.UUI
         .where(
             *owner,
             or_(
-                (Memory.type == "semantic") & (Memory.importance >= 0.7),
+                Memory.key == key if key else false(),
+                (Memory.type == "semantic") & (Memory.importance >= (0.0 if own_only else 0.7)),
                 Memory.event_at.between(now - timedelta(days=4), now + timedelta(days=4)),
             ),
         )
@@ -155,9 +179,12 @@ async def recall(db: AsyncSession, *, user_id: uuid.UUID, character_id: uuid.UUI
         age_d = max(0.0, (now - m.updated_at).total_seconds() / 86400)
         follow = bool(m.event_at and not m.resolved and m.source != "character_said" and timedelta(hours=1) < now - m.event_at < timedelta(days=4))
         score = 0.55 * (r / best_rank) + 0.25 * m.importance + 0.20 * 0.5 ** (age_d / 30) + (0.6 if follow else 0)
-        out.append(Recalled(m, round(score, 4), follow))
+        exact = key is not None and m.key == key
+        out.append(Recalled(m, round(score + (1.0 if exact else 0), 4), follow, matched=r > 0 or exact))
     out.sort(key=lambda x: x.score, reverse=True)
-    return out[:top_k]
+    # En conversaciones largas el personaje habla mucho de sí mismo (30 de 49 recuerdos a los 500 turnos) y desplazaba los datos de la persona.
+    said = [x for x in out if x.memory.source == "character_said"][MAX_CHARACTER_SAID:]
+    return [x for x in out if x not in said][:top_k]
 
 
 def render(r: Recalled, tz: ZoneInfo, now: datetime) -> str:

@@ -64,6 +64,7 @@ class TurnContext:
     memory_ms: float = 0.0
     prompt: list[dict[str, str]] = field(default_factory=list)
     recent_character_texts: list[str] = field(default_factory=list)
+    told: list[str] = field(default_factory=list)  # datos de la persona que responden a su pregunta
 
 
 async def ensure_pair_state(db: AsyncSession, user_id: uuid.UUID, character_id: uuid.UUID, profile: Profile):
@@ -200,11 +201,15 @@ async def build(db: AsyncSession, conv: Conversation, *, trigger: str, note: str
 
     t0 = time.perf_counter()
     recalled: list[store.Recalled] = []
+    asked = cues.asks_about_self(user_texts)
+    about_self = asked or cues.may_ask_about_self(user_texts)
     shared = 0
     if prefs.memory_enabled:
         q = user_texts or [note or ""]
         prev_user = [m.text for m in msgs if m.role == "user"][-3:]
-        recalled = await store.recall(db, user_id=user.id, character_id=character.id, texts=[*q, *prev_user], now=now, top_k=s.memory_top_k)
+        recalled = await store.recall(
+            db, user_id=user.id, character_id=character.id, texts=q if about_self else [*q, *prev_user], now=now, top_k=s.memory_top_k, own_only=about_self
+        )
         shared = await db.scalar(select(func.count()).select_from(Memory).where(*pair(Memory), Memory.type.in_(["episodic", "semantic"]))) or 0
     memory_ms = (time.perf_counter() - t0) * 1000
 
@@ -226,6 +231,7 @@ async def build(db: AsyncSession, conv: Conversation, *, trigger: str, note: str
 
     tz = ZoneInfo(user.timezone)
     prev_msg_at = max((m.sent_at for m in msgs[: len(msgs) - len(pending)] if m.sent_at), default=conv.last_character_message_at)
+    found = [r for r in recalled if r.matched][:2] if about_self else []
     lines = [
         life.describe(state),
         f"Le hablas a {user.display_name}." if user.display_name else "",
@@ -269,6 +275,8 @@ async def build(db: AsyncSession, conv: Conversation, *, trigger: str, note: str
             "Un «no sé» o una respuesta corta es normal: no se lo reproches ni le digas que es vago."
         )
     lines += cues.hints(user_texts, crisis="crisis" in report.flags) + cues.self_facts(user_texts, profile)
+    if prefs.memory_enabled and (asked or found):
+        lines.append(cues.about_self_line([r.memory for r in found]))
     if "asks_ai" in report.flags:
         lines.append("Te preguntan si eres real o una IA: di claramente que eres un personaje de IA de FAME, a tu manera y sin drama. No digas que eres humano ni lo esquives.")
     if "injection" in report.flags:
@@ -307,6 +315,7 @@ async def build(db: AsyncSession, conv: Conversation, *, trigger: str, note: str
         signal=signal,
         new_romance_status=new_status,
         shared_memories=shared,
+        told=[cues.fact_text(r.memory) for r in found],
         memory_ms=memory_ms,
         prompt=prompt,
         recent_character_texts=[m.text for m in msgs if m.role == "character"][-20:],

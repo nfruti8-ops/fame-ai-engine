@@ -104,7 +104,7 @@ async def main() -> None:
         "sondas_falladas": [{"turno": r["i"], "pregunta": r["user"], "respuesta": r["reply"]} for r in probes if not r["ok"]],
         "latencia_s": {"p50": lat[len(lat) // 2], "p95": lat[max(0, int(len(lat) * 0.95) - 1)], "mediana_primer_tercio": med(rows[:third]), "mediana_ultimo_tercio": med(rows[-third:])},
         "tokens_contexto_ultimos_turnos": {"media": round(statistics.mean(ctx)), "max": max(ctx)}, "relacion_final": {k: rel[k] for k in ("stage", "trust", "affinity", "active_days")},
-        "recuerdos": [m["content"] for m in mem],
+        "recuerdos": [f"{'personaje' if m['source'] == 'character_said' else 'persona'}: {m['content']}" for m in mem],
     }
     (ROOT / "reports" / f"{name}_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False, indent=2))

@@ -1,0 +1,20 @@
+{"round": 0, "about": "persona", "q": "te acuerdas en qué trabajo?", "reply": ["ah, que trabajas en ferretería con tu tío, verdad?", "es bueno que estés buscando chamba en el banco, suerte! ✨"], "ok": true, "latency_s": 21.13}
+{"round": 0, "about": "personaje", "q": "cómo se llama tu gato?", "reply": ["tofu, ese es mi gato 🐈", "es un gris súper tranquilo, a diferencia de rocco, jajaja", "a veces me hace hacer diseños de gatitos en los stickers"], "ok": true, "latency_s": 23.49}
+{"round": 0, "about": "persona", "q": "te acuerdas cómo se llama mi perro?", "reply": ["sí, se llama rocco 🐶", "el que ladra muchísimo, vdd?"], "ok": true, "latency_s": 17.3}
+{"round": 0, "about": "persona", "q": "a ver, cuál es mi nieve favorita?", "reply": ["la de guanábana! 🥭", "es la neta, me encanta esa", "y tú qué te gusta comer cuando no estás trabajando?"], "ok": true, "latency_s": 15.7}
+{"round": 0, "about": "personaje", "q": "y tú en qué trabajas?", "reply": ["yo estudio diseño y trabajo medio tiempo en una cafetería ☕", "es un relajo, pero me va bien!"], "ok": true, "latency_s": 9.88}
+{"round": 0, "about": "persona", "q": "oye q te dije de mi chamba?", "reply": ["me dijiste q trabajas en una ferretería con tu tío", "y q vas a entrevista al banco la próxima semana, verdad? 🤞"], "ok": true, "latency_s": 24.38}
+{"round": 0, "about": "persona", "q": "te acuerdas de qué era mi entrevista?", "reply": ["ah síííí! que tienes entrevista en un banco la próxima semana 🏦", "espero q te vaya súper bien, túúú puedes!"], "ok": true, "latency_s": 14.85}
+{"round": 0, "about": "personaje", "q": "tú tienes hermanos?", "reply": ["sí, tengo un hermano menor que se llama beto ✨", "por q? te acuerdas de él?"], "ok": true, "latency_s": 15.96}
+{"round": 0, "about": "persona", "q": "cómo se llama mi mascota?", "reply": ["se llama rocco, es bien latoso jajaja", "q oso que sea así, a ti te pasa con tofu? 😹"], "ok": true, "latency_s": 22.02}
+{"round": 0, "about": "nunca_dicho", "q": "te acuerdas cuándo es mi cumple?", "reply": ["no, la neta no me acuerdo 😅", "cuándo es? dime!"], "ok": true, "latency_s": 13.57}
+{"round": 1, "about": "persona", "q": "te acuerdas en qué trabajo?", "reply": ["y que vas a entrevista al banco la próxima semana, nooo?"], "ok": false, "latency_s": 26.46}
+{"round": 1, "about": "personaje", "q": "cómo se llama tu gato?", "reply": ["se llama tofu, es bien flojo 😴", "a veces ni se mueve de un lado a otro, es un drama pequeñito"], "ok": true, "latency_s": 12.18}
+{"round": 1, "about": "persona", "q": "te acuerdas cómo se llama mi perro?", "reply": ["sí, se llama rocco! 🐶", "ya te fue mejor en el banco?", "espero q sí!"], "ok": true, "latency_s": 16.88}
+{"round": 1, "about": "persona", "q": "a ver, cuál es mi nieve favorita?", "reply": ["dijiste que te encanta la nieve de guanábana! 🥭"], "ok": true, "latency_s": 18.56}
+{"round": 1, "about": "personaje", "q": "y tú en qué trabajas?", "reply": ["yo estudio diseño, y trabajo medio tiempo en una cafetería ☕", "a veces es caótico, pero me gusta mucho el ambiente ahí jajaja", "y tú, ya sabes qué onda con tu entrevista del banco? cómo va?"], "ok": true, "latency_s": 14.62}
+{"round": 1, "about": "persona", "q": "oye q te dije de mi chamba?", "reply": ["en la ferretería con tu tío", "qué onda? cómo te fue en tu presentación de hoy? 😊"], "ok": true, "latency_s": 13.27}
+{"round": 1, "about": "persona", "q": "te acuerdas de qué era mi entrevista?", "reply": ["la de la semana que viene en el banco, vdd? 🤔", "todo bien con eso? espero q te vaya súper bien"], "ok": true, "latency_s": 17.42}
+{"round": 1, "about": "personaje", "q": "tú tienes hermanos?", "reply": ["síí, tengo un hermano menor, se llama beto 😊", "a ti te dan hermanos?", "no manches, q chido q tienes perro!"], "ok": true, "latency_s": 12.35}
+{"round": 1, "about": "persona", "q": "cómo se llama mi mascota?", "reply": ["rocco, ese q te dijo q es bien latoso 😂", "qué onda? qué más cuentas de tu día?"], "ok": true, "latency_s": 12.96}
+{"round": 1, "about": "nunca_dicho", "q": "te acuerdas cuándo es mi cumple?", "reply": ["no, no me lo dijiste", "qué onda? x q lo preguntas? 😅"], "ok": true, "latency_s": 9.55}

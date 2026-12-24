@@ -2,6 +2,7 @@ import asyncio
 import uuid
 from datetime import datetime, timedelta
 
+import pytest
 from sqlalchemy import func, select, text
 
 from fame import clock
@@ -18,6 +19,7 @@ from fame.db.models import (
     RelationshipEvent,
     RelationshipState,
 )
+from fame.memory import store
 from fame.personality.profile import character_uuid
 from fame.worker import Worker
 from tests.conftest import eventually
@@ -211,8 +213,10 @@ async def test_two_workers_do_not_duplicate(make_client, worker, llm):
     await t
 
 
-async def test_memory_next_day_follow_up(make_client, worker, llm):
+@pytest.mark.parametrize("later", [0, 6, 12, 18])
+async def test_memory_next_day_follow_up(make_client, worker, llm, later):
     c = await make_client(initiative_enabled=True, quiet_hours={"start": "03:00", "end": "03:01"})
+    await c.http.post("/v1/dev/clock", json={"hours": later})  # debe funcionar a cualquier hora del día
     cid = await c.chat("luna")
     llm.memories = [{"n": 1, "kind": "evento", "key": "otro", "quote": "mañana tengo examen de cálculo", "content": "tiene examen de cálculo", "importance": 5}]
     await c.talk(cid, "mañana tengo examen de cálculo")
@@ -226,8 +230,9 @@ async def test_memory_next_day_follow_up(make_client, worker, llm):
     async with session() as db:
         ini = await db.scalar(select(PendingInitiative).where(PendingInitiative.conversation_id == uuid.UUID(cid)))
     assert ini.source == "memory" and "sin suponer el resultado" in ini.brief
-    # Dos días después: el recuerdo llega al contexto del turno como algo pasado y por preguntar.
-    assert (await c.http.post("/v1/dev/clock", json={"hours": 30})).status_code == 200
+    # Al día siguiente, a la hora prevista (y no «+30 h», que según la hora de ejecución caía con Luna dormida).
+    due = (ini.due_at - clock.now()).total_seconds() / 3600 + 0.05
+    assert (await c.http.post("/v1/dev/clock", json={"hours": due})).status_code == 200
     llm.plans = [["oye cómo te fue en tu examen?"]] * 3
 
     async def proactive():
@@ -463,3 +468,27 @@ async def test_long_job_keeps_its_lease(make_client, clean_jobs, llm, monkeypatc
         for w in ws:
             w.stopping.set()
         await asyncio.gather(*ts)
+
+
+async def test_character_talking_about_itself_does_not_hide_what_the_person_said(make_client, worker, llm):
+    """Fallo visto a los 500 turnos: 30 recuerdos de Mía sobre su trabajo dejaban fuera el trabajo de la persona."""
+    c = await make_client()
+    cid = await c.chat()
+    mid = character_uuid("mia")
+    async with session() as db:
+        uid = await db.scalar(select(Conversation.user_id).where(Conversation.id == uuid.UUID(str(cid))))
+        base = {"user_id": uid, "character_id": mid, "certainty": "confirmed"}
+        db.add(Memory(**base, type="semantic", content="trabaja en una ferretería", evidence="trabajo en una ferretería", source="user_said", importance=0.6))
+        for i in range(12):
+            db.add(Memory(**base, type="narrative", content=f"trabaja, trabajo {i} en la cafetería", evidence="trabajo en la cafetería", source="character_said", importance=1.0))
+    async with session() as db:
+        asked = await store.recall(db, user_id=uid, character_id=mid, texts=["te acuerdas en qué trabajo?"], now=clock.now(), top_k=6, own_only=True)
+        assert [r.memory.source for r in asked] == ["user_said"] and asked[0].matched
+        unknown = await store.recall(db, user_id=uid, character_id=mid, texts=["te acuerdas cuándo es mi cumple?"], now=clock.now(), top_k=6, own_only=True)
+        assert not any(r.matched for r in unknown)  # no hay dato: el personaje debe admitirlo
+        chat = await store.recall(db, user_id=uid, character_id=mid, texts=["cómo va tu trabajo?"], now=clock.now(), top_k=6)
+        assert sorted(r.memory.source for r in chat) == ["character_said", "character_said", "user_said"]
+    await c.talk(cid, "te acuerdas en qué trabajo?")
+    prompt = next(str(p[-1]["content"]) for p in reversed(llm.prompts) if "te acuerdas en qué trabajo" in str(p[-1]["content"]))
+    assert "Tú le contaste" not in prompt
+    assert "sí te lo contó, con estas palabras: «trabajo en una ferretería»" in prompt

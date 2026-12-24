@@ -130,6 +130,8 @@ def validate(p: Proposal, source: Message | None) -> str | None:
         return "contenido ajeno al mensaje"
     if source.role == "user" and "?" in source.text and quote.endswith("?"):
         return "era una pregunta"
+    if source.role == "character" and any(quote in part for part in re.findall(r"[^.!?]*\?", src)):
+        return "era una pregunta"  # «¿qué haces cuando no estás en la ferretería?» no dice que ella trabaje ahí
     if source.role == "user" and SARCASM.search(src):
         return "sarcasmo"
     if source.role == "character" and re.search(r"\bme (dijiste|contaste|platicaste)\b", src):

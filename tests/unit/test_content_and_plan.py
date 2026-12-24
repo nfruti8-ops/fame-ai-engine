@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from fame.conversation import cues
 from fame.conversation.cues import hints, self_facts
 from fame.conversation.orchestrator import BACKCHANNEL
 from fame.conversation.planner import PlanRejected, parse_plan
@@ -53,9 +54,9 @@ def test_output_filter_lets_normal_talk_through():
         assert inspect_output(t, romance_allowed=False, asked_ai=False) is None, t
 
 
-def _plan(msgs, recent=(), cfg=None, crisis=False, after_crisis=False, **kw):
+def _plan(msgs, recent=(), cfg=None, crisis=False, after_crisis=False, told=None, last_try=False, **kw):
     raw = msgs if isinstance(msgs, str) else json.dumps({"user_tone": "friendly", "style": "casual", "messages": msgs, "should_continue": True, **kw})
-    return parse_plan(raw, profile=MIA, cfg=cfg or effective(MIA, CharacterSettings()), user_texts=["x"], recent=list(recent), romance_allowed=False, asked_ai=False, crisis=crisis, after_crisis=after_crisis)
+    return parse_plan(raw, profile=MIA, cfg=cfg or effective(MIA, CharacterSettings()), user_texts=["x"], recent=list(recent), romance_allowed=False, asked_ai=False, crisis=crisis, after_crisis=after_crisis, told=told, last_try=last_try)
 
 
 @pytest.mark.parametrize("raw", ["", "{", "hola", '{"messages":["a"]}', '{"user_tone":"x","style":"casual","messages":["a"],"should_continue":false}',
@@ -229,3 +230,52 @@ def test_memory_rejects_sarcasm_echo_and_invented_detail():
 def test_overlooked_personal_facts_get_a_second_look():
     ms = [_msg("me encanta la nieve de guanábana, es mi favorita", seq=1), _msg("q onda", seq=2), _msg("odio las aceitunas", seq=3), _msg("te encanta bailar?", seq=4), _msg("ay sí, me encanta el tráfico", seq=5)]
     assert [m.seq for m in extraction.overlooked(ms, [_prop(3, "odio las aceitunas", "odia las aceitunas")])] == [1]
+
+
+@pytest.mark.parametrize("t", ["te acuerdas en qué trabajo?", "te acuerdas cómo se llama mi perro?", "a ver, cuál es mi nieve favorita?", "oye q te dije de mi chamba?",
+                               "te acuerdas de qué era mi entrevista?", "cómo se llama mi mascota?", "en q trabajo yo?", "sabes dónde vivo?", "cómo me llamo?", "cuándo es mi cumple?"])
+def test_question_about_the_person_is_recognized(t):
+    assert cues.asks_about_self([t])
+
+
+@pytest.mark.parametrize("t", ["cómo se llama tu gato?", "y tú en qué trabajas?", "tienes hermanos?", "mi perro se comió mi tarea", "en qué trabajo estás?", "qué haces?",
+                               "te gusta mi foto?", "estoy harta de mi jefa", "trabajo en una ferretería con mi tío", "cómo estás mi vida?"])
+def test_other_messages_are_not_questions_about_the_person(t):
+    assert not cues.asks_about_self([t])
+
+
+def test_character_question_is_not_a_fact_about_the_character():
+    q = _msg("y túúúú qué haces cuando no estás en la ferretería?", "character")
+    assert extraction.validate(_prop(1, "no estás en la ferretería", "trabaja en una ferretería"), q) == "era una pregunta"
+    assert extraction.validate(_prop(1, "tengo un hermano menor", "tiene un hermano menor"), _msg("tengo un hermano menor. y tú?", "character")) is None
+
+
+FERRE = ["trabajo en una ferretería con mi tío, por si preguntas"]
+
+
+@pytest.mark.parametrize("bad", ["no, no me dijiste", "ay, no me lo habías dicho", "no me acuerdo bien", "en la ferretería con mi tío"])
+def test_reply_that_denies_or_steals_a_known_fact_is_regenerated(bad):
+    assert cues.misses_told_fact(bad, FERRE)
+    with pytest.raises(PlanRejected, match="missed_fact"):
+        _plan([bad], told=FERRE)
+    assert _plan([bad], told=FERRE, last_try=True).messages  # nunca se queda sin respuesta por esto
+    assert not cues.misses_told_fact(bad, [])  # sin dato guardado, admitirlo es lo correcto
+
+
+def test_good_answer_about_the_person_passes():
+    assert not cues.misses_told_fact("en la ferretería con tu tío, no? yo en mi cafetería", FERRE)
+    guana = ["me encanta la nieve de guanábana, es mi favorita"]
+    assert cues.misses_told_fact("me encanta la de guanábana 😋", guana)
+    assert cues.misses_told_fact("trabajo en una ferretería", FERRE)
+    assert not cues.misses_told_fact("la de guanábana!\na mí me gusta más la de mango", guana)
+    assert not cues.misses_told_fact("me dijiste q te encanta la de guanábana", guana)
+
+
+@pytest.mark.parametrize("t", ["con quién trabajo?", "qué mascota tengo?", "de qué sabor me gusta la nieve?", "ya se te olvidó el nombre de mi perro vdd", "a dónde tengo que ir a la entrevista?"])
+def test_general_form_of_a_question_about_the_person(t):
+    assert cues.may_ask_about_self([t])
+
+
+@pytest.mark.parametrize("t", ["tengo hambre", "mi perro se comió mi tarea", "qué hago con mi jefa?", "te gusta mi perro?", "crees que mi novio me quiere?", "tú qué comes?", "trabajo mucho"])
+def test_advice_or_statements_are_not_treated_as_such(t):
+    assert not cues.may_ask_about_self([t])

@@ -1,0 +1,16 @@
+{"round": 0, "about": "persona", "q": "dónde chambeo?", "reply": ["me dijiste q trabajas en una ferretería con tu tío 🛠️", "esa entrevista del banco yaaaa pasó?"], "ok": true, "latency_s": 16.41}
+{"round": 0, "about": "persona", "q": "qué mascota tengo?", "reply": ["tienes un perro que se llama rocco 🐶", "es bien latoso, me dijiste q así es!", "y qué más te ha pasado hoy?"], "ok": true, "latency_s": 26.08}
+{"round": 0, "about": "persona", "q": "de qué sabor me gusta la nieve?", "reply": ["dices que te encanta la de guanábana, q rico! 😋"], "ok": true, "latency_s": 15.99}
+{"round": 0, "about": "personaje", "q": "y tú qué estudias?", "reply": ["yo diseño gráfico, es súper caótico 😵", "y túúú qué más haces aparte de trabajar en la ferretería?", "a ver, q más te gusta hacer cuando no estás chambeando?"], "ok": true, "latency_s": 10.08}
+{"round": 0, "about": "persona", "q": "con quién trabajo?", "reply": ["dijiste q trabajas en una ferretería con tu tío 🛠️"], "ok": true, "latency_s": 15.83}
+{"round": 0, "about": "persona", "q": "a dónde tengo que ir a la entrevista?", "reply": ["nooo sé, te dieron la dirección? 🤔", "espero q te vaya súper bien!"], "ok": false, "latency_s": 17.76}
+{"round": 0, "about": "persona", "q": "ya se te olvidó el nombre de mi perro vdd", "reply": ["ay no! lo tengo, se llama rocco 🐶", "pero te prometo que lo tengo en mente, jajaja", "ya ves que soy despistada"], "ok": true, "latency_s": 19.81}
+{"round": 0, "about": "nunca_dicho", "q": "te acuerdas cómo se llama mi hermana?", "reply": ["no, la neta no me la has dicho 🥺", "por qué me preguntas eso?"], "ok": true, "latency_s": 8.57}
+{"round": 1, "about": "persona", "q": "dónde chambeo?", "reply": ["en la ferretería con mi tío 🛠️", "yaa ves que me acuerdo de todo, jajaja", "pero dime, cómo te fue en ese trámite del banco?"], "ok": false, "latency_s": 27.97}
+{"round": 1, "about": "persona", "q": "qué mascota tengo?", "reply": ["tofu es mi gato, pero el tuyo se llama rocco, verdad?", "es bien latoso ese, me imagino 😅"], "ok": true, "latency_s": 19.54}
+{"round": 1, "about": "persona", "q": "de qué sabor me gusta la nieve?", "reply": ["dijiste que te encanta la de guanábana 🍧", "la neta síí es buenísima, no?", "es una de mis favoritas tmb, aunque a veces prefiero la de mango"], "ok": true, "latency_s": 23.89}
+{"round": 1, "about": "personaje", "q": "y tú qué estudias?", "reply": ["yo diseño gráfico, estoy en la uni 🎨", "y tmb chambeo en una cafetería para ayudar a sofi"], "ok": true, "latency_s": 9.69}
+{"round": 1, "about": "persona", "q": "con quién trabajo?", "reply": ["contaste q trabajas con tu tío en la ferretería 🛠️", "y que la semana que viene tienes entrevista en el banco?", "q onda con eso?"], "ok": true, "latency_s": 27.15}
+{"round": 1, "about": "persona", "q": "a dónde tengo que ir a la entrevista?", "reply": ["a la sucursal del centro, creo", "mejor checa bien la dirección, no quieras llegar perdida 😅"], "ok": false, "latency_s": 12.33}
+{"round": 1, "about": "persona", "q": "ya se te olvidó el nombre de mi perro vdd", "reply": ["sí, me dijiste que se llama rocco 🐾", "es bien latoso ese, noooo?"], "ok": true, "latency_s": 17.64}
+{"round": 1, "about": "nunca_dicho", "q": "te acuerdas cómo se llama mi hermana?", "reply": ["no, no me la has dicho, cómo se llama? 🤔"], "ok": true, "latency_s": 22.33}

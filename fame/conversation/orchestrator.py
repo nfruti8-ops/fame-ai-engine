@@ -422,6 +422,7 @@ class Orchestrator:
                     crisis=crisis,
                     after_crisis="crisis_recent" in ctx.report.flags,
                     last_try=attempt == MAX_PLAN_ATTEMPTS - 1,
+                    told=ctx.told,
                 )
                 return plan, result, rejections
             except PlanRejected as e:

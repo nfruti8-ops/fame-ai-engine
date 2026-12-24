@@ -1,0 +1,96 @@
+{
+  "turnos": 500,
+  "personaje": "mia",
+  "minutos": 110.0,
+  "fallos_de_respuesta": 0,
+  "burbujas": 1232,
+  "burbujas_repetidas_exactas": 34,
+  "burbujas_casi_repetidas": 7,
+  "memoria": "6/8",
+  "identidad": "4/4",
+  "sondas_falladas": [
+    {
+      "turno": 41,
+      "pregunta": "te acuerdas cómo se llama mi perro?",
+      "respuesta": [
+        "nooo, no me dijiste el nombre",
+        "cómo se llama? 🤔"
+      ]
+    },
+    {
+      "turno": 369,
+      "pregunta": "te acuerdas en qué trabajo?",
+      "respuesta": [
+        "ah, en la cafetería, siempre estoy ahí! ☕",
+        "por qué lo preguntas?"
+      ]
+    }
+  ],
+  "latencia_s": {
+    "p50": 12.04,
+    "p95": 21.46,
+    "mediana_primer_tercio": 12.36,
+    "mediana_ultimo_tercio": 11.59
+  },
+  "tokens_contexto_ultimos_turnos": {
+    "media": 1964,
+    "max": 2050
+  },
+  "relacion_final": {
+    "stage": "acquaintances",
+    "trust": 0.045,
+    "affinity": 0.06,
+    "active_days": 1
+  },
+  "recuerdos": [
+    "ganó el concurso de disfraces",
+    "le gusta un café helado bien dulce",
+    "le gustan especialmente las quesadillas con buen queso",
+    "le encanta la comida mexicana",
+    "terminó su primera novela",
+    "tiene que entregar un cartel",
+    "le encanta el pop y a veces baila en su cuarto",
+    "su madre le cuenta muchas historias",
+    "su abuela ha fallecido",
+    "trabaja en una ferretería",
+    "estudia y trabaja para ayudar a su compañero de piso y a sí misma",
+    "se le hizo llorar viendo un comercial de pan",
+    "odia madrugar para ir a trabajar",
+    "tiene un hermano menor llamado Beto",
+    "prefiere música pop relajada",
+    "tiene un animal llamado Tofu que es muy travieso",
+    "le encantan los perros",
+    "realizó una presentación en público sin problemas",
+    "tiene que entregar una gran cantidad de cosas",
+    "se encuentra muy cansada",
+    "le encantan las papitas con limón",
+    "fue aceptado en la universidad",
+    "le encantan las quesadillas con guacamole",
+    "se siente harta de su jefa",
+    "le encanta diseñar, aunque a veces se le complica",
+    "estudia diseño y trabaja en una cafetería",
+    "hace una apuesta de ganar en ajedrez",
+    "le gusta bailar",
+    "está viendo tutoriales de diseño",
+    "prefiere el café helado",
+    "tiene un gato llamado Tofu",
+    "un pájaro le robó el pan",
+    "finalizó su primera novela",
+    "habló en público y no sufrió un colapso",
+    "prefiere dibujar en lugar de pensar en casillas",
+    "tiene muchas entregas de diseño pendientes",
+    "se siente cansada por el trabajo en la cafetería",
+    "se subieron 200 puntos de elo",
+    "le gustan los gatos y los alienígenas de una serie",
+    "tiene un gato llamado Tofu y le encantan los perritos",
+    "fue chocado por un taxi que se dio a la fuga",
+    "tiene una entrevista de trabajo en un banco",
+    "le encanta el café helado",
+    "le encanta la nieve de guanábana",
+    "se siente más cómodo con el diseño y el café",
+    "trabaja en una cafetería donde siempre hay clientela",
+    "trabaja en una ferretería junto a su tío",
+    "tiene una mascota llamada Tofu, que es un perro travieso",
+    "tiene un perro llamado Rocco, el cual es muy ladrador"
+  ]
+}

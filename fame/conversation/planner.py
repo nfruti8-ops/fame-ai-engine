@@ -5,6 +5,7 @@ import re
 
 from pydantic import ValidationError
 
+from fame.conversation.cues import misses_told_fact
 from fame.personality.profile import Profile
 from fame.personality.stylizer import expand
 from fame.safety.content import fold, inspect_output
@@ -75,6 +76,7 @@ def parse_plan(
     crisis: bool,
     after_crisis: bool = False,
     last_try: bool = False,
+    told: list[str] | None = None,
 ) -> ConversationPlan:
     try:
         wire = WirePlan.model_validate(json.loads(raw))
@@ -98,6 +100,9 @@ def parse_plan(
     )
     if reason:
         raise PlanRejected(reason, CORRECTIONS[reason])
+    if told and not crisis and not last_try and misses_told_fact(" \n ".join(texts), told):
+        facts = "; ".join(f"«{f}»" for f in told)
+        raise PlanRejected("missed_fact", f"Sí te lo contó, y es de SU vida: {facts}. Díselo hablándole de «tú», sin negar que te lo dijo ni contarlo como tuyo.")
     known = [*recent, *(b for e in profile.voice.examples for b in e.bubbles)]
     fresh = [t for t in texts if not is_repeat(t, known)]
     if not fresh:
