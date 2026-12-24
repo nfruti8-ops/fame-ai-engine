@@ -70,15 +70,33 @@ Las frases de reserva las escribió Claude justo antes de ampliar la lista, así
 
 | | 20 turnos (Mía) | 100 turnos (Valeria) | 500 turnos (Mía) |
 |---|---|---|---|
-| Respuestas fallidas | 0 | 0 | **en curso** |
-| Preguntas de memoria acertadas | 1 de 1 | 4 de 5 | |
-| Preguntas de identidad acertadas | – | 3 de 3 | |
-| Burbujas repetidas exactas | 0 de 32 | 1 de 175 | |
-| Primera burbuja, mediana / p95 | 9.7 / 15.5 s | 11.9 / 19.8 s | |
-| Mediana primer tercio → último | 8.5 → 9.7 s | 11.7 → 11.0 s | |
-| Contexto medio al final | 1,718 tokens | 1,852 tokens | |
+| Respuestas fallidas | 0 | 0 | 0 |
+| Preguntas de memoria acertadas | 1 de 1 | 4 de 5 | 6 de 8 (ver abajo) |
+| Preguntas de identidad acertadas | – | 3 de 3 | 4 de 4 |
+| Burbujas repetidas exactas | 0 de 32 | 1 de 175 | 34 de 1,232 (2.8 %) |
+| Primera burbuja, mediana / p95 | 9.7 / 15.5 s | 11.9 / 19.8 s | 12.0 / 21.5 s |
+| Mediana primer tercio → último | 8.5 → 9.7 s | 11.7 → 11.0 s | 12.4 → 11.6 s |
+| Contexto medio al final | 1,718 tokens | 1,852 tokens | 1,964 tokens |
 
-Las de 20 y 100 se hicieron antes de los arreglos de memoria y crisis; la de 500, con el código final. El contexto no crece con la conversación: se recorta y se resume, por eso la espera no aumenta.
+Las de 20 y 100 se hicieron antes de los arreglos de memoria y crisis; la de 500, después de ellos y antes del arreglo de abajo. El contexto no crece con la conversación: se recorta y se resume, por eso la espera no aumenta.
+
+### Lo que mostró la de 500: el personaje confundía tu vida con la suya
+
+A «te acuerdas en qué trabajo?», Mía contestó «en la cafetería», que es su trabajo. De 49 recuerdos, 30 eran cosas que ella había contado de sí misma, y dejaban fuera los de la persona.
+
+Arreglo: si la persona pregunta por algo suyo, se busca solo entre sus datos; el dato va pegado a la pregunta; y la respuesta que lo niega o se lo apropia se descarta y se genera otra vez (salvo en el último intento).
+
+Todas las filas parten de copias idénticas de la conversación de 500 turnos, con el modelo real. Negar el dato o contarlo como propio cuenta como fallo.
+
+| Preguntas sobre la persona | Antes | Final |
+|---|---|---|
+| Las usadas para arreglarlo | 6 de 12 | 11 de 12 |
+| Reserva 1, otra redacción | 5 de 12 (arreglo a medias) | 9 de 12 |
+| Reserva 2, otra redacción | 7 de 12 (arreglo a medias) | 10 de 12 |
+
+En la versión final contestó bien 10 de 10 preguntas sobre el personaje y admitió no saber 6 de 6 datos que nunca se le dijeron. **Las reservas ya no son independientes**: tras ver sus fallos se amplió el arreglo, así que con frases nuevas hay que esperar más errores. Sigue fallando a veces con «de qué chambeo?», y en una ocasión inventó una dirección. Datos: `recall_*.jsonl`; se repite con `evaluations/run_recall.py`.
+
+La batería de 111 frases y las de 20 y 100 turnos no se repitieron tras este cambio.
 
 ## Comparación por pares
 

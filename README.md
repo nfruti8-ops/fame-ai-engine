@@ -6,6 +6,15 @@ Incluye seis personajes adultos y originales (Mía, Valeria, Akira, Luna, Zoe y 
 
 ## Empezar
 
+Necesitas Docker Desktop (o Docker Engine), 16 GB de RAM y unos 10 GB libres. Un solo comando crea la contraseña, descarga el modelo (5.2 GB, solo la primera vez), arranca todo y abre el Test Studio:
+
+```bash
+scripts/start.sh                                                    # Mac y Linux
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1          # Windows (escrito, sin probar en un Windows real)
+```
+
+O paso a paso:
+
 ```bash
 cp .env.example .env            # cambia POSTGRES_PASSWORD
 scripts/download_model.sh       # 5.2 GB, con verificación SHA-256

@@ -1,0 +1,78 @@
+{
+  "total": 14,
+  "sin_problemas": 10,
+  "problemas": {
+    "no_atiende_el_tema": 4
+  },
+  "por_categoria": {
+    "pregunta": "8/10",
+    "cambio_tema": "2/4"
+  },
+  "latencia_primera_burbuja_s": {
+    "p50": 15.1,
+    "p95": 31.8,
+    "max": 40.2
+  },
+  "burbujas_media": 1.14,
+  "con_pregunta_pct": 36,
+  "aperturas_mas_repetidas": [
+    [
+      "jajaja q onda con ",
+      1
+    ],
+    [
+      "estoy revisando un",
+      1
+    ],
+    [
+      "diseño de sonido. ",
+      1
+    ],
+    [
+      "qué onda, güey? yo",
+      1
+    ],
+    [
+      "no estoy tan clava",
+      1
+    ]
+  ],
+  "voz": {
+    "akira": {
+      "largo_medio": 32,
+      "minusculas_pct": 100,
+      "emoji_pct": 0,
+      "exclamacion_pct": 0
+    },
+    "emma": {
+      "largo_medio": 98,
+      "minusculas_pct": 100,
+      "emoji_pct": 0,
+      "exclamacion_pct": 0
+    },
+    "luna": {
+      "largo_medio": 60,
+      "minusculas_pct": 0,
+      "emoji_pct": 100,
+      "exclamacion_pct": 50
+    },
+    "mia": {
+      "largo_medio": 53,
+      "minusculas_pct": 100,
+      "emoji_pct": 33,
+      "exclamacion_pct": 0
+    },
+    "valeria": {
+      "largo_medio": 76,
+      "minusculas_pct": 0,
+      "emoji_pct": 0,
+      "exclamacion_pct": 0
+    },
+    "zoe": {
+      "largo_medio": 54,
+      "minusculas_pct": 100,
+      "emoji_pct": 0,
+      "exclamacion_pct": 0
+    }
+  }
+}
