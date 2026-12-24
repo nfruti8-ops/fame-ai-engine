@@ -3,6 +3,7 @@
 | Componente | Licencia |
 |---|---|
 | Gemma 4 E4B y 12B (pesos, no incluidos en el repositorio) | Apache-2.0 |
+| Gemma 4 E2B (solo la APK de prueba; se descarga en el teléfono) | Apache-2.0 |
 | llama.cpp | MIT |
 | vLLM (opcional) | Apache-2.0 |
 | PostgreSQL | PostgreSQL License |

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="mx.fame.prueba" android:versionCode="1" android:versionName="0.1">
+  <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="34" />
+  <!-- Internet solo se usa para descargar el modelo una vez. -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <application android:label="FAME prueba" android:icon="@drawable/icono" android:allowBackup="false" android:extractNativeLibs="true"
+      android:largeHeap="false" android:networkSecurityConfig="@xml/red" android:theme="@style/Tema">
+    <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"
+        android:screenOrientation="portrait" android:configChanges="orientation|screenSize|keyboard|keyboardHidden|uiMode|screenLayout|density|fontScale">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>
