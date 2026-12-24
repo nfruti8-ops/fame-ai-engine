@@ -1,0 +1,124 @@
+// API de FAME prueba. Descarga el modelo, lo ejecuta en privado (127.0.0.1) y solo deja pasar mensajes de chat con el código correcto.
+// Sin base de datos: los chats viven en cada teléfono y aquí no se guardan ni se registran.
+"use strict";
+const http = require("http"), fs = require("fs"), path = require("path"), crypto = require("crypto"), { spawn } = require("child_process");
+const WWW = process.env.WWW || path.join(__dirname, "www");
+require(path.join(__dirname, "datos.js")); require(path.join(WWW, "motor.js")); // datos.js completo solo aquí; el público va sin fichas
+const M = globalThis.Motor, PORT = +process.env.PORT || 8080, LLM = "http://127.0.0.1:8099";
+const HASH = Buffer.from(process.env.CODIGO_SHA256 || "", "hex");
+if (HASH.length !== 32) { console.error("Falta CODIGO_SHA256"); process.exit(1); }
+const MODEL = { file: process.env.MODELO || "/tmp/modelo.gguf", bytes: 5154941280, sha: "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee",
+  url: "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/4b4a2c1d584be7264f87aac328a1bc739ce81b6c/gemma-4-E4B_q4_0-it.gguf" };
+
+// ---------------------------------------------------------------- modelo
+const state = { phase: "descargando", done: 0, error: null };
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+async function download() {
+  const part = MODEL.file + ".parte", fd = await fs.promises.open(part, "w"), size = 64 << 20, queue = [];
+  for (let at = 0; at < MODEL.bytes; at += size) queue.push([at, Math.min(at + size, MODEL.bytes)]);
+  state.done = 0;
+  const worker = async () => {
+    for (let job; (job = queue.shift()); ) {
+      let [at, end] = job;
+      for (let fails = 0; at < end; ) {
+        try {
+          const r = await fetch(MODEL.url, { headers: { Range: `bytes=${at}-${end - 1}` }, signal: AbortSignal.timeout(120000) });
+          if (r.status !== 206) throw new Error("la descarga respondió " + r.status);
+          for await (const b of r.body) { await fd.write(b, 0, b.length, at); at += b.length; state.done += b.length; }
+        } catch (e) { if (++fails > 5) throw e; await sleep(1000 * fails); }
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, worker));
+  await fd.close();
+  state.phase = "verificando";
+  const h = crypto.createHash("sha256");
+  for await (const b of fs.createReadStream(part, { highWaterMark: 8 << 20 })) h.update(b);
+  if (h.digest("hex") !== MODEL.sha) { fs.unlinkSync(part); throw new Error("el modelo llegó dañado"); }
+  fs.renameSync(part, MODEL.file);
+}
+async function start() {
+  for (;;) {
+    try {
+      state.error = null;
+      if (!fs.existsSync(MODEL.file)) { state.phase = "descargando"; await download(); }
+      state.phase = "encendiendo";
+      const p = spawn(process.env.LLAMA || "/app/llama-server", ["-m", MODEL.file, "--host", "127.0.0.1", "--port", "8099", "-c", "4096", "-np", "1", "-t", process.env.HILOS || "8",
+        "--swa-full", "--reasoning", "off", "--cache-ram", "1024", "--no-mmproj", "--no-webui", "--no-slots"], { stdio: ["ignore", "ignore", "pipe"] });
+      let tail = ""; p.stderr.on("data", (d) => (tail = (tail + d).slice(-1500)));
+      const dead = new Promise((_, no) => { p.on("error", no); p.on("exit", (c) => no(new Error("el modelo se cerró (" + c + ")"))); });
+      dead.catch(() => {});
+      try {
+        for (;;) { if (await Promise.race([fetch(LLM + "/health").then((r) => r.ok, () => false), dead])) break; await Promise.race([sleep(300), dead]); }
+        state.phase = "listo"; console.log("modelo listo");
+        await dead;
+      } catch (e) { p.kill("SIGKILL"); console.error(tail); throw e; }
+    } catch (e) { state.phase = "error"; state.error = e.message; console.error("modelo:", e.message); await sleep(5000); }
+  }
+}
+const llm = async (body) => {
+  const r = await fetch(LLM + "/v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(120000) });
+  if (!r.ok) throw new Error("el modelo respondió " + r.status);
+  return (await r.json()).choices[0].message.content;
+};
+let line = Promise.resolve(), waiting = 0; // el modelo atiende de uno en uno
+const queued = (job) => { waiting++; const r = line.then(job); line = r.catch(() => {}).then(() => { waiting--; }); return r; };
+
+// ---------------------------------------------------------------- API
+class Bad extends Error { constructor(code, text) { super(text); this.code = code; } }
+const str = (v, max) => { if (typeof v !== "string" || v.length > max) throw new Bad(400, "petición no válida"); return v; };
+const list = (v, max) => { if (!Array.isArray(v) || v.length > max) throw new Bad(400, "petición no válida"); return v; };
+const when = (v, now) => (Number.isFinite(v) ? Math.min(v, now) : now);
+/** Nada de lo que llega se usa sin revisar: solo rol, texto y fecha. */
+function chatFrom(b) {
+  const now = Date.now(), ch = M.characters.find((c) => c.slug === b.personaje);
+  if (!ch) throw new Bad(404, "ese personaje no existe");
+  const messages = list(b.mensajes, 1000).map((m) => { if (m?.role !== "user" && m?.role !== "character") throw new Bad(400, "petición no válida"); return { role: m.role, text: str(m.text, 1200), at: when(m.at, now) }; });
+  const memories = list(b.recuerdos ?? [], 300).map((m) => ({ text: str(m?.text, 300), at: when(m.at, now) }));
+  return { ch, chat: { messages, memories, userName: str(b.nombre ?? "", 40) } };
+}
+const ready = () => { if (state.phase !== "listo") throw new Bad(503, "el servidor está despertando"); if (waiting >= 6) throw new Bad(429, "hay muchos mensajes en espera"); };
+const routes = {
+  /** Espera hasta 20 s a que haya novedades: mientras la petición sigue abierta, Cloud Run le da procesador al arranque. */
+  "/v1/estado": async (b) => {
+    const seen = str(b.fase ?? "", 20);
+    for (let i = 0; i < 40 && state.phase !== "listo" && state.phase !== "error" && !(seen !== state.phase || (i >= 6 && state.phase === "descargando")); i++) await sleep(500);
+    return { fase: state.phase, avance: state.done / MODEL.bytes };
+  },
+  "/v1/preparar": async (b) => { ready(); const { ch, chat } = chatFrom(b); await queued(() => M.warm(ch, chat, llm)); return {}; },
+  "/v1/responder": async (b) => {
+    const { ch, chat } = chatFrom(b), last = [];
+    for (let i = chat.messages.length - 1; i >= 0 && chat.messages[i].role === "user"; i--) last.push(chat.messages[i].text);
+    if (!last.length) throw new Bad(400, "no hay mensaje que contestar");
+    if (last.some((t) => M.inspectInput(t).block)) throw new Bad(422, "ese contenido no está permitido");
+    ready();
+    return { burbujas: (await queued(() => M.reply(ch, chat, llm))).bubbles };
+  },
+};
+const FILES = { "/": ["index.html", "text/html"], "/index.html": ["index.html", "text/html"], "/estilo.css": ["estilo.css", "text/css"], "/datos.js": ["datos.js", "text/javascript"], "/motor.js": ["motor.js", "text/javascript"], "/app.js": ["app.js", "text/javascript"], "/viejo.js": ["viejo.js", "text/javascript"] };
+const allowed = (req) => { const c = /^Bearer (\S{20,100})$/.exec(req.headers.authorization || ""); return !!c && crypto.timingSafeEqual(crypto.createHash("sha256").update(c[1]).digest(), HASH); };
+async function read(req) {
+  let s = 0; const parts = [];
+  for await (const c of req) { if ((s += c.length) > 800000) throw new Bad(413, "demasiado grande"); parts.push(c); }
+  try { const b = JSON.parse(Buffer.concat(parts).toString("utf8")); if (b && typeof b === "object") return b; } catch { /* abajo */ }
+  throw new Bad(400, "petición no válida");
+}
+const server = http.createServer(async (req, res) => {
+  const url = req.url.split("?")[0], json = (code, o) => res.writeHead(code, { "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify(o));
+  // La APK abre la página desde el teléfono (origen «null»). Sin cookies y con código obligatorio, permitir cualquier origen no regala nada.
+  for (const [k, v] of Object.entries({ "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Max-Age": "86400", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "Cache-Control": "no-store" })) res.setHeader(k, v);
+  try {
+    if (req.method === "OPTIONS") return res.writeHead(204).end();
+    if (req.method === "GET") { const f = Object.hasOwn(FILES, url) && FILES[url]; if (!f) throw new Bad(404, "no existe"); return res.writeHead(200, { "Content-Type": f[1] + "; charset=utf-8" }).end(fs.readFileSync(path.join(WWW, f[0]))); }
+    if (req.method !== "POST" || !Object.hasOwn(routes, url)) throw new Bad(404, "no existe");
+    if (!allowed(req)) throw new Bad(401, "código incorrecto");
+    json(200, await routes[url](await read(req)));
+  } catch (e) {
+    if (!(e instanceof Bad)) console.error(url, e.message); // nunca el texto de los mensajes
+    if (!res.headersSent) json(e instanceof Bad ? e.code : 502, { error: e instanceof Bad ? e.message : "el modelo no pudo contestar" });
+  }
+});
+server.requestTimeout = 0;
+server.listen(PORT, () => console.log("escuchando en", PORT));
+start();
+process.on("SIGTERM", () => process.exit(0));

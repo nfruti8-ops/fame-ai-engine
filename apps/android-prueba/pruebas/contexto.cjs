@@ -1,5 +1,5 @@
 // El peor caso (chat y recuerdos llenos de mensajes de 600 letras) tiene que caber en los 4096 tokens del modelo.
-require("../www/datos.js"); require("../www/motor.js");
+require("../../nube/datos.js"); require("../www/motor.js");
 const URL = process.argv[2], now = Date.now(), long = "mañana tengo examen de anatomía y ando nerviosa ".repeat(13).slice(0, 600);
 (async () => {
   let worst = 0;

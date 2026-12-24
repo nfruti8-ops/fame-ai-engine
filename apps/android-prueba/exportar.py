@@ -1,6 +1,6 @@
 """Saca del motor (Python) lo que usa la app de prueba: fichas, reglas, gramáticas y patrones de seguridad.  -> www/datos.js
 
-Así la app no lleva copias a mano que se queden viejas: `build.sh` lo ejecuta siempre.
+Así la app no lleva copias a mano que se queden viejas: `build.sh` y `empaquetar.sh` lo ejecutan siempre.
 """
 
 import json
@@ -73,6 +73,15 @@ data = {
     "stop": sorted(store.STOP), "asking": sorted(store.ASKING), "slang": store.SLANG, "common": sorted(cues.COMMON),
     "abbr": [[js(a), b] for a, b in stylizer.ABBR], "back": [[js(a), b] for a, b in stylizer.BACK],
 }  # fmt: skip
-out = Path(__file__).parent / "www" / "datos.js"
-out.write_text("// Generado por exportar.py. No editar a mano.\nglobalThis.DATOS = " + json.dumps(data, ensure_ascii=False) + ";\n", encoding="utf-8")
-print(out, len(out.read_bytes()) // 1024, "KB")
+raiz = Path(__file__).parent
+
+
+def escribir(out: Path, d: dict) -> None:
+    out.write_text("// Generado por exportar.py. No editar a mano.\nglobalThis.DATOS = " + json.dumps(d, ensure_ascii=False) + ";\n", encoding="utf-8")
+    print(out, len(out.read_bytes()) // 1024, "KB")
+
+
+escribir(raiz.parent / "nube" / "datos.js", data)
+# La página y la APK no necesitan las fichas ni las gramáticas: se quedan en el servidor.
+publicos = [{k: v for k, v in c.items() if k not in ("system", "grammar", "examples")} for c in data["characters"]]
+escribir(raiz / "www" / "datos.js", {**{k: v for k, v in data.items() if k != "grammar_one"}, "characters": publicos})

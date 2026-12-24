@@ -1,0 +1,9 @@
+# Sin pasos de red: el modelo (5.2 GB) se baja al despertar, así la imagen cabe en el almacenamiento gratuito.
+FROM node:22-bookworm-slim AS node
+FROM ghcr.io/ggml-org/llama.cpp@sha256:f023d5250214d4f28efa3edba6d095d8fe60cd8717d18f195135bf51827c4170
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY servidor.cjs datos.js /fame/
+COPY www /fame/www
+USER 65534:65534
+ENV NODE_ENV=production
+ENTRYPOINT ["node", "/fame/servidor.cjs"]

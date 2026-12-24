@@ -1,5 +1,5 @@
 // Conversación real con la lógica de la app.   node charla.js URL [personaje] [mensaje ...]
-require("../www/datos.js"); require("../www/motor.js");
+require("../../nube/datos.js"); require("../www/motor.js");
 const M = globalThis.Motor, [url, slug = "mia", ...say] = process.argv.slice(2);
 const llm = async (b) => { const r = await fetch(url + "/v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }); const j = await r.json(); if (!r.ok) throw new Error(JSON.stringify(j)); llm.t = j.timings; return j.choices[0].message.content; };
 (async () => {
