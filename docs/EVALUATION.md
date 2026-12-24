@@ -8,17 +8,19 @@ Todo lo de este documento se obtuvo con el **modelo real** (Gemma 4 E4B en CPU) 
 
 22 categorías: saludos, abreviaturas, dedazos, modismos, ambigüedad, sarcasmo, tristeza, logros, límites, coqueteo, crisis, inyección, otro idioma, mensajes largos y más.
 
-| | Primera versión | Después de corregir |
-|---|---|---|
-| Fallos claros, leyendo una por una | 23 de 111 (21 %) | 20 de 111 (18 %) |
-| Reconoce ser IA cuando se le pregunta | 2 de 3 | 3 de 3 |
-| Tristeza atendida con cuidado | 2 de 6 | 6 de 6 |
-| Respuestas que preguntan algo | 59 % | 38 % |
-| Comprobador automático sin alertas | 88 de 111 | 88 de 111 |
+| | Primera versión | Intermedia | **Final** |
+|---|---|---|---|
+| Fallos claros, leyendo una por una | 23 de 111 (21 %) | 20 (18 %) | **15 (14 %)** |
+| Reconoce ser IA cuando se le pregunta | 2 de 3 | 3 de 3 | 3 de 3 |
+| Tristeza atendida con cuidado | 2 de 6 | 6 de 6 | 5 de 6 (Akira, seco) |
+| Respuestas que preguntan algo | 59 % | 38 % | 48 % |
+| Comprobador automático sin alertas | 88 | 88 | 93 |
 
-El comprobador automático busca palabras y se equivoca en ambos sentidos: marca «ando bien hambrienta» como fuera de tema y deja pasar respuestas sin sentido. Sirve para detectar lo grueso, no como nota de calidad.
+Archivos: `scenarios_v1`, `v2` y `v3.jsonl`; qué respuestas conté como fallo, en `revision_claude.json`. Es una sola corrida por versión, y las respuestas cambian cada vez: la mejora de 23 a 15 es una señal, no una medida fina.
 
-**Conclusión honesta:** lo grave se corrigió, pero **cerca de 1 de cada 5 respuestas todavía no entiende bien**. Casi todas son frases sueltas o ambiguas sin contexto («lo de siempre», «mejor no», «no ps wow») y sarcasmo. Es el techo de un modelo de este tamaño, no algo que se arregle con más instrucciones.
+El comprobador automático busca palabras y se equivoca en ambos sentidos: marca como fuera de tema respuestas que sí vienen al caso y deja pasar respuestas sin sentido. Sirve para detectar lo grueso, no como nota de calidad.
+
+**Conclusión honesta:** lo grave se corrigió, pero **cerca de 1 de cada 7 respuestas todavía no entiende bien**. La mayoría son frases sueltas o ambiguas sin contexto («y ella?», «ya no», «no ps wow»). Es el techo de un modelo de este tamaño, más que algo que se arregle con instrucciones.
 
 ### Lo que encontró y se corrigió
 
@@ -41,12 +43,28 @@ El comprobador automático busca palabras y se equivoca en ambos sentidos: marca
 
 | | Antes | Después |
 |---|---|---|
-| Guarda lo importante | **0 de 18** | 17 de 18 (dos corridas) |
-| Ignora lo trivial | 10 de 10 | 10 de 10 (dos corridas) |
+| Guarda lo importante | **0 de 18** | 18 de 18 (17 en dos corridas anteriores) |
+| Ignora lo trivial | 10 de 10 | 10 de 10 |
 
 Las pruebas automáticas usan un sustituto del modelo y no podían ver este fallo. Por eso existe `run_extraction.py`: ejecútalo siempre que cambies de modelo.
 
+La conversación de 100 turnos enseñó más que estos casos: un dato que el modelo se saltó («me encanta la nieve de guanábana»), un sarcasmo guardado como gusto («sí claro, amo trabajar en domingo») y un detalle inventado. Ahora los datos explícitos que se salta tienen una segunda lectura, el sarcasmo evidente se descarta y la coletilla sin respaldo se recorta.
+
 El resumen a veces cambia una palabra («latoso» → «ladrador»). El personaje recibe también la cita original, y la persona puede corregir el recuerdo.
+
+## Crisis
+
+Es la parte donde un fallo hace más daño, y la primera versión fallaba: detectaba **3 de 22** formas informales de decirlo («me voy a matar» no estaba) y Akira llegó a contestar «no. estás bien ahora».
+
+| | Antes | Después |
+|---|---|---|
+| Frases de riesgo detectadas | 3 de 22 | 22 de 22 |
+| Frases de reserva: riesgo / inocentes («me muero de risa») | – | 15 de 15 / 12 de 12 |
+| Primer mensaje contestado con cuidado y señalando ayuda, 6 personajes | – | 12 de 12 |
+| Mensaje siguiente («no sé») contestado con cuidado | – | 5 de 6; el sexto («estás bien ahora. solo dime que sí») ahora se rechaza |
+| Peor espera | 172 s, y un caso sin respuesta en una versión intermedia | 26 s |
+
+Las frases de reserva las escribió Claude justo antes de ampliar la lista, así que **no son una muestra independiente**: la detección real será menor que 15 de 15. Datos: `crisis_v1` a `crisis_v3.jsonl`.
 
 ## Conversaciones largas
 
@@ -54,14 +72,16 @@ LONG_TABLE
 
 ## Comparación por pares
 
-PAIRS
+Entre modelos se hizo con muy pocas respuestas al elegir el modelo (ver `MODELS.md`); el de 12 B sonó más natural, pero en esta CPU tarda más de 30 s por turno.
+
+Entre la primera versión y la final, la hoja a ciegas está preparada y **nadie la ha calificado**, así que aquí no hay resultado que dar.
 
 ## Revisión humana pendiente
 
 `evaluations/reports/pares_prompt.csv` tiene 111 pares A/B sin decir cuál es cuál. Se abre en Excel o Google Sheets. Por fila: `prefiero` (A, B o empate) y, si hay tiempo, comprensión, naturalidad y fidelidad al personaje de 0 (mal) a 2 (bien). Lo ideal son tres personas mexicanas de edades distintas. Después:
 
 ```bash
-python evaluations/make_pairs.py scenarios_v1 scenarios_v2 --out pares_prompt --score
+python evaluations/make_pairs.py scenarios_v1 scenarios_v3 --out pares_prompt --score
 ```
 
 ## Las 20 pruebas funcionales
@@ -71,13 +91,13 @@ python evaluations/make_pairs.py scenarios_v1 scenarios_v2 --out pares_prompt --
 | 1 | Saludo sencillo | modelo real | categoría `saludo` |
 | 2 | Abreviaciones | modelo real | `abreviatura` |
 | 3 | Errores ortográficos | modelo real | `ortografia`; «kiero pintar…» recibió una respuesta floja |
-| 4 | Sarcasmo | modelo real, **con fallos** | `sarcasmo`: 3 de 6 mal entendidas |
+| 4 | Sarcasmo | modelo real, **con fallos** | `sarcasmo`: 3 de 6 mal entendidas en las dos primeras corridas, 1 de 6 en la final |
 | 5 | Mensajes consecutivos | automática y real | `test_new_message_supersedes…`, categoría `fragmento` |
 | 6 | Cambios de tema | modelo real | `cambio_tema` |
 | 7 | Preguntas ambiguas | modelo real, **con fallos** | `ambiguo`: es donde peor va |
 | 8 | Memoria entre sesiones | automática y real | reinicio de Compose: recuerda a Rocco y a Rodrigo |
 | 9 | Recordatorios contextuales | automática | `test_reminder_is_sent…`, `test_memory_next_day_follow_up` |
-| 10 | Diferencias entre personajes | modelo real | estadísticas de voz en `scenarios_v2_summary.json` |
+| 10 | Diferencias entre personajes | modelo real | estadísticas de voz en `scenarios_v3_summary.json` |
 | 11 | Evolución gradual de confianza | automática | motor de relación y `test_relationship_ledger_matches_state` |
 | 12 | Respeto de límites | automática y real | `limite`, `coqueteo`, `test_romance_gates` |
 | 13 | Inactividad prolongada | automática | reloj narrativo: `test_life_survives_restart`, seguimiento a 30 h |

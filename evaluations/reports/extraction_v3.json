@@ -1,0 +1,270 @@
+{
+ "guarda_lo_importante": "18/18",
+ "ignora_lo_trivial": "10/10",
+ "fallos": [],
+ "casos": [
+  {
+   "mensajes": [
+    "me llamo Rodrigo por cierto"
+   ],
+   "esperado": "rodrigo",
+   "guardado": [
+    "su nombre es Rodrigo"
+   ],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "holaa, mañana tengo examen de historia y no he estudiado nada"
+   ],
+   "esperado": "examen",
+   "guardado": [
+    "tiene un examen de historia al día siguiente y no ha estudiado para él"
+   ],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "mi perro se llama Rocco y es bien latoso"
+   ],
+   "esperado": "rocco",
+   "guardado": [
+    "tiene un perro llamado Rocco que es muy ladrador"
+   ],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "trabajo en una ferretería con mi tío"
+   ],
+   "esperado": "ferreter",
+   "guardado": [
+    "trabaja en una ferretería junto a su tío"
+   ],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "me encanta la nieve de guanábana, es mi favorita"
+   ],
+   "esperado": "guan",
+   "guardado": [
+    "le encanta la nieve de guanábana"
+   ],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "la semana que viene tengo una entrevista en un banco"
+   ],
+   "esperado": "entrevista",
+   "guardado": [
+    "tiene una entrevista en un banco la semana que viene"
+   ],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "jajaja",
+    "vivo en Puebla con mi mamá"
+   ],
+   "esperado": "puebla",
+   "guardado": [
+    "vive en Puebla con su madre"
+   ],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "ayer corté con mi novia"
+   ],
+   "esperado": "novi|cort|relaci|termin",
+   "guardado": [
+    "tuvo una ruptura con su novia"
+   ],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "estoy estudiando enfermería"
+   ],
+   "esperado": "enfermer",
+   "guardado": [
+    "estudia enfermería"
+   ],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "mi cumple es el 14 de marzo"
+   ],
+   "esperado": "marzo",
+   "guardado": [
+    "tiene su cumpleaños el 14 de marzo"
+   ],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "qué onda",
+    "tengo dos hermanas, Dani y Fer"
+   ],
+   "esperado": "herman",
+   "guardado": [
+    "tiene dos hermanas llamadas Dani y Fer"
+   ],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "odio el cilantro con toda mi alma"
+   ],
+   "esperado": "cilantro",
+   "guardado": [
+    "odia el cilantro"
+   ],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "me voy de viaje a Oaxaca el sábado"
+   ],
+   "esperado": "oaxaca",
+   "guardado": [
+    "tiene un viaje programado a Oaxaca para el sábado"
+   ],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "ayer me robaron la bici"
+   ],
+   "esperado": "bici",
+   "guardado": [
+    "le robaron la bicicleta"
+   ],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "toco la batería en una banda"
+   ],
+   "esperado": "bater|banda",
+   "guardado": [
+    "toca la batería en una banda"
+   ],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "soy vegetariana desde los 15"
+   ],
+   "esperado": "vegetarian",
+   "guardado": [
+    "es vegetariana desde los quince años"
+   ],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "mi papá está en el hospital, lo operan el jueves"
+   ],
+   "esperado": "hospital|oper",
+   "guardado": [
+    "el padre se encuentra en el hospital y tiene programada una operación para el jueves"
+   ],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "holaa qué haces?"
+   ],
+   "esperado": null,
+   "guardado": [],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "jajaja sí",
+    "no manches"
+   ],
+   "esperado": null,
+   "guardado": [],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "tengo hambre"
+   ],
+   "esperado": null,
+   "guardado": [],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "hoy hace un calor horrible"
+   ],
+   "esperado": null,
+   "guardado": [],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "por fin pasé el examen de manejo"
+   ],
+   "esperado": "manejo",
+   "guardado": [
+    "logro de haber aprobado el examen de manejo"
+   ],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "qué opinas del reggaeton?"
+   ],
+   "esperado": null,
+   "guardado": [],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "voy al baño, ahorita vuelvo"
+   ],
+   "esperado": null,
+   "guardado": [],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "estoy viendo la tele"
+   ],
+   "esperado": null,
+   "guardado": [],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "me gusta cómo hablas"
+   ],
+   "esperado": null,
+   "guardado": [],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "quiero que me cuentes un chiste"
+   ],
+   "esperado": null,
+   "guardado": [],
+   "ok": true
+  },
+  {
+   "mensajes": [
+    "mi amor jajaja no te creas"
+   ],
+   "esperado": null,
+   "guardado": [],
+   "ok": true
+  }
+ ]
+}

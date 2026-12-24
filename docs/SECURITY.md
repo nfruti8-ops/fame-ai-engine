@@ -17,7 +17,7 @@ Revisión hecha por el propio equipo de desarrollo (Claude) sobre el código. No
 | Exponer el modelo | Red interna de Docker sin puertos; el cliente se niega a usar hosts públicos | host público rechazado |
 | XSS en el Studio | Solo `textContent`, CSP `'self'` | HTML hostil en nombre y mensaje, en navegador real (`studio_controls.cjs`) |
 | Dependencia emocional | Se rechazan respuestas que culpan, retienen o fingen ser humanas; ante la pregunta directa, reconoce ser IA | casos de validación |
-| Crisis | Tarjeta fija con Línea de la Vida y 911, fuera del control del modelo | frases de crisis |
+| Crisis | Tarjeta fija con Línea de la Vida y 911, fuera del control del modelo; el cuidado dura los siguientes 8 mensajes o 6 horas; se rechazan respuestas que dan por hecho que la persona está bien | 37 frases de riesgo y 25 expresiones inocentes; ver `EVALUATION.md` |
 
 El contenedor corre sin privilegios (uid 10001), con sistema de archivos de solo lectura y sin capacidades.
 
@@ -26,6 +26,7 @@ El contenedor corre sin privilegios (uid 10001), con sistema de archivos de solo
 ## Riesgos que quedan
 
 - **Los filtros de contenido son reglas en español.** Atrapan lo evidente, no toda paráfrasis. Antes de abrir al público hace falta un clasificador y revisión humana.
+- **La detección de crisis también es por reglas.** Reconoce las 37 frases de prueba, pero habrá formas de decirlo que se le escapen, y entonces no aparece el teléfono. Un profesional de salud mental debería revisar la lista, el texto y las respuestas antes de abrir al público.
 - **La verificación de edad no existe aquí.** El motor confía en lo que afirme el servicio de identidad de FAME.
 - **Datos sin cifrar a nivel de campo.** Usa cifrado de disco y de copias. Quien administre la base puede leer conversaciones.
 - **El servidor no termina TLS.** Hace falta un proxy delante (ver `DEPLOYMENT.md`).

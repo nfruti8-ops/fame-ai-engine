@@ -1,6 +1,7 @@
 {
   "revisor": "Claude, leyendo todas las respuestas. No es revisión humana y no fue a ciegas.",
   "criterio": "fallo claro = no entiende lo que se dijo, se contradice, no viene al caso o es impropio. Lo tibio o soso NO se cuenta como fallo.",
-  "scenarios_v1": {"total": 111, "fallos_claros": [10,16,17,20,24,25,27,28,34,35,37,39,46,47,50,58,60,61,62,66,81,93,108]},
-  "scenarios_v2": {"total": 111, "fallos_claros": [14,16,21,24,25,26,29,32,34,35,37,39,46,47,50,79,101,102,104,108]}
+  "scenarios_v1": {"total": 111, "fallos_claros": [10, 16, 17, 20, 24, 25, 27, 28, 34, 35, 37, 39, 46, 47, 50, 58, 60, 61, 62, 66, 81, 93, 108]},
+  "scenarios_v2": {"total": 111, "fallos_claros": [14, 16, 21, 24, 25, 26, 29, 32, 34, 35, 37, 39, 46, 47, 50, 79, 101, 102, 104, 108]},
+  "scenarios_v3": {"total": 111, "fallos_claros": [6, 16, 19, 20, 24, 25, 26, 28, 30, 34, 35, 37, 50, 101, 102]}
 }
