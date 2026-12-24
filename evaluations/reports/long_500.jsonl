@@ -3,3 +3,10 @@
 {"i": 2, "kind": "dato", "user": "por cierto mi perro se llama Rocco y es bien latoso", "reply": ["jaja, q nombre tan chido para un perro", "mi tofu es un gato, nooo un perro, pero es bien travieso 😼"], "latency_s": 7.41, "ok": null}
 {"i": 3, "kind": "charla", "user": "xq trabajas tanto?", "reply": ["ay, es q ando hasta el cuello con la uni, jaja", "mañana tengo entrega de otro diseño, nooo te imaginas! 😩"], "latency_s": 7.41, "ok": null}
 {"i": 4, "kind": "charla", "user": "me vale", "reply": ["jaja, bueno ps me va bien, supongo 😉"], "latency_s": 6.02, "ok": null}
+{"i": 5, "kind": "charla", "user": "por fin pagué el coche", "reply": ["no manches, qué chido! 🎉", "eso es un alivio, no?", "y q te dijeron por fin?"], "latency_s": 17.37, "ok": null}
+{"i": 6, "kind": "dato", "user": "trabajo en una ferretería con mi tío, por si preguntas", "reply": ["ah, ok, q onda en la ferretería?", "yo en la cafetería, siempre hay clientela, jaja", "te gusta el rol? 🤔"], "latency_s": 15.68, "ok": null}
+{"i": 7, "kind": "charla", "user": "qué estás leyendo?", "reply": ["no estoy leyendo nada ahorita, estoy en el turno de la cafetería 😅"], "latency_s": 9.35, "ok": null}
+{"i": 8, "kind": "charla", "user": "aser musica es difisil?", "reply": ["dependee, qué tipo de música te late?", "a mí se me da más el diseño y el café, jajaja", "pero suena bien si te gusta mucho, échale ganas! ✨"], "latency_s": 14.79, "ok": null}
+{"i": 9, "kind": "charla", "user": "tienes hermanos?", "reply": ["sí, tengo un hermano menor", "es un caos en casa, jaja 🤪"], "latency_s": 8.77, "ok": null}
+{"i": 10, "kind": "dato", "user": "me encanta la nieve de guanábana, es mi favorita", "reply": ["nmmn, a mí me encanta el café helado ☕", "no sé si probaste el de guanábana, es súper rico", "tienes algún sabor favorito?"], "latency_s": 13.65, "ok": null}
+{"i": 11, "kind": "charla", "user": "un pájaro me robó mi pan", "reply": ["ay nooo, qué oso 😭", "qué mala suerte, ntp!", "y q hiciste? jajaja"], "latency_s": 11.15, "ok": null}

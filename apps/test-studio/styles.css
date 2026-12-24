@@ -131,6 +131,7 @@ dialog::backdrop { background: #0007; } dialog .row { justify-content: flex-end;
   .only-small { display: block; }
   .rail { position: fixed; inset: 0 auto 0 0; width: 250px; transform: translateX(-100%); visibility: hidden; transition: .2s; z-index: 6; }
   .rail.open { transform: none; visibility: visible; }
+  .chat-title p { white-space: normal; }
   .chat-head { flex-wrap: wrap; padding: 8px 10px; } .menu { order: 9; } .msg { max-width: 86%; } .composer { padding: 8px 10px 12px; }
 }
 .close { display: none; position: absolute; top: 8px; right: 10px; }

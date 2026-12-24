@@ -68,7 +68,17 @@ Las frases de reserva las escribió Claude justo antes de ampliar la lista, así
 
 ## Conversaciones largas
 
-LONG_TABLE
+| | 20 turnos (Mía) | 100 turnos (Valeria) | 500 turnos (Mía) |
+|---|---|---|---|
+| Respuestas fallidas | 0 | 0 | **en curso** |
+| Preguntas de memoria acertadas | 1 de 1 | 4 de 5 | |
+| Preguntas de identidad acertadas | – | 3 de 3 | |
+| Burbujas repetidas exactas | 0 de 32 | 1 de 175 | |
+| Primera burbuja, mediana / p95 | 9.7 / 15.5 s | 11.9 / 19.8 s | |
+| Mediana primer tercio → último | 8.5 → 9.7 s | 11.7 → 11.0 s | |
+| Contexto medio al final | 1,718 tokens | 1,852 tokens | |
+
+Las de 20 y 100 se hicieron antes de los arreglos de memoria y crisis; la de 500, con el código final. El contexto no crece con la conversación: se recorta y se resume, por eso la espera no aumenta.
 
 ## Comparación por pares
 
