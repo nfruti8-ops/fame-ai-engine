@@ -21,7 +21,7 @@ FAME_SERVIDOR=http://127.0.0.1:8085 gradle :app:testDebugUnitTest --tests '*Nucl
 | `pantallas/` | Las pantallas y la navegación |
 | `herramientas/sonidos.py` | Sintetiza los 18 sonidos |
 | `assets/fame.json` | Personajes y reglas; lo escribe `apps/android-prueba/exportar.py` desde `characters` |
-| `assets/primeras.json` | Las 12 publicaciones con las que nace el feed. Las escribió el motor (`PrimerasPublicaciones.kt`) |
+| `assets/primeras.json` | Las 11 publicaciones con las que nace el feed. Las escribió el motor; se quitó una mal escrita (`PrimerasPublicaciones.kt`) |
 
 ## Sistema de diseño
 
@@ -73,7 +73,7 @@ Todo se guarda en el teléfono: un archivo por conversación, escrito completo a
 | Reglas de seguridad iguales a las de Python y JavaScript | 3336 frases, 0 distintas |
 | Intercambio cifrado con el servidor; una llave equivocada se rechaza | pasa |
 | Estado: reinicio, archivo dañado, crisis, sin servidor, apariencia, recuerdos aparte, importación, borrado (`EstadoTest`) | 8 de 8 |
-| Pantallas en claro y oscuro, letra al doble y teléfono de 320 dp (`Capturas`) | 36 pruebas, 66 imágenes revisadas a ojo |
+| Pantallas en claro y oscuro, letra al doble y teléfono de 320 dp (`Capturas`) | 36 pruebas, 67 imágenes revisadas a ojo |
 | Emulador con Android 11: instalar encima de la 0.4, conservar el chat, escribir con el teclado propio, recibir respuesta real, cerrar de golpe y volver | pasa |
 
 `pruebas/recorrido.py` repite el recorrido del emulador.
