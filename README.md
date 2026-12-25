@@ -13,7 +13,7 @@ scripts/start.sh                                                    # Mac y Linu
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1          # Windows (escrito, sin probar en un Windows real)
 ```
 
-¿Sin computadora potente, o quieres usarlo desde el celular? [Enciende tu servidor gratis en GitHub Codespaces](docs/CODESPACES.md) (preparado, sin probar todavía ahí).
+¿Sin computadora potente, o quieres usarlo desde el celular? [Enciende tu servidor gratis en GitHub Codespaces](docs/CODESPACES.md).
 
 La app está en [`apps/android`](apps/android/README.md) y habla con [un servidor aislado](apps/nube/README.md) que usa las mismas fichas y reglas. Antes hubo una [APK sencilla](apps/android-prueba/README.md).
 
