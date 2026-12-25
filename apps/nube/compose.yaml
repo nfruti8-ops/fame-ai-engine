@@ -1,4 +1,4 @@
-# Servidor aislado. «motor» tiene el modelo, los chats en memoria y la clave, y NO tiene red. «puerta» tiene red y no tiene nada más.
+# Servidor aislado. «motor» tiene el modelo, los chats en memoria y la llave privada, y NO tiene red. «puerta» tiene red y no tiene nada más.
 name: fame-prueba
 x-cerrado: &cerrado
   image: fame-prueba
@@ -16,8 +16,8 @@ services:
     network_mode: none
     pids_limit: 200
     mem_limit: 14g
-    environment: {SOCKET: /enlace/motor.sock, MODELO: /modelos/gemma-4-E4B_q4_0-it.gguf, CODIGO_ARCHIVO: /clave, HILOS: "${HILOS:-4}"}
-    volumes: ["${MODELOS:?}:/modelos:ro", "${CLAVE:?}:/clave:ro", "enlace:/enlace"]
+    environment: {SOCKET: /enlace/motor.sock, MODELO: /modelos/gemma-4-E4B_q4_0-it.gguf, LLAVE: /llave, HILOS: "${HILOS:-4}"}
+    volumes: ["${MODELOS:?}:/modelos:ro", "${LLAVE:?}:/llave:ro", "enlace:/enlace"]
   puerta:
     <<: *cerrado
     depends_on: [motor]

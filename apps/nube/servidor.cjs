@@ -1,50 +1,20 @@
-// API de FAME prueba. Descarga el modelo, lo ejecuta en privado (127.0.0.1) y solo atiende mensajes cifrados con la clave del enlace.
+// API de FAME prueba. Ejecuta el modelo en privado (127.0.0.1) y solo atiende mensajes cifrados para su llave pública.
 // Sin base de datos: los chats viven en cada teléfono y aquí no se guardan ni se registran.
 "use strict";
 const http = require("http"), fs = require("fs"), path = require("path"), crypto = require("crypto"), { spawn } = require("child_process");
 const WWW = process.env.WWW || path.join(__dirname, "www");
-require(path.join(__dirname, "datos.js")); require(path.join(WWW, "motor.js")); require(path.join(WWW, "cifrado.js")); // datos.js completo solo aquí; el público va sin fichas
+require(path.join(__dirname, "datos.js")); require(path.join(WWW, "motor.js")); require(path.join(WWW, "pq.js")); require(path.join(WWW, "cifrado.js")); // datos.js completo solo aquí; el público va sin fichas
 const M = globalThis.Motor, SOCKET = process.env.SOCKET, PORT = SOCKET || +process.env.PORT || 8080, LLM = "http://127.0.0.1:8099";
-const X = globalThis.Cifrado, CODE = process.env.CODIGO_ARCHIVO ? fs.readFileSync(process.env.CODIGO_ARCHIVO, "utf8").trim() : process.env.CODIGO || "";
-delete process.env.CODIGO; // que no lo herede el proceso del modelo
-let KEYS;
-const MODEL = { file: process.env.MODELO || "/tmp/modelo.gguf", bytes: 5154941280, sha: "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee",
-  url: "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/4b4a2c1d584be7264f87aac328a1bc739ce81b6c/gemma-4-E4B_q4_0-it.gguf" };
+const X = globalThis.Cifrado, ME = X.servidor(fs.readFileSync(process.env.LLAVE, "utf8").trim()), MODEL = process.env.MODELO;
 
 // ---------------------------------------------------------------- modelo
-const state = { phase: "descargando", done: 0, error: null };
+const state = { phase: "encendiendo" };
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
-async function download() {
-  const part = MODEL.file + ".parte", fd = await fs.promises.open(part, "w"), size = 64 << 20, queue = [];
-  for (let at = 0; at < MODEL.bytes; at += size) queue.push([at, Math.min(at + size, MODEL.bytes)]);
-  state.done = 0;
-  const worker = async () => {
-    for (let job; (job = queue.shift()); ) {
-      let [at, end] = job;
-      for (let fails = 0; at < end; ) {
-        try {
-          const r = await fetch(MODEL.url, { headers: { Range: `bytes=${at}-${end - 1}` }, signal: AbortSignal.timeout(120000) });
-          if (r.status !== 206) throw new Error("la descarga respondió " + r.status);
-          for await (const b of r.body) { await fd.write(b, 0, b.length, at); at += b.length; state.done += b.length; }
-        } catch (e) { if (++fails > 5) throw e; await sleep(1000 * fails); }
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: 8 }, worker));
-  await fd.close();
-  state.phase = "verificando";
-  const h = crypto.createHash("sha256");
-  for await (const b of fs.createReadStream(part, { highWaterMark: 8 << 20 })) h.update(b);
-  if (h.digest("hex") !== MODEL.sha) { fs.unlinkSync(part); throw new Error("el modelo llegó dañado"); }
-  fs.renameSync(part, MODEL.file);
-}
 async function start() {
   for (;;) {
     try {
-      state.error = null;
-      if (!fs.existsSync(MODEL.file)) { state.phase = "descargando"; await download(); }
       state.phase = "encendiendo";
-      const p = spawn(process.env.LLAMA || "/app/llama-server", ["-m", MODEL.file, "--host", "127.0.0.1", "--port", "8099", "-c", "4096", "-np", "1", "-t", process.env.HILOS || "8",
+      const p = spawn(process.env.LLAMA || "/app/llama-server", ["-m", MODEL, "--host", "127.0.0.1", "--port", "8099", "-c", "4096", "-np", "1", "-t", process.env.HILOS || "8",
         "--swa-full", "--reasoning", "off", "--cache-ram", "1024", "--no-mmproj", "--no-webui", "--no-slots"], { stdio: ["ignore", "ignore", "pipe"] });
       let tail = ""; p.stderr.on("data", (d) => (tail = (tail + d).slice(-1500)));
       const dead = new Promise((_, no) => { p.on("error", no); p.on("exit", (c) => no(new Error("el modelo se cerró (" + c + ")"))); });
@@ -54,7 +24,7 @@ async function start() {
         state.phase = "listo"; console.log("modelo listo");
         await dead;
       } catch (e) { p.kill("SIGKILL"); console.error(tail); throw e; }
-    } catch (e) { state.phase = "error"; state.error = e.message; console.error("modelo:", e.message); await sleep(5000); }
+    } catch (e) { state.phase = "error"; console.error("modelo:", e.message); await sleep(5000); }
   }
 }
 const llm = async (body) => {
@@ -78,34 +48,39 @@ function chatFrom(b) {
   const memories = list(b.recuerdos ?? [], 300).map((m) => ({ text: str(m?.text, 300), at: when(m.at, now) }));
   return { ch, chat: { messages, memories, userName: str(b.nombre ?? "", 40) } };
 }
-const ready = () => { if (state.phase !== "listo") throw new Bad(503, "el servidor está despertando"); if (waiting >= 6) throw new Bad(429, "hay muchos mensajes en espera"); };
+const ready = () => { if (state.phase !== "listo") throw new Bad(503, "encendiendo"); if (waiting >= 6) throw new Bad(429, "Hay mucha gente chateando ahora. Intenta en un momento."); };
+/** La app es pública, así que cada teléfono tiene un tope: un mensaje a la vez y 15 por minuto. */
+const people = new Map();
+async function fair(who, job) {
+  const now = Date.now(), p = people.get(who) || { busy: false, at: [] };
+  p.at = p.at.filter((t) => now - t < 60000);
+  if (p.busy || p.at.length >= 15) throw new Bad(429, "Vas muy rápido. Espera un momento.");
+  p.busy = true; p.at.push(now); people.delete(who); people.set(who, p); if (people.size > 5000) people.delete(people.keys().next().value);
+  try { return await job(); } finally { p.busy = false; }
+}
 const routes = {
-  /** Espera hasta 20 s a que haya novedades: mientras la petición sigue abierta, Cloud Run le da procesador al arranque. */
-  "/v1/estado": async (b) => {
-    const seen = str(b.fase ?? "", 20);
-    for (let i = 0; i < 40 && state.phase !== "listo" && state.phase !== "error" && !(seen !== state.phase || (i >= 6 && state.phase === "descargando")); i++) await sleep(500);
-    return { fase: state.phase, avance: state.done / MODEL.bytes };
-  },
-  "/v1/preparar": async (b) => { ready(); const { ch, chat } = chatFrom(b); await queued(() => M.warm(ch, chat, llm)); return {}; },
-  "/v1/responder": async (b) => {
+  /** Espera hasta 20 s a que el modelo encienda. */
+  "/v1/estado": async () => { for (let i = 0; i < 40 && state.phase !== "listo"; i++) await sleep(500); return { fase: state.phase }; },
+  "/v1/preparar": async (b, who) => { const { ch, chat } = chatFrom(b); ready(); await fair(who, () => queued(() => M.warm(ch, chat, llm))); return {}; },
+  "/v1/responder": async (b, who) => {
     const { ch, chat } = chatFrom(b), last = [];
     for (let i = chat.messages.length - 1; i >= 0 && chat.messages[i].role === "user"; i--) last.push(chat.messages[i].text);
     if (!last.length) throw new Bad(400, "no hay mensaje que contestar");
     if (last.some((t) => M.inspectInput(t).block)) throw new Bad(422, "ese contenido no está permitido");
     ready();
-    return { burbujas: (await queued(() => M.reply(ch, chat, llm))).bubbles };
+    return { burbujas: (await fair(who, () => queued(() => M.reply(ch, chat, llm)))).bubbles };
   },
 };
-const FILES = { "/": ["index.html", "text/html"], "/index.html": ["index.html", "text/html"], "/estilo.css": ["estilo.css", "text/css"], "/datos.js": ["datos.js", "text/javascript"], "/motor.js": ["motor.js", "text/javascript"], "/app.js": ["app.js", "text/javascript"], "/cifrado.js": ["cifrado.js", "text/javascript"], "/viejo.js": ["viejo.js", "text/javascript"] };
-/** Quien no tiene la clave no puede ni formar una petición válida. Una petición grabada no se puede repetir. */
+const FILES = { "/": ["index.html", "text/html"], "/index.html": ["index.html", "text/html"], "/estilo.css": ["estilo.css", "text/css"], "/datos.js": ["datos.js", "text/javascript"], "/motor.js": ["motor.js", "text/javascript"], "/app.js": ["app.js", "text/javascript"], "/cifrado.js": ["cifrado.js", "text/javascript"], "/pq.js": ["pq.js", "text/javascript"], "/viejo.js": ["viejo.js", "text/javascript"] };
+/** Una petición alterada no se abre, y una grabada no se puede repetir. */
 const used = new Set();
 async function open(sealed, url) {
   try {
-    const text = await X.abrir(KEYS.ida, sealed, url), id = X.id(sealed);
-    if (used.has(id)) throw new Error("repetida");
-    used.add(id); if (used.size > 50000) used.delete(used.values().next().value);
-    return text;
-  } catch { throw new Bad(401, "codigo"); }
+    const m = await ME.abrir(sealed, url);
+    if (used.has(m.id)) throw new Error("repetida");
+    used.add(m.id); if (used.size > 50000) used.delete(used.values().next().value);
+    return m;
+  } catch { throw new Bad(401, "llave"); }
 }
 async function read(req) {
   let s = 0; const parts = [];
@@ -113,12 +88,12 @@ async function read(req) {
   return Buffer.concat(parts).toString("latin1");
 }
 /** Todo lo que pasa después de abrir el mensaje, errores incluidos, vuelve cifrado. */
-async function answer(url, text) {
+async function answer(url, { text, quien }) {
   const t = Date.now();
   try {
     let b = null; try { b = JSON.parse(text); } catch { /* abajo */ }
     if (!b || typeof b !== "object") throw new Bad(400, "petición no válida");
-    const cuerpo = await routes[url](b);
+    const cuerpo = await routes[url](b, quien);
     if (url === "/v1/responder") console.log(new Date().toISOString().slice(11, 19), "mensaje contestado en", ((Date.now() - t) / 1000).toFixed(1), "s"); // sin contenido
     return { estado: 200, cuerpo };
   } catch (e) {
@@ -132,10 +107,11 @@ const server = http.createServer(async (req, res) => {
   for (const [k, v] of Object.entries({ "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "Cache-Control": "no-store" })) res.setHeader(k, v);
   try {
     if (req.method === "OPTIONS") return res.writeHead(204).end();
+    if (req.method === "GET" && url === "/conexion.json") return json(200, { v: 2, ...ME.publica }); // solo datos públicos
     if (req.method === "GET") { const f = Object.hasOwn(FILES, url) && FILES[url]; if (!f) throw new Bad(404, "no existe"); return res.writeHead(200, { "Content-Type": f[1] + "; charset=utf-8" }).end(fs.readFileSync(path.join(WWW, f[0]))); }
     if (req.method !== "POST" || !Object.hasOwn(routes, url)) throw new Bad(404, "no existe");
-    const sealed = await read(req), text = await open(sealed, url);
-    const out = await X.sellar(KEYS.vuelta, JSON.stringify(await answer(url, text)), url + "|" + X.id(sealed));
+    const m = await open(await read(req), url);
+    const out = await X.responder(m.ses, JSON.stringify(await answer(url, m)), url, m.id);
     res.writeHead(200, { "Content-Type": "text/plain" }).end(out);
   } catch (e) {
     if (!(e instanceof Bad)) console.error(url, e.message); // nunca el texto de los mensajes
@@ -144,10 +120,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 server.requestTimeout = 0;
-X.claves(CODE).then((k) => {
-  KEYS = k;
-  if (SOCKET) fs.rmSync(SOCKET, { force: true });
-  server.listen(PORT, () => { if (SOCKET) fs.chmodSync(SOCKET, 0o600); console.log("escuchando"); });
-  start();
-}, () => { console.error("Falta un código válido (32 bytes en base64url) en CODIGO o CODIGO_ARCHIVO"); process.exit(1); });
+if (SOCKET) fs.rmSync(SOCKET, { force: true });
+server.listen(PORT, () => { if (SOCKET) fs.chmodSync(SOCKET, 0o600); console.log("escuchando"); });
+start();
 process.on("SIGTERM", () => process.exit(0));
