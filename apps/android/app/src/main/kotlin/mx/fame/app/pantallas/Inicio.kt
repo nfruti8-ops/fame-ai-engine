@@ -145,7 +145,7 @@ fun FilaHistorias(modifier: Modifier = Modifier) {
             Column(Modifier.width(70.dp).pulsable(.92f, que = if (hay) "Ver tu historia" else "Crear historia") { nav.ir(if (hay) Ruta.Historia(YO) else Ruta.Publicar(historia = true)) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 if (hay) Avatar(YO, 68.dp, historia = (f.vida.vistas["h:$YO"] ?: 0) < f.historias(YO).maxOf { it.a })
                 else Box(Modifier.size(68.dp).drawBehind { drawCircle(c.suave, size.minDimension / 2 - 1.dp.toPx(), style = Stroke(1.8.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())))) }, Alignment.Center) { Icono(Ico.MAS, tam = 24.dp) }
-                Texto("Tu historia", Modifier.padding(top = 6.dp), Letra.nota, lineas = 1)
+                LetraHasta(1.25f) { TextoAjustado("Tu historia", Modifier.padding(top = 6.dp), Letra.nota, minimo = 9.sp) }
             }
         }
         items(f.personajes, { it.slug }) { p ->
@@ -200,8 +200,7 @@ fun TarjetaPublicacion(p: Publicacion, ahora: Long, modifier: Modifier = Modifie
             Accion(Ico.CORAZON, if (p.meGusta) "Quitar me gusta" else "Me gusta", if (p.a == 0L) null else Social.corto(Social.meGusta(p, ahora)).takeIf { it != "0" }, p.meGusta, Senal.rojo) { gustar(!p.meGusta) }
             Accion(Ico.COMENTARIO, "Comentarios", p.comentarios.size.takeIf { it > 0 }?.toString()) { capas.comentarios(p.id) }
             Accion(Ico.COMPARTIR, "Compartir", null) { capas.compartir(f, ctx, nav, p) }
-            Spacer(Modifier.weight(1f))
-            if (p.a > 0) Texto("${Social.corto(Social.vistas(p, ahora))} vistas en FAME", Modifier.padding(end = 6.dp), Letra.cifras(Letra.nota), color.tenue)
+            Box(Modifier.weight(1f).padding(end = 6.dp), Alignment.CenterEnd) { if (p.a > 0) TextoAjustado("${Social.corto(Social.vistas(p, ahora))} vistas en FAME", estilo = Letra.cifras(Letra.nota), color = color.suave, minimo = 9.sp) }
             Accion(Ico.GUARDAR, if (p.guardada) "Quitar de guardados" else "Guardar", null, p.guardada, color.tinta, Modifier.offset(20.dp)) { f.publicacion(p.id) { it.copy(guardada = !it.guardada) } }
         }
     }

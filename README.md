@@ -15,7 +15,7 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1          # Windows (e
 
 ¿Sin computadora potente, o quieres usarlo desde el celular? [Enciende tu servidor gratis en GitHub Codespaces](docs/CODESPACES.md) (preparado, sin probar todavía ahí).
 
-Para probar los personajes en un teléfono hay una [APK sencilla](apps/android-prueba/README.md) y [su servidor aislado](apps/nube/README.md).
+La app está en [`apps/android`](apps/android/README.md) y habla con [un servidor aislado](apps/nube/README.md) que usa las mismas fichas y reglas. Antes hubo una [APK sencilla](apps/android-prueba/README.md).
 
 O paso a paso:
 

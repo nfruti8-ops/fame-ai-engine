@@ -53,6 +53,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -71,6 +72,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -90,6 +92,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -107,11 +110,15 @@ fun Boton(texto: String, modifier: Modifier = Modifier, tono: Tono = Tono.FUERTE
         AnimatedContent(ocupado, transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) }, label = "") { o ->
             if (o) Puntos(tinta) else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (icono != null) Icono(icono, tam = 20.dp, tinte = tinta)
-                Texto(texto, estilo = Letra.fuerte, color = tinta, lineas = 1)
+                TextoAjustado(texto, estilo = Letra.fuerte, color = tinta, minimo = 10.sp)
             }
         }
     }
 }
+
+/** Tope a la letra del sistema donde el espacio es fijo: globitos, cifras y nombres bajo una foto. */
+@Composable
+fun LetraHasta(tope: Float, que: @Composable () -> Unit) { val d = LocalDensity.current; CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceAtMost(tope)), content = que) }
 
 @Composable
 fun BotonRedondo(i: Ico, que: String, modifier: Modifier = Modifier, tam: Dp = 46.dp, fondo: Color = color.superficie, tinte: Color = color.tinta, activo: Boolean = false, habilitado: Boolean = true, elevado: Boolean = false, alMantener: (() -> Unit)? = null, alTocar: () -> Unit) =
@@ -252,11 +259,12 @@ fun Grupo(titulo: String? = null, modifier: Modifier = Modifier, contenido: @Com
 }
 
 @Composable
-fun Renglon(titulo: String, modifier: Modifier = Modifier, nota: String? = null, icono: Ico? = null, peligro: Boolean = false, alTocar: (() -> Unit)? = null, final: @Composable RowScope.() -> Unit = { if (alTocar != null) Icono(Ico.ADELANTE, tam = 17.dp, tinte = color.tenue) }) = Row(
+fun Renglon(titulo: String, modifier: Modifier = Modifier, nota: String? = null, icono: Ico? = null, peligro: Boolean = false, alTocar: (() -> Unit)? = null, cara: String? = null, final: @Composable RowScope.() -> Unit = { if (alTocar != null) Icono(Ico.ADELANTE, tam = 17.dp, tinte = color.tenue) }) = Row(
     modifier.fillMaxWidth().then(if (alTocar != null) Modifier.pulsable(.985f, sonido = Sonido.TOQUE, alTocar = alTocar) else Modifier).background(color.superficie).heightIn(min = 58.dp).padding(horizontal = 16.dp, vertical = 11.dp),
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
     val t = if (peligro) Senal.rojo else color.tinta
+    if (cara != null) Avatar(cara, 42.dp)
     if (icono != null) Icono(icono, tam = 22.dp, tinte = t)
     Column(Modifier.weight(1f)) { Texto(titulo, estilo = Letra.fuerte, color = t); if (nota != null) Texto(nota, Modifier.padding(top = 1.dp), Letra.menor, color.suave) }
     final()
@@ -300,7 +308,7 @@ fun Contador(texto: String, modifier: Modifier = Modifier, estilo: TextStyle = L
 fun Insignia(n: Int, modifier: Modifier = Modifier, fondo: Color = Senal.azul) {
     val v = remember { Animatable(0f) }; val m = motor
     LaunchedEffect(n > 0) { v.animateTo(if (n > 0) 1f else 0f, m.resorte(.5f, 520f)) }
-    if (n > 0 || v.value > .01f) Box(modifier.graphicsLayer { scaleX = v.value; scaleY = v.value }.defaultMinSize(20.dp, 20.dp).background(fondo, CircleShape).padding(horizontal = 6.dp, vertical = 2.dp).semantics { stateDescription = "$n sin leer" }, Alignment.Center) { Texto(if (n > 99) "99+" else "$n", estilo = Letra.cifras(Letra.micro), color = Color.White) }
+    if (n > 0 || v.value > .01f) Box(modifier.graphicsLayer { scaleX = v.value; scaleY = v.value }.defaultMinSize(20.dp, 20.dp).background(fondo, CircleShape).padding(horizontal = 6.dp, vertical = 2.dp).semantics { stateDescription = "$n sin leer" }, Alignment.Center) { LetraHasta(1.15f) { Texto(if (n > 99) "99+" else "$n", estilo = Letra.cifras(Letra.micro), color = Color.White) } }
 }
 
 /** Silueta de carga con un brillo que la recorre. */

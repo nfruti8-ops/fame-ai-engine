@@ -270,7 +270,7 @@ private fun Pestanas() {
 private fun BarraInferior(modifier: Modifier) {
     val nav = LocalNav.current; val f = LocalFame.current; val m = motor; val c = color
     val k by animateFloatAsState(if (nav.barraCompacta) 1f else 0f, m.resorte(.85f, 300f), label = "")
-    val paso = 62.dp
+    val paso = ((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 46) / 5f).coerceAtMost(62f).dp
     val a by animateDpAsState(paso * nav.tab, m.resorte(.72f, 520f), label = ""); val b by animateDpAsState(paso * nav.tab, m.resorte(.86f, 230f), label = "")
     val capas = LocalCapas.current
     val sinLeer = f.chats.values.filter { !it.silenciado && !it.archivado }.sumOf { it.sinLeer }

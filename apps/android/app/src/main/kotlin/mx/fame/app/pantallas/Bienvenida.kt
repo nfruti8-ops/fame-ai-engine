@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
@@ -153,15 +154,18 @@ private fun Punto(i: Ico, t: String, n: String) = Row(horizontalArrangement = Ar
 }
 
 @Composable
-private fun Portada(alEmpezar: () -> Unit, comoFunciona: () -> Unit) = Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Portada(alEmpezar: () -> Unit, comoFunciona: () -> Unit) = Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
     Spacer(Modifier.weight(1.1f))
     Marca(tinta = Color(0xFF0B0B0C))
     Spacer(Modifier.weight(1f))
-    Texto("Un mundo que\nte escribe de vuelta", Modifier.aparece(9, 22.dp), Letra.titular, Color.White, centro = true)
+    // la pintura cubre el fondo del texto sin importar el alto del teléfono
+    Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, .28f to Color(0xA6050505), .6f to Color(0xF2050505))).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp, top = 84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    TextoAjustado("Un mundo que", Modifier.aparece(9, 22.dp), Letra.titular, Color.White); TextoAjustado("te escribe de vuelta", Modifier.aparece(9, 22.dp), Letra.titular, Color.White)
     Texto("Personajes con su propia vida, y tú en el centro de la historia.", Modifier.padding(top = 10.dp, bottom = 30.dp).widthIn(max = 320.dp).aparece(10), Letra.cuerpo, Color(0xFFC9C9CE), centro = true)
     BotonClaro("Crear mi perfil", Modifier.fillMaxWidth().widthIn(max = 460.dp).aparece(11), alTocar = alEmpezar)
     Spacer(Modifier.height(10.dp))
     Boton("Cómo funciona", Modifier.fillMaxWidth().widthIn(max = 460.dp).aparece(12), Tono.VIDRIO, alto = 56.dp, alTocar = comoFunciona)
+    }
 }
 
 fun Capas.comoFunciona() = hoja("Cómo funciona FAME") { c ->

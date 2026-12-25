@@ -77,4 +77,4 @@ fun Fila(modifier: Modifier, avatar: @Composable () -> Unit, titulo: String, not
 }
 
 @Composable
-fun ColumnaDatos(cifra: String, que: String, modifier: Modifier = Modifier, alTocar: (() -> Unit)? = null) = Column(modifier.then(if (alTocar != null) Modifier.pulsable(.95f, alTocar = alTocar) else Modifier), horizontalAlignment = Alignment.CenterHorizontally) { Contador(cifra, estilo = Letra.titulo); Texto(que, estilo = Letra.nota, color = color.suave, lineas = 1) }
+fun ColumnaDatos(cifra: String, que: String, modifier: Modifier = Modifier, alTocar: (() -> Unit)? = null) = Column(modifier.then(if (alTocar != null) Modifier.pulsable(.95f, alTocar = alTocar) else Modifier), horizontalAlignment = Alignment.CenterHorizontally) { LetraHasta(1.25f) { Contador(cifra, estilo = Letra.titulo); Texto(que, estilo = Letra.nota, color = color.suave, lineas = 1) } }

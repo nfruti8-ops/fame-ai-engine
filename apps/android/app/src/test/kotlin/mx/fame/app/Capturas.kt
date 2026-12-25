@@ -84,4 +84,9 @@ class Capturas {
     @Test fun borrar() { quieto(); abrir(Tema.CLARO, tab = 3); espera(800); capas.confirmarBorrado("¿Eliminar este chat?", "Se borran los mensajes.", "Sostén para eliminar") {}; foto("54-confirmar") }
     @Test fun componentes() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Componentes)); foto("55-componentes") }
     @Test fun vacios() { quieto(); abrir(Tema.CLARO, tab = 3, vacio = true, antes = { f.cambiar { it.copy(adulto = true, perfil = Perfil("Leo", "leo")) } }); foto("56-mensajes-vacio"); nav.ir(Ruta.Charla("zoe")); foto("57-chat-nuevo") }
+    /** Letra del sistema al doble: nada se corta ni se encima. */
+    @Test fun letraGrande() { RuntimeEnvironment.setFontScale(2f); quieto(); abrir(Tema.CLARO, tab = 3, antes = ::variados); foto("60-grande-mensajes"); nav.ir(Ruta.Charla("luna")); foto("61-grande-chat"); nav.ir(Ruta.Ajustes); foto("62-grande-ajustes"); nav.ir(Ruta.DePersonaje("mia")); foto("63-grande-personaje") }
+    @Test fun letraGrandeInicio() { RuntimeEnvironment.setFontScale(2f); quieto(); abrir(Tema.OSCURO); foto("64-grande-inicio") }
+    @Test @Config(qualifiers = "es-w320dp-h568dp-xhdpi") fun chico() { quieto(); abrir(Tema.CLARO); foto("65-chico-inicio"); nav.ir(Ruta.Charla("akira")); espera(900); regla.onNodeWithContentDescription("Mensaje").performClick(); foto("66-chico-teclado"); nav.ir(Ruta.Ajustes); foto("67-chico-ajustes") }
+    @Test @Config(qualifiers = "es-w320dp-h568dp-xhdpi") fun chicoBienvenida() { quieto(); abrir(Tema.CLARO, vacio = true); foto("68-chico-bienvenida", 3_000); regla.onNodeWithText("Crear mi perfil").performClick(); espera(500); regla.onNodeWithContentDescription("Tu nombre").performTextInput("Leo"); espera(300); regla.onNodeWithText("Continuar").performClick(); espera(900); regla.onNodeWithText("Continuar").performClick(); foto("69-chico-edad") }
 }

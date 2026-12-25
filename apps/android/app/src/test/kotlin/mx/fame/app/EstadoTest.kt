@@ -1,0 +1,90 @@
+package mx.fame.app
+
+import java.io.File
+import kotlinx.coroutines.*
+import mx.fame.app.nucleo.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/** Lo que no puede fallar aunque el servidor no conteste. No hay red: el servidor apunta a un puerto cerrado. */
+class EstadoTest {
+    @get:Rule val carpeta = TemporaryFolder()
+    private val ficha = File("src/main/assets/fame.json")
+    private val motor = Motor(ficha.readText())
+    private fun con(prueba: suspend CoroutineScope.(() -> Fame) -> Unit) = runBlocking {
+        val hijo = SupervisorJob(coroutineContext[Job]); val a = CoroutineScope(coroutineContext + hijo)
+        try { prueba { Fame(motor, carpeta.root, a, "http://127.0.0.1:1/x") } } finally { hijo.cancel() }
+    }
+
+    @Test fun `nada se pierde al reiniciar`() = con { abrir ->
+        val f = abrir()
+        f.cambiar { it.copy(adulto = true, perfil = Perfil("Leo", "leo")) }
+        f.enviar("luna", "Me llamo Leo y toco el bajo"); f.enviar("mia", "hola")
+        val g = f.crearGrupo("Viaje", "", null, listOf("mia", "zoe"), true)
+        f.publicar("mi primera foto #sol", emptyList(), false); f.vestir("zoe") { it.copy(retrato = 9, acento = 2) }
+        f.ajustar { it.copy(tema = Tema.OSCURO) }; f.cambiarChat("luna") { it.copy(fijado = true, borrador = "a medias") }
+        f.almacen.yaMismo()
+        val d = abrir()
+        assertEquals(f.vida, d.vida); assertEquals(f.chats.toMap(), d.chats.toMap())
+        assertEquals("Me llamo Leo y toco el bajo", d.chat("luna").mensajes.first { it.mio }.texto)
+        assertEquals("Viaje", d.chat(g).nombre)
+    }
+
+    @Test fun `un archivo roto se aparta y no tira la app`() = con { abrir ->
+        abrir().run { enviar("mia", "hola"); almacen.yaMismo() }
+        File(carpeta.root, "vida.json").writeText("{roto"); File(carpeta.root, "chats/luna.json").writeText("")
+        val d = abrir()
+        assertFalse(d.vida.adulto); assertEquals("hola", d.chat("mia").mensajes.first { it.mio }.texto)
+        assertTrue(File(carpeta.root, "vida.json.roto").exists())
+    }
+
+    @Test fun `la ayuda sale en el momento, sin esperar al servidor`() = con { abrir ->
+        val f = abrir()
+        assertTrue(f.enviar("emma", "ya no quiero vivir"))
+        assertEquals(listOf(YO, AYUDA), f.chat("emma").mensajes.map { it.de })
+        assertEquals(Fame.Publicado.Ayuda, f.publicar("ya no quiero vivir", emptyList(), false))
+        assertTrue(f.vida.publicaciones.none { it.de == YO })
+    }
+
+    @Test fun `sin servidor el mensaje se queda pendiente y se puede reintentar`() = con { abrir ->
+        val f = abrir()
+        f.enviar("akira", "hey")
+        withTimeout(30_000) { while (f.fallos["akira"] == null) delay(50) }
+        assertTrue(f.chat("akira").mensajes.all { it.mio && it.estado < Estado.LEIDO }) // nadie inventó una respuesta
+        assertTrue(f.escribiendo.isEmpty())
+        f.reintentar("akira"); assertNull(f.fallos["akira"])
+    }
+
+    @Test fun `la apariencia no toca al personaje`() = con { abrir ->
+        val antes = ficha.readText(); val f = abrir()
+        f.enviar("zoe", "Me llamo Leo"); val chat = f.chat("zoe"); val quien = f.motor.personaje("zoe")
+        f.vestir("zoe") { it.copy(foto = "x.jpg", portada = "y.jpg", acento = 3) }
+        assertEquals(chat, f.chat("zoe")); assertEquals(quien, f.motor.personaje("zoe")); assertEquals(antes, ficha.readText())
+        // lo que se manda al servidor es idéntico con y sin cambio de imagen
+        fun turnos() = f.turnos(f.chat("zoe"), "zoe").map { Triple(it.rol, it.texto, it.a) }
+        val vestida = turnos(); f.restaurar("zoe"); assertEquals(vestida, turnos()); assertEquals(1, vestida.size)
+        assertEquals(Apariencia(), f.apariencia("zoe"))
+    }
+
+    @Test fun `los recuerdos no pasan de un chat a otro`() = con { abrir ->
+        val f = abrir(); f.enviar("luna", "Me llamo Leo y vivo en Puebla"); f.enviar("mia", "hola")
+        assertTrue(f.chat("luna").recuerdos.isNotEmpty()); assertTrue(f.chat("mia").recuerdos.isEmpty())
+    }
+
+    @Test fun `los chats de la version anterior se importan una vez`() = con { abrir ->
+        val f = abrir()
+        val viejo = mapOf("cfg" to """{"adult":true,"name":"Leo"}""", "chat:luna" to """{"messages":[{"role":"user","text":"hola","at":5},{"role":"character","text":"qué onda","at":6},{"role":"note","kind":"ayuda","at":7}],"memories":[{"text":"Me llamo Leo","at":5,"stable":true}],"sobra":1}""", "chat:nadie" to "{}", "otra" to "x")
+        f.importar(viejo); f.importar(viejo)
+        assertEquals("Leo", f.vida.perfil.nombre); assertTrue(f.vida.adulto && f.vida.importado)
+        assertEquals(listOf(YO, "luna", AYUDA), f.chat("luna").mensajes.map { it.de }); assertEquals("Me llamo Leo", f.chat("luna").recuerdos.single().text)
+        assertEquals(setOf("luna"), f.chats.keys.toSet())
+    }
+
+    @Test fun `borrar todo no deja rastro`() = con { abrir ->
+        val f = abrir(); f.enviar("mia", "hola"); f.publicar("algo", emptyList(), false); File(f.almacen.fotos, "a.jpg").writeText("x"); f.almacen.yaMismo()
+        f.borrarTodo(); f.almacen.yaMismo()
+        val d = abrir(); assertTrue(d.chats.isEmpty() && d.vida.publicaciones.isEmpty() && d.vida.perfil.nombre.isEmpty()); assertFalse(File(carpeta.root, "fotos/a.jpg").exists())
+    }
+}
