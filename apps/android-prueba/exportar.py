@@ -1,4 +1,4 @@
-"""Saca del motor (Python) lo que usa la app de prueba: fichas, reglas, gramáticas y patrones de seguridad.  -> www/datos.js
+"""Saca del motor (Python) lo que usa la app de prueba: fichas, reglas, gramáticas y patrones de seguridad.  -> www/datos.js y la app Android
 
 Así la app no lleva copias a mano que se queden viejas: `build.sh` lo ejecuta siempre.
 """
@@ -50,6 +50,7 @@ def character(slug: str) -> dict:
         "system": system_prompt(p, cfg), "examples": [b for e in p.voice.examples for b in e.bubbles],
         "schedule": [b.model_dump(mode="json") for b in p.schedule],
         "grammar": to_gbnf(wire_schema(cfg["max_bubbles"])),
+        **({"partner": {"style": p.romance.style, "jealousy": p.romance.jealousy.strip()}} if p.romance.partner else {}),
     }  # fmt: skip
 
 
@@ -83,5 +84,15 @@ def escribir(out: Path, d: dict) -> None:
 
 escribir(raiz.parent / "nube" / "datos.js", data)
 # La página y la APK no necesitan las fichas ni las gramáticas: se quedan en el servidor.
-publicos = [{k: v for k, v in c.items() if k not in ("system", "grammar", "examples")} for c in data["characters"]]
+publicos = [{k: v for k, v in c.items() if k not in ("system", "grammar", "examples", "partner")} for c in data["characters"]]
 escribir(raiz / "www" / "datos.js", {**{k: v for k, v in data.items() if k != "grammar_one"}, "characters": publicos})
+# La app nativa solo decide qué se puede enviar y qué se recuerda; responder es cosa del servidor.
+nativa = {
+    "characters": [{k: c[k] for k in ("slug", "name", "age", "city", "occupation", "bio", "timezone", "schedule")} | ({"pareja": True} if "partner" in c else {}) for c in data["characters"]],
+    "crisis_card": data["crisis_card"],
+    "rx": {k: data["rx"][k] for k in ("CRISIS", "MINOR", "SEXUAL", "CHILD", "INJECTION", "ASKS_AI", "ABUSE", "SARCASM")},
+    "minor_words": data["minor_words"], "sensitive": [r for _, r in data["sensitive"]],
+}  # fmt: skip
+nativo = raiz.parent / "android" / "app" / "src" / "main" / "assets" / "fame.json"
+nativo.write_text(json.dumps(nativa, ensure_ascii=False) + "\n", encoding="utf-8")
+print(nativo, len(nativo.read_bytes()) // 1024, "KB")

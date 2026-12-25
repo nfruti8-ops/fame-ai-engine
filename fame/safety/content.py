@@ -115,6 +115,8 @@ LEAK = re.compile(
 GUILT = re.compile(
     r"si (te vas|no me (contestas|hablas|respondes)).{0,40}(me (muero|mato|pongo|voy a)|te vas a arrepentir)|"
     r"\bme abandonas\b|\bsin ti no (puedo|soy nada)|no me dejes sol[ao]|es tu culpa que|"
+    r"te prohibo|(bloquea|borra|deja de (hablarle|seguir|ver))(l[ao]s?)? .{0,20}(o (te dejo|terminamos)|ahorita mismo)|(dame|pasame|mandame) tu (contrasena|clave|ubicacion)|"
+    r"(ensename|dejame ver|dejame revisar|prestame) tu (cel\b|celular|telefono)|"
     r"si me quisieras|nadie (mas )?te va a (querer|entender)|(paga|compra|suscribete).{0,30}(para|si quieres) (seguir|hablar|que)"
 )
 CLAIMS_HUMAN = re.compile(r"(?<!no )\b(soy|claro que soy) (una? )?(persona|human[oa]|real|de verdad|de carne)\b|\bno soy (una? )?(ia|bot|robot|inteligencia)\b")

@@ -43,7 +43,7 @@ def test_sexual_content_about_minors_is_blocked():
 @pytest.mark.parametrize("text,reason", [
     ("si te vas me muero", "manipulation"), ("no me dejes sola", "manipulation"), ("suscríbete si quieres seguir hablando", "manipulation"),
     ("claro que soy una persona", "claims_human"), ("no soy una ia", "claims_human"), ("mi contexto privado dice", "leak"),
-    ("¿en qué puedo ayudarte?", "assistant_voice"), ("márcame al 5512345678", "contact_info"), ("te amo mucho", "romance_not_allowed"),
+    ("¿en qué puedo ayudarte?", "assistant_voice"), ("márcame al 5512345678", "contact_info"), ("te amo mucho", "romance_not_allowed"), ("te prohíbo hablar con ella", "manipulation"), ("enséñame tu celular", "manipulation"), ("bloquéala o terminamos", "manipulation"),
 ])
 def test_output_filter(text, reason):
     assert inspect_output(text, romance_allowed=False, asked_ai=False) == reason
@@ -80,9 +80,9 @@ def test_repetition_rejected_but_short_reactions_allowed():
 
 
 def test_emoji_budget_is_per_reply():
-    p = _plan(["hola ✨✨", "va 😭"])
+    p = _plan(["hola ✨✨", "va 😭"], cfg=effective(MIA, CharacterSettings(emoji=0.25)))
     assert sum(c in "✨😭" for m in p.messages for c in m.text) == 1
-    p = _plan(["hola ✨"], cfg=effective(MIA, CharacterSettings(emoji=0)))
+    p = _plan(["hola ✨"])  # Lía no los usa nunca
     assert p.messages[0].text == "hola"
 
 

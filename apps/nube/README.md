@@ -14,6 +14,7 @@ Una API pequeña con el modelo adentro para la [APK](../android-prueba/README.md
 | `/v1/estado` | dice si el modelo está listo |
 | `/v1/preparar` | lee la ficha del personaje por adelantado |
 | `/v1/responder` | recibe el chat y devuelve `{"burbujas": […]}` |
+| `/v1/escribir` | el personaje escribe primero, según lo último que hablaron. Mismo cuerpo que `/v1/responder`; da 400 si hay un mensaje sin contestar y 409 si hubo una crisis en las últimas 24 horas |
 
 `GET /conexion.json` publica las llaves públicas. No hay cuentas: cualquiera que conozca la dirección puede usarlo, con un tope por conexión.
 

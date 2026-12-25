@@ -2,7 +2,7 @@
 
 Motor conversacional autohospedado para personajes virtuales de ficción. Usa inferencia real con un modelo abierto en tu propio servidor: no hay APIs comerciales ni respuestas predefinidas.
 
-Incluye seis personajes adultos y originales (Mía, Valeria, Akira, Luna, Zoe y Emma), cada uno con su voz, su rutina, su memoria de ti y su relación contigo.
+Incluye seis personajes adultos y originales (Lía, Valeria, Akira, Luna, Zoe y Emma), cada uno con su voz, su rutina, su memoria de ti y su relación contigo.
 
 ## Empezar
 
