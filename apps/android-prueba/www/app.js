@@ -18,16 +18,23 @@
 
   // ---------------------------------------------------------------- servidor
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
-  const LINK = /(https:\/\/[^\s\/#]+|http:\/\/127\.0\.0\.1:\d+)\/?#([\w-]{20,100})/;
+  const LINK = /(https:\/\/[^\s\/#]+|http:\/\/127\.0\.0\.1:\d+)\/?#([\w-]{43})(?![\w-])/;
+  const X = globalThis.Cifrado;
+  let keys = null, keysOf = "";
+  /** Todo va cifrado con la clave del enlace, y la clave no se envía. text/plain evita la consulta previa del navegador, que algunos túneles rechazan. */
   async function api(route, body) {
-    const stop = new AbortController(), t = setTimeout(() => stop.abort(), 280000);
-    let r;
+    if (keysOf !== cfg.code) { keys = await X.claves(cfg.code); keysOf = cfg.code; }
+    const sealed = await X.sellar(keys.ida, JSON.stringify(body), route), stop = new AbortController(), t = setTimeout(() => stop.abort(), 280000);
+    let r, text;
     try {
-      r = await fetch(cfg.url + route, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.code }, body: JSON.stringify(body), signal: stop.signal });
-    } catch { throw new Error("No hay conexión con el servidor. Revisa tu internet."); } finally { clearTimeout(t); }
-    const j = await r.json().catch(() => ({}));
-    if (r.ok) return j;
-    throw Object.assign(new Error(r.status === 401 ? "El código del servidor no es correcto. Cámbialo en «Cambiar de servidor»." : j.error || "El servidor respondió " + r.status + "."), { status: r.status });
+      r = await fetch(cfg.url + route, { method: "POST", headers: { "Content-Type": "text/plain" }, body: sealed, signal: stop.signal });
+      text = await r.text();
+    } catch { throw new Error("No se pudo llegar al servidor. Revisa tu internet y que esté encendido."); } finally { clearTimeout(t); }
+    if (r.status === 401 && text.includes('"codigo"')) throw Object.assign(new Error("La clave no es la de este servidor. Cámbiala en «Cambiar de servidor»."), { status: 401 });
+    let j;
+    try { j = JSON.parse(await X.abrir(keys.vuelta, text, route + "|" + X.id(sealed))); } catch { throw new Error("El servidor está apagado o cerrado al público. Enciéndelo e intenta otra vez."); }
+    if (j.estado === 200) return j.cuerpo;
+    throw Object.assign(new Error(j.cuerpo.error), { status: j.estado });
   }
   /** El servidor se duerme cuando nadie lo usa, para no gastar. Lo despierta y va contando cómo va. */
   let waking = null;
@@ -53,18 +60,18 @@
     ok.addEventListener("change", () => (go.disabled = !ok.checked));
     show(h("div", { className: "pantalla" }, h("h1", {}, "FAME, versión de prueba"),
       h("p", {}, "Chatea con seis personajes. Son personajes de inteligencia artificial, no personas."),
-      h("p", { className: "suave" }, "Tus mensajes van al servidor de esta prueba para generar la respuesta, y no se guardan ahí. Los chats se guardan en este teléfono. La IA puede equivocarse o inventar cosas."),
+      h("p", { className: "suave" }, "Tus mensajes van cifrados a tu servidor para generar la respuesta, y no se guardan ahí. Los chats se guardan en este teléfono. La IA puede equivocarse o inventar cosas."),
       name, h("label", { className: "fila" }, ok, h("span", {}, "Tengo 18 años o más")), go));
   }
   function connect() {
     view = "conectar";
-    const box = h("input", { type: "text", placeholder: "https://…run.app/#…", autocomplete: "off", autocapitalize: "off", spellcheck: false }), status = h("p", { role: "status" });
+    const box = h("input", { type: "text", placeholder: "https://…/#…", autocomplete: "off", autocapitalize: "off", spellcheck: false }), status = h("p", { role: "status" });
     const go = h("button", { className: "fuerte", onclick: async () => {
       const m = LINK.exec(box.value);
-      if (!m) { status.textContent = "Esa línea no está completa. Debe empezar con https:// y llevar un # con el código."; return; }
+      if (!m) { status.textContent = "Esa línea no está completa. Debe empezar con https:// y llevar un # con la clave."; return; }
       const old = { url: cfg.url, code: cfg.code };
       cfg.url = m[1]; cfg.code = m[2]; go.disabled = true; status.textContent = "Conectando…";
-      try { await api("/v1/estado", {}); save("cfg", cfg); people(); } catch (e) { Object.assign(cfg, old); go.disabled = false; status.textContent = e.status === 401 ? "El código no es correcto. Copia la línea completa." : e.message; }
+      try { await api("/v1/estado", {}); save("cfg", cfg); people(); } catch (e) { Object.assign(cfg, old); go.disabled = false; status.textContent = e.status === 401 ? "La clave no es correcta. Copia la línea completa." : e.message; }
     } }, "Conectar");
     show(h("div", { className: "pantalla" }, h("h1", {}, "Conecta tu servidor"), h("p", {}, "Pega la línea que te dio el servidor al publicarlo."), box,
       N && h("button", { onclick: () => { box.value = N.pegar(); } }, "Pegar"), go, status, cfg.url && h("button", { onclick: people }, "Cancelar")));

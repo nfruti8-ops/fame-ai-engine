@@ -28,12 +28,11 @@ for i in 1 2 3 4 5 6; do  # la cuenta de construcción tarda en aparecer en un p
   [ "$i" = 6 ] && { echo "Google todavía no termina de crear el proyecto. Espera 2 minutos y ejecuta otra vez este comando."; exit 1; }
   sleep 10
 done
-F="$HOME/.fame-codigo"; [ -s "$F" ] || (umask 077; od -An -N18 -tx1 /dev/urandom | tr -d ' \n' > "$F")
-H=$(printf %s "$(cat "$F")" | sha256sum | cut -d' ' -f1)
+F="$HOME/.fame-clave"; [ -s "$F" ] || (umask 077; head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n' > "$F")
 echo "Construyo y publico (unos minutos)…"
 publicar() {
   gcloud run deploy fame-prueba --source . --region="$R" --quiet --allow-unauthenticated --service-account="$SA" --cpu="$1" --memory=16Gi --concurrency=20 \
-    --min-instances=0 --max-instances=1 --timeout=300 --cpu-boost --cpu-throttling --execution-environment=gen2 --set-env-vars="CODIGO_SHA256=$H,HILOS=$1"
+    --min-instances=0 --max-instances=1 --timeout=300 --cpu-boost --cpu-throttling --execution-environment=gen2 --set-env-vars="CODIGO=$(cat "$F"),HILOS=$1"
 }
 R=${REGION:-us-central1}
 publicar 8 || { echo "No se pudo con 8 procesadores (algunas cuentas nuevas tienen límite). Pruebo con 4…"; publicar 4; }

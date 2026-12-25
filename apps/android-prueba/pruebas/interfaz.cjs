@@ -6,14 +6,14 @@ const ok = (c, m) => { if (!c) throw new Error("FALLO: " + m); console.log("ok  
   const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 393, height: 780 }, deviceScaleFactor: 2 });
   const errors = []; p.on("pageerror", (e) => errors.push(String(e))); p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   let fail = false;
-  await p.route("**/v1/responder", (r) => (fail ? r.fulfill({ status: 502, contentType: "application/json", body: '{"error":"el modelo no pudo contestar"}' }) : r.continue()));
+  await p.route("**/v1/responder", (r) => (fail ? r.fulfill({ status: 502, contentType: "text/html", body: "<h1>Bad gateway</h1>" }) : r.continue()));
   if (NATIVE) await p.addInitScript((t) => { window.Nativo = { teclado() { window.teclados = (window.teclados || 0) + 1; }, pegar: () => t }; }, URL_ + "/#" + CODE);
   await p.goto(NATIVE ? "file://" + path.resolve(__dirname, "../www/index.html") : URL_ + "/#" + CODE);
   ok(await p.getByText("Continuar").isDisabled(), "sin confirmar 18 años no avanza");
   await p.getByPlaceholder("Cómo te llamas").fill("Leo"); await p.getByRole("checkbox").check(); await p.getByText("Continuar").click();
   if (NATIVE) {
     await p.locator("input").fill("https://algo.run.app"); await p.getByText("Conectar", { exact: true }).click(); ok(await p.getByText("no está completa").isVisible(), "línea incompleta explicada");
-    await p.locator("input").fill(URL_ + "/#" + "x".repeat(30)); await p.getByText("Conectar", { exact: true }).click(); await p.getByText("El código no es correcto").waitFor(); ok(true, "código falso explicado");
+    await p.locator("input").fill(URL_ + "/#" + "A".repeat(43)); await p.getByText("Conectar", { exact: true }).click(); await p.getByText("La clave no es correcta").waitFor(); ok(true, "código falso explicado");
     await p.screenshot({ path: out + "/apk-conectar.png" }); await p.getByText("Pegar", { exact: true }).click(); await p.getByText("Conectar", { exact: true }).click();
   } else ok(!p.url().includes("#"), "el código no queda en la barra del navegador");
   await p.getByText("¿Con quién quieres hablar?").waitFor();

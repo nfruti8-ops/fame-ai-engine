@@ -1,6 +1,6 @@
 # APK de prueba
 
-El chat con los seis personajes en Android (9 o posterior), en 38 KB. La IA está en [`apps/nube`](../nube/README.md): la app solo guarda los chats y se conecta con la línea `https://…/#código` que da ese servidor. **No es la app FAME ni el motor completo.**
+El chat con los seis personajes en Android (9 o posterior), en unos 40 KB. La IA está en [`apps/nube`](../nube/README.md): la app solo guarda los chats y se conecta con la línea `https://…/#clave` que da ese servidor. **No es la app FAME ni el motor completo.**
 
 | | Motor (`fame/`) | Esta prueba |
 |---|---|---|
@@ -10,7 +10,7 @@ El chat con los seis personajes en Android (9 o posterior), en 38 KB. La IA est�
 | Vida del personaje | horario, eventos e iniciativa | solo su horario; nunca escribe primero |
 | Datos | Postgres | en el teléfono, sin cuentas ni copia de seguridad |
 
-El único permiso es Internet. No lleva claves: el código lo pega la persona. La edad se pregunta, no se verifica.
+El único permiso es Internet. No lleva claves: la pega la persona. Los mensajes viajan cifrados de extremo a extremo. La edad se pregunta, no se verifica.
 
 ```bash
 ANDROID_HOME=… KEYSTORE=… KEYSTORE_PASS=… ./build.sh fame-prueba.apk

@@ -1,11 +1,11 @@
 {
-  // GitHub Codespaces: abre el proyecto como sitio web privado, también desde el celular. Guía: docs/CODESPACES.md
-  "name": "FAME AI Engine",
+  // GitHub Codespaces: servidor aislado para la APK y el navegador del celular. Guía: docs/CODESPACES.md
+  "name": "FAME: servidor para el celular",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
-  "features": { "ghcr.io/devcontainers/features/docker-in-docker:2": {} },
+  "features": { "ghcr.io/devcontainers/features/docker-in-docker:2": {}, "ghcr.io/devcontainers/features/github-cli:1": {} },
   "hostRequirements": { "cpus": 4, "memory": "16gb", "storage": "32gb" },
-  "forwardPorts": [8000],
-  "portsAttributes": { "8000": { "label": "Test Studio", "onAutoForward": "notify" } },
+  "forwardPorts": [8085],
+  "portsAttributes": { "8085": { "label": "FAME (cifrado)", "onAutoForward": "silent" } },
   // Se repite cada vez que se abre: arranca lo que esté apagado y no borra nada.
-  "postAttachCommand": "bash scripts/start.sh"
+  "postAttachCommand": "bash apps/nube/movil.sh"
 }

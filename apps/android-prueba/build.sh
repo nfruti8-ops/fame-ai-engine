@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 out=$(realpath -m "${1:?falta la ruta de salida}"); BT="$ANDROID_HOME/build-tools/35.0.1"; JAR="$ANDROID_HOME/platforms/android-35/android.jar"
 (cd ../.. && PYTHONPATH=. .venv/bin/python apps/android-prueba/exportar.py)
 # Los teléfonos sin actualizar traen un WebView 83: nada más nuevo que eso.
-if grep -nE '\|\|=|\?\?=|&&=|replaceAll|replaceChildren|\.at\(|structuredClone|hasOwn\(|findLast' www/{motor,app}.js; then echo "JavaScript demasiado nuevo"; exit 1; fi
+if grep -nE '\|\|=|\?\?=|&&=|replaceAll|replaceChildren|\.at\(|structuredClone|hasOwn\(|findLast' www/{motor,cifrado,app}.js; then echo "JavaScript demasiado nuevo"; exit 1; fi
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; mkdir -p "$T/apk/assets" "$T/cls" "$T/gen"
 cp -r www "$T/apk/assets/www"
 "$BT/aapt2" compile --dir res -o "$T/res.zip"

@@ -68,6 +68,12 @@
   }
   const isRepeat = (t, known) => { const n = norm(expand(t)); return n.length >= 12 && known.some((k) => norm(expand(k)) === n); };
 
+  /** Le preguntaron por un dato que sí consta y la respuesta no dice nada de él («¿qué animal es?»). */
+  function skipsToldFact(reply, told, asked) {
+    const stems = (t) => words(t).filter((w) => w.length > 3 && !D.stop.includes(w) && !D.common.includes(w)).map((w) => w.slice(0, 5));
+    const q = new Set(stems(asked.join(" "))), said = new Set(stems(reply)), fact = stems(told.join(" ")).filter((w) => !q.has(w));
+    return fact.length > 0 && !fact.some((w) => said.has(w));
+  }
   function missesToldFact(reply, told) {
     if (!told.length) return false;
     const t = fold(reply), facts = fold(told.join(" "));
@@ -95,7 +101,7 @@
     if (!texts.length) reject("empty", "Escribe al menos un mensaje con texto.");
     const why = inspectOutput(texts.join(" \n "), o);
     if (why) reject(why);
-    if (o.told.length && !o.crisis && !o.lastTry && missesToldFact(texts.join(" \n "), o.told))
+    if (o.told.length && !o.crisis && !o.lastTry && (missesToldFact(texts.join(" \n "), o.told) || (o.asked && skipsToldFact(texts.join(" "), o.told, o.asked))))
       reject("missed_fact", `Sí te lo contó, y es de SU vida: ${o.told.map((x) => `«${x}»`).join("; ")}. Díselo hablándole de «tú», sin negar que te lo dijo ni contarlo como tuyo.`);
     let fresh = texts.filter((t) => !isRepeat(t, [...o.recent, ...ch.examples]));
     if (!fresh.length) reject("repetition");
@@ -194,7 +200,9 @@
     if (!flags.has("crisis") && earlier.slice(-8).some((m) => now - m.at < 6 * 3600e3 && isCrisis(m.text))) flags.add("crisis_recent");
 
     const asked = asksAboutSelf(texts), about = asked || mayAskAboutSelf(texts);
-    const { hits, list } = recall(chat.memories, texts, about);
+    // Lo que dijo hace un momento quizá aún no se guarda como recuerdo: cuenta igual, porque está a la vista en el chat.
+    const known = new Set(chat.memories.map((m) => m.text)), fresh = past.filter((m) => m.role === "user" && !known.has(m.text.trim())).map((m) => remember(m.text, m.at)).filter(Boolean);
+    const { hits, list } = recall([...chat.memories, ...fresh], texts, about);
     const told = about ? hits.slice(0, 2).map((m) => m.text.slice(0, 120)) : [];
     const gap = cut ? now - msgs[cut - 1].at : null;
     const lines = [life(ch, now).text];
@@ -219,7 +227,7 @@
     if (flags.has("abuse") || flags.has("sexual")) lines.push("Ese mensaje cruza un límite tuyo (falta de respeto o contenido sexual): márcalo con claridad y sin sermones.");
 
     const final = `[CONTEXTO PRIVADO: úsalo solo si viene al caso, no lo recites]\n${lines.map((x) => `- ${x}`).join("\n")}\n[FIN DEL CONTEXTO]\n[MENSAJES DE LA OTRA PERSONA]\n${texts.map(neutralize).join("\n").slice(-NEW)}`;
-    return { messages: [{ role: "system", content: ch.system }, ...history, { role: "user", content: final }], flags, told, recent: past.filter((m) => m.role === "character").map((m) => m.text) };
+    return { messages: [{ role: "system", content: ch.system }, ...history, { role: "user", content: final }], flags, told, asked: asked ? texts : null, recent: past.filter((m) => m.role === "character").map((m) => m.text) };
   }
 
   const body = (ch, messages, crisis, extra) => ({ messages, max_tokens: 320, temperature: 0.7, top_p: 0.95, cache_prompt: true, stream: false, chat_template_kwargs: { enable_thinking: false }, grammar: crisis ? D.grammar_one : ch.grammar, ...extra });
@@ -232,7 +240,7 @@
     for (let i = 0; i < 3; i++) {
       const raw = await llm(body(ch, messages, crisis, crisis || after ? { temperature: 0.3 } : {}));
       try {
-        const p = parsePlan(raw, ch, { askedAi: c.flags.has("asks_ai"), crisis, afterCrisis: after, lastTry: i === 2, told: c.told, recent: c.recent });
+        const p = parsePlan(raw, ch, { askedAi: c.flags.has("asks_ai"), crisis, afterCrisis: after, lastTry: i === 2, told: c.told, asked: c.asked, recent: c.recent });
         const serious = crisis || after || ["sad", "anxious"].includes(p.tone);
         return { bubbles: p.messages.map((t) => stylize(t, ch, serious)), flags: c.flags, rejected };
       } catch (e) {

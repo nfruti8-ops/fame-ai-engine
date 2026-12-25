@@ -13,9 +13,9 @@ scripts/start.sh                                                    # Mac y Linu
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1          # Windows (escrito, sin probar en un Windows real)
 ```
 
-¿Sin computadora potente, o quieres usarlo desde el celular? [Ábrelo como sitio web en GitHub Codespaces](docs/CODESPACES.md) (preparado, sin probar todavía ahí).
+¿Sin computadora potente, o quieres usarlo desde el celular? [Enciende tu servidor gratis en GitHub Codespaces](docs/CODESPACES.md) (preparado, sin probar todavía ahí).
 
-Para probar los personajes en un teléfono hay una [APK sencilla](apps/android-prueba/README.md) y [su servidor para Google Cloud](apps/nube/README.md).
+Para probar los personajes en un teléfono hay una [APK sencilla](apps/android-prueba/README.md) y [su servidor aislado](apps/nube/README.md).
 
 O paso a paso:
 

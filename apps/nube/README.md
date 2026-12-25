@@ -1,20 +1,19 @@
-# FAME prueba en la nube
+# Servidor aislado de FAME prueba
 
-Una API pequeña con el modelo adentro, para que la APK pese unos KB y el teléfono no haga el trabajo. Corre en **Google Cloud Run** (el plan gratuito de Firebase, Spark, no permite Cloud Run).
+Una API pequeña con el modelo adentro para la [APK](../android-prueba/README.md) y el navegador del celular. Los mensajes van cifrados de extremo a extremo (`../android-prueba/www/cifrado.js`) y no se guardan ni se registran.
 
-```
-teléfono (APK o navegador) ──HTTPS + código──> servidor.cjs ──127.0.0.1──> llama-server + Gemma 4 E4B
-```
+| Dónde | Cómo | Tarjeta |
+|---|---|---|
+| GitHub Codespaces | se enciende solo: [guía](../../docs/CODESPACES.md) | no |
+| Tu computadora (Linux o Mac con Docker) | `bash apps/nube/movil.sh`; queda en `http://127.0.0.1:8085` | no |
+| Google Cloud Run | `./empaquetar.sh fame-nube.sh`, subirlo a Cloud Shell y `bash fame-nube.sh` | sí |
 
-- **Publicar:** `./empaquetar.sh fame-nube.sh`, subir ese archivo a [Google Cloud Shell](https://shell.cloud.google.com/?show=terminal) y ejecutar `bash fame-nube.sh`. Crea su propio proyecto y termina con una línea `https://…/#código` para pegar en la app o abrir en el navegador.
-- **Se duerme** cuando nadie lo usa. Al despertar baja el modelo (5.2 GB, revisión fijada y SHA-256), así que no hay almacenamiento que pagar.
-- **Costo:** 8 vCPU y 16 GB solo mientras atiende. La cuota gratuita mensual de Cloud Run (180,000 vCPU-s y 360,000 GiB-s) da unas 6 horas de uso activo. Fuera de la prueba gratuita de Google, lo que pase de ahí se cobra. Máximo una máquina.
-- **Seguridad:** todas las rutas de chat exigen el código; el servidor solo conserva su SHA-256. El modelo no es accesible desde fuera, los mensajes no se guardan ni se registran y la cuenta de servicio no tiene permisos. Quien tenga el código puede usarlo todo: es para una prueba personal, no para publicar la app.
+En los dos primeros, `compose.yaml` separa el **motor** (modelo y clave, sin red) de la **puerta** (red, sin clave). En Cloud Run es un solo contenedor, que baja el modelo al despertar; pasada la cuota gratuita, se cobra.
 
-| Ruta (POST, `Authorization: Bearer código`) | Qué hace |
+| Ruta (POST, cuerpo cifrado) | Qué hace |
 |---|---|
-| `/v1/estado` | despierta al servidor y dice cómo va |
+| `/v1/estado` | dice si el modelo está listo |
 | `/v1/preparar` | lee la ficha del personaje por adelantado |
 | `/v1/responder` | recibe el chat y devuelve `{"burbujas": […]}` |
 
-Pruebas, con el servidor encendido: `node prueba_api.cjs URL CODIGO` y `node ../android-prueba/pruebas/interfaz.cjs URL CODIGO apk|web carpeta`.
+Pruebas, con el servidor encendido: `node prueba_api.cjs URL CLAVE` y `node ../android-prueba/pruebas/interfaz.cjs URL CLAVE apk|web carpeta`.

@@ -1,12 +1,13 @@
-// API de FAME prueba. Descarga el modelo, lo ejecuta en privado (127.0.0.1) y solo deja pasar mensajes de chat con el código correcto.
+// API de FAME prueba. Descarga el modelo, lo ejecuta en privado (127.0.0.1) y solo atiende mensajes cifrados con la clave del enlace.
 // Sin base de datos: los chats viven en cada teléfono y aquí no se guardan ni se registran.
 "use strict";
 const http = require("http"), fs = require("fs"), path = require("path"), crypto = require("crypto"), { spawn } = require("child_process");
 const WWW = process.env.WWW || path.join(__dirname, "www");
-require(path.join(__dirname, "datos.js")); require(path.join(WWW, "motor.js")); // datos.js completo solo aquí; el público va sin fichas
-const M = globalThis.Motor, PORT = +process.env.PORT || 8080, LLM = "http://127.0.0.1:8099";
-const HASH = Buffer.from(process.env.CODIGO_SHA256 || "", "hex");
-if (HASH.length !== 32) { console.error("Falta CODIGO_SHA256"); process.exit(1); }
+require(path.join(__dirname, "datos.js")); require(path.join(WWW, "motor.js")); require(path.join(WWW, "cifrado.js")); // datos.js completo solo aquí; el público va sin fichas
+const M = globalThis.Motor, SOCKET = process.env.SOCKET, PORT = SOCKET || +process.env.PORT || 8080, LLM = "http://127.0.0.1:8099";
+const X = globalThis.Cifrado, CODE = process.env.CODIGO_ARCHIVO ? fs.readFileSync(process.env.CODIGO_ARCHIVO, "utf8").trim() : process.env.CODIGO || "";
+delete process.env.CODIGO; // que no lo herede el proceso del modelo
+let KEYS;
 const MODEL = { file: process.env.MODELO || "/tmp/modelo.gguf", bytes: 5154941280, sha: "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee",
   url: "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/4b4a2c1d584be7264f87aac328a1bc739ce81b6c/gemma-4-E4B_q4_0-it.gguf" };
 
@@ -95,30 +96,58 @@ const routes = {
     return { burbujas: (await queued(() => M.reply(ch, chat, llm))).bubbles };
   },
 };
-const FILES = { "/": ["index.html", "text/html"], "/index.html": ["index.html", "text/html"], "/estilo.css": ["estilo.css", "text/css"], "/datos.js": ["datos.js", "text/javascript"], "/motor.js": ["motor.js", "text/javascript"], "/app.js": ["app.js", "text/javascript"], "/viejo.js": ["viejo.js", "text/javascript"] };
-const allowed = (req) => { const c = /^Bearer (\S{20,100})$/.exec(req.headers.authorization || ""); return !!c && crypto.timingSafeEqual(crypto.createHash("sha256").update(c[1]).digest(), HASH); };
+const FILES = { "/": ["index.html", "text/html"], "/index.html": ["index.html", "text/html"], "/estilo.css": ["estilo.css", "text/css"], "/datos.js": ["datos.js", "text/javascript"], "/motor.js": ["motor.js", "text/javascript"], "/app.js": ["app.js", "text/javascript"], "/cifrado.js": ["cifrado.js", "text/javascript"], "/viejo.js": ["viejo.js", "text/javascript"] };
+/** Quien no tiene la clave no puede ni formar una petición válida. Una petición grabada no se puede repetir. */
+const used = new Set();
+async function open(sealed, url) {
+  try {
+    const text = await X.abrir(KEYS.ida, sealed, url), id = X.id(sealed);
+    if (used.has(id)) throw new Error("repetida");
+    used.add(id); if (used.size > 50000) used.delete(used.values().next().value);
+    return text;
+  } catch { throw new Bad(401, "codigo"); }
+}
 async function read(req) {
   let s = 0; const parts = [];
   for await (const c of req) { if ((s += c.length) > 800000) throw new Bad(413, "demasiado grande"); parts.push(c); }
-  try { const b = JSON.parse(Buffer.concat(parts).toString("utf8")); if (b && typeof b === "object") return b; } catch { /* abajo */ }
-  throw new Bad(400, "petición no válida");
+  return Buffer.concat(parts).toString("latin1");
+}
+/** Todo lo que pasa después de abrir el mensaje, errores incluidos, vuelve cifrado. */
+async function answer(url, text) {
+  const t = Date.now();
+  try {
+    let b = null; try { b = JSON.parse(text); } catch { /* abajo */ }
+    if (!b || typeof b !== "object") throw new Bad(400, "petición no válida");
+    const cuerpo = await routes[url](b);
+    if (url === "/v1/responder") console.log(new Date().toISOString().slice(11, 19), "mensaje contestado en", ((Date.now() - t) / 1000).toFixed(1), "s"); // sin contenido
+    return { estado: 200, cuerpo };
+  } catch (e) {
+    if (e instanceof Bad) return { estado: e.code, cuerpo: { error: e.message } };
+    console.error(url, e.message); return { estado: 502, cuerpo: { error: "el modelo no pudo contestar" } };
+  }
 }
 const server = http.createServer(async (req, res) => {
   const url = req.url.split("?")[0], json = (code, o) => res.writeHead(code, { "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify(o));
-  // La APK abre la página desde el teléfono (origen «null»). Sin cookies y con código obligatorio, permitir cualquier origen no regala nada.
-  for (const [k, v] of Object.entries({ "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Max-Age": "86400", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "Cache-Control": "no-store" })) res.setHeader(k, v);
+  // La APK abre la página desde el teléfono (origen «null»). Sin cookies y con todo cifrado, permitir cualquier origen no regala nada.
+  for (const [k, v] of Object.entries({ "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "Cache-Control": "no-store" })) res.setHeader(k, v);
   try {
     if (req.method === "OPTIONS") return res.writeHead(204).end();
     if (req.method === "GET") { const f = Object.hasOwn(FILES, url) && FILES[url]; if (!f) throw new Bad(404, "no existe"); return res.writeHead(200, { "Content-Type": f[1] + "; charset=utf-8" }).end(fs.readFileSync(path.join(WWW, f[0]))); }
     if (req.method !== "POST" || !Object.hasOwn(routes, url)) throw new Bad(404, "no existe");
-    if (!allowed(req)) throw new Bad(401, "código incorrecto");
-    json(200, await routes[url](await read(req)));
+    const sealed = await read(req), text = await open(sealed, url);
+    const out = await X.sellar(KEYS.vuelta, JSON.stringify(await answer(url, text)), url + "|" + X.id(sealed));
+    res.writeHead(200, { "Content-Type": "text/plain" }).end(out);
   } catch (e) {
     if (!(e instanceof Bad)) console.error(url, e.message); // nunca el texto de los mensajes
+    if (e.code === 413) res.setHeader("Connection", "close"); // quedó cuerpo sin leer
     if (!res.headersSent) json(e instanceof Bad ? e.code : 502, { error: e instanceof Bad ? e.message : "el modelo no pudo contestar" });
   }
 });
 server.requestTimeout = 0;
-server.listen(PORT, () => console.log("escuchando en", PORT));
-start();
+X.claves(CODE).then((k) => {
+  KEYS = k;
+  if (SOCKET) fs.rmSync(SOCKET, { force: true });
+  server.listen(PORT, () => { if (SOCKET) fs.chmodSync(SOCKET, 0o600); console.log("escuchando"); });
+  start();
+}, () => { console.error("Falta un código válido (32 bytes en base64url) en CODIGO o CODIGO_ARCHIVO"); process.exit(1); });
 process.on("SIGTERM", () => process.exit(0));
