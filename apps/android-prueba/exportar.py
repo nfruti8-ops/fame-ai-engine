@@ -1,6 +1,6 @@
 """Saca del motor (Python) lo que usa la app de prueba: fichas, reglas, gramáticas y patrones de seguridad.  -> www/datos.js
 
-Así la app no lleva copias a mano que se queden viejas: `build.sh` y `empaquetar.sh` lo ejecutan siempre.
+Así la app no lleva copias a mano que se queden viejas: `build.sh` lo ejecuta siempre.
 """
 
 import json

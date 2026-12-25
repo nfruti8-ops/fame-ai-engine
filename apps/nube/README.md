@@ -2,13 +2,12 @@
 
 Una API pequeña con el modelo adentro para la [APK](../android-prueba/README.md) y el navegador del celular. Los mensajes van cifrados de extremo a extremo (`../android-prueba/www/cifrado.js`) y no se guardan ni se registran.
 
-| Dónde | Cómo | Tarjeta |
-|---|---|---|
-| GitHub Codespaces | se enciende solo: [guía](../../docs/CODESPACES.md) | no |
-| Tu computadora (Linux o Mac con Docker) | `bash apps/nube/movil.sh`; queda en `http://127.0.0.1:8085` | no |
-| Google Cloud Run | `./empaquetar.sh fame-nube.sh`, subirlo a Cloud Shell y `bash fame-nube.sh` | sí |
+| Dónde | Cómo |
+|---|---|
+| GitHub Codespaces | se enciende solo: [guía](../../docs/CODESPACES.md) |
+| Tu computadora (Linux o Mac con Docker) | `bash apps/nube/movil.sh`; queda en `http://127.0.0.1:8085`, para el navegador de esa computadora |
 
-En los dos primeros, `compose.yaml` separa el **motor** (modelo y clave, sin red) de la **puerta** (red, sin clave). En Cloud Run es un solo contenedor, que baja el modelo al despertar; pasada la cuota gratuita, se cobra.
+`compose.yaml` separa el **motor** (modelo y llave privada, sin red) de la **puerta** (red, sin llave).
 
 | Ruta (POST, cuerpo cifrado) | Qué hace |
 |---|---|
@@ -16,4 +15,14 @@ En los dos primeros, `compose.yaml` separa el **motor** (modelo y clave, sin red
 | `/v1/preparar` | lee la ficha del personaje por adelantado |
 | `/v1/responder` | recibe el chat y devuelve `{"burbujas": […]}` |
 
-Pruebas, con el servidor encendido: `node prueba_api.cjs URL CLAVE` y `node ../android-prueba/pruebas/interfaz.cjs URL CLAVE apk|web carpeta`.
+`GET /conexion.json` publica las llaves públicas. No hay cuentas: cualquiera que conozca la dirección puede usarlo, con un tope por conexión.
+
+Pruebas, con el servidor encendido: `node prueba_api.cjs URL` y `node ../android-prueba/pruebas/interfaz.cjs URL apk|web carpeta`.
+
+`../android-prueba/www/pq.js` se genera así:
+
+```bash
+npm i --save-exact @noble/post-quantum@0.8.1 @noble/curves@2.5.2 esbuild@0.28.2
+echo 'import { ml_kem768 } from "@noble/post-quantum/ml-kem.js"; import { x25519 } from "@noble/curves/ed25519.js"; globalThis.PQ = { kem: ml_kem768, x: x25519 };' > e.js
+npx esbuild e.js --bundle --minify --target=chrome80 --legal-comments=inline --outfile=pq.js
+```
