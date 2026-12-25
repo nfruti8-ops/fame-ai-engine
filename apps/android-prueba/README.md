@@ -19,6 +19,6 @@ PYTHONPATH=. .venv/bin/python apps/android-prueba/pruebas/paridad.py   # las reg
 
 La versión 0.1 ejecutaba el modelo dentro del teléfono: en uno real resultó demasiado pesada. La 0.2 se instala encima, conserva los chats y borra aquel modelo.
 
-`www/pq.js` sale de `@noble/post-quantum` 0.8.1 y `@noble/curves` 2.5.2 (cómo generarlo: [servidor](../nube/README.md)). El emulador de Android 37.3 en modo `-accel off` calcula mal `2147483648 | 0` y ahí el cifrado falla; Chromium 83 fuera de ese emulador da los resultados correctos.
+`www/pq.js` sale de `@noble/post-quantum` 0.8.1 y `@noble/curves` 2.5.2 (cómo generarlo: [servidor](../nube/README.md)). El emulador de Android sin aceleración (`-accel off`, versiones 33.1 y 37.3) ejecuta mal una instrucción del procesador (`cvttsd2si`) y ahí el cifrado falla; Chromium 83 fuera de ese emulador da los resultados correctos.
 
 La firma no está en el repositorio. Sin la misma firma, una versión nueva no se instala encima de la anterior.
