@@ -55,6 +55,9 @@ class Motor(json: String) {
         return if (estable || SUCESO.containsMatchIn(t)) Recuerdo(texto.trim(), ahora, estable) else null
     }
 
+    /** Contraseñas, tarjetas, salud, creencias o algo íntimo: no se guarda ni aunque lo pidas. */
+    fun delicado(texto: String) = doblar(texto).let { t -> sensibles.any { it.containsMatchIn(t) } }
+
     /** Lo que hace ahora mismo, según su horario real y su zona. */
     fun actividad(p: Personaje, ahora: Long): String {
         val b = bloque(p, ahora) ?: return "tiempo libre"
@@ -81,7 +84,7 @@ class Motor(json: String) {
         private val PALABRA = Regex("[a-zñ]{3,}")
         private val MARCAS = Regex("(?!\\uFE0F)\\p{M}")
         private val REPETIDAS = Regex("(\\p{L})\\1{2,}")
-        private val ESTABLE = Regex("\\b(me llamo|vivo en|soy de|trabajo (en|de|con|como)|estudio|tengo (un|una|dos|tres|novi[oa]|perr|gat|hij|herman)|mi \\w+ se llaman?|me (encanta|fascina|choca|gusta)|odio|adoro|amo|soy alergic[oa]|cumplo|mi cumple|favorit[oa]s?)\\b")
+        private val ESTABLE = Regex("\\b(me llamo|vivo en|soy de|trabajo (en|de|con|como)|estudio|tengo (un|una|dos|tres|novi[oa]|perr|gat|hij|herman)|mi \\w+ se llaman?|me (encanta|fascina|choca|gusta)|(?<!te )(odio|adoro|amo)|soy alergic[oa]|cumplo|mi cumple|favorit[oa]s?)\\b")
         private val SUCESO = Regex("\\b(manana|pasado manana|la semana que (viene|entra)|el (lunes|martes|miercoles|jueves|viernes|sabado|domingo)|ayer|por fin|gane|perdi|reprobe|pase|me (aceptaron|corrieron|dieron|robaron|dejo|contrataron|mude)|termine|cortamos)\\b")
 
         fun doblar(t: String): String = REPETIDAS.replace(MARCAS.replace(Normalizer.normalize(t.lowercase(), Normalizer.Form.NFKD), ""), "$1")

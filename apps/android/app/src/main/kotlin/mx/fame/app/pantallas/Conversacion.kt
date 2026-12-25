@@ -145,6 +145,8 @@ fun Conversacion(id: String) {
         texto.clearText(); fotos.clear(); responde = null
     }
     val elegir = elegirFotos(12) { fotos.addAll(it.take(12 - fotos.size)) }
+    val dictar = dictado(texto) { taller.vibrar(Toque.LIGERO) }
+    if (a.voz.leerSolo) LeerLoNuevo(c, abri)
     val propias = remember(c.mensajes.size) { c.mensajes.filter { it.mio }.takeLast(200).flatMap { it.texto.split(Regex("[^\\p{L}]+")) }.filter { it.length > 3 }.groupingBy { it }.eachCount().filter { it.value > 1 }.toList().sortedByDescending { it.second }.map { it.first }.take(150) }
 
     Column(Modifier.fillMaxSize()) {
@@ -198,6 +200,7 @@ fun Conversacion(id: String) {
                 else { Icono(Ico.LUNA, tam = 19.dp, tinte = color.suave); Texto(e, Modifier.weight(1f), Letra.menor, color.suave); Boton("Reintentar", alto = 40.dp) { f.reintentar(id) } }
             }
         }
+        TarjetaDeTarea(id)
         // respuesta, edición y fotos por enviar
         AnimatedVisibility(responde != null || edita != null, enter = expandVertically(m.entra(220)) + fadeIn(), exit = shrinkVertically(tween(180)) + fadeOut()) {
             val x = c.mensajes.find { it.id == (edita ?: responde) }
@@ -212,7 +215,7 @@ fun Conversacion(id: String) {
             Texto("Los personajes aún no pueden ver fotos: sabrán que la mandaste.", Modifier.padding(top = 6.dp), Letra.nota, color.tenue)
         }
         val propio = teclado && !delTelefono
-        Redactor(texto, foco, a.enterEnvia, delTelefono, edita != null, fotos.isNotEmpty(), Modifier.then(if (propio) Modifier else Modifier.navigationBarsPadding().imePadding()), alMas = { capas.adjuntar(elegir) }, alEnfocar = { teclado = it }, alEnviar = ::mandar)
+        Redactor(texto, foco, a.enterEnvia, delTelefono, edita != null, fotos.isNotEmpty(), Modifier.then(if (propio) Modifier else Modifier.navigationBarsPadding().imePadding()), dictar = dictar, alMas = { capas.adjuntar(if (f.esPareja(id)) id else null, elegir) }, alEnfocar = { teclado = it }, alEnviar = ::mandar)
         AnimatedVisibility(propio, enter = expandVertically(m.resorte(.92f, 520f), Alignment.Top) + fadeIn(tween(120)), exit = shrinkVertically(tween(200), Alignment.Top) + fadeOut(tween(160))) {
             TecladoFame(texto, propias, Modifier.navigationBarsPadding(), alSistema = { delTelefono = true; taller.vibrar(Toque.MEDIO); enfoque.clearFocus(); s.launch { kotlinx.coroutines.delay(60); foco.requestFocus() } }, alEnviar = ::mandar)
         }
@@ -278,6 +281,7 @@ private fun Burbuja(c: Chat, x: Mensaje, nuevo: Boolean, primera: Boolean, ultim
                     val t = if (mio) color.enMia else color.tinta
                     x.responde?.let { r -> c.mensajes.find { it.id == r } }?.let { r -> Column(Modifier.padding(bottom = 7.dp).pulsable(.97f) { irA(r.id) }.clip(RoundedCornerShape(12.dp)).background(t.copy(alpha = .11f)).padding(11.dp, 7.dp)) { Texto(if (r.mio) "Tú" else f.nombre(r.de), estilo = Letra.nota, color = t); Texto(r.texto.ifEmpty { "Fotos" }, estilo = Letra.menor, color = t.copy(alpha = .75f), lineas = 2) } }
                     Texto(remember(x.texto) { conEnlaces(x.texto) }, color = t)
+                    x.informe?.let { i -> val nav = LocalNav.current; val inf = f.vida.informes.find { it.id == i }; if (inf != null) Row(Modifier.padding(top = 9.dp).pulsable(.97f) { nav.ir(Ruta.DeInforme(i)) }.clip(RoundedCornerShape(12.dp)).background(t.copy(alpha = .11f)).padding(11.dp, 8.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Icono(Ico.BUSCAR, tam = 17.dp, tinte = t); Texto("Ver informe · ${if (inf.fuentes.size == 1) "1 fuente" else "${inf.fuentes.size} fuentes"}", estilo = Letra.menorFuerte, color = t) } }
                 }
             }
             x.reaccion?.let { r ->
@@ -321,7 +325,7 @@ private fun BurbujaEscribe(de: String, grupo: Boolean, modifier: Modifier) = Row
 }
 
 @Composable
-private fun Redactor(texto: androidx.compose.foundation.text.input.TextFieldState, foco: FocusRequester, enterEnvia: Boolean, delTelefono: Boolean, editando: Boolean, hayFotos: Boolean, modifier: Modifier, alMas: () -> Unit, alEnfocar: (Boolean) -> Unit, alEnviar: () -> Unit) {
+private fun Redactor(texto: androidx.compose.foundation.text.input.TextFieldState, foco: FocusRequester, enterEnvia: Boolean, delTelefono: Boolean, editando: Boolean, hayFotos: Boolean, modifier: Modifier, dictar: Dictado, alMas: () -> Unit, alEnfocar: (Boolean) -> Unit, alEnviar: () -> Unit) {
     val m = motor; val teclas = LocalSoftwareKeyboardController.current; val fuente = remember { MutableInteractionSource() }
     // tocar el campo otra vez siempre vuelve a mostrar el teclado
     LaunchedEffect(delTelefono) { fuente.interactions.collect { if (it is PressInteraction.Release) { alEnfocar(true); if (delTelefono) teclas?.show() } } }
@@ -338,6 +342,7 @@ private fun Redactor(texto: androidx.compose.foundation.text.input.TextFieldStat
         // con el teclado de FAME, el del teléfono no se abre
         Box(Modifier.weight(1f)) { if (delTelefono) campo() else InterceptPlatformTextInput({ _, _ -> awaitCancellation() }) { campo() } }
         val listo = texto.text.isNotBlank() || hayFotos
+        if (!listo || dictar.oyendo) BotonRedondo(Ico.MICROFONO, if (dictar.oyendo) "Terminar de dictar" else "Dictar", tam = 48.dp, fondo = if (dictar.oyendo) color.boton else color.superficie, tinte = if (dictar.oyendo) color.enBoton else color.tinta, alTocar = dictar.alTocar)
         val v = remember { Animatable(0f) }; LaunchedEffect(listo) { v.animateTo(if (listo) 1f else 0f, m.resorte(.6f, 520f)) }
         Box(Modifier.width(48.dp * v.value.coerceIn(0f, 1f)).height(48.dp)) { if (v.value > .02f) BotonRedondo(if (editando) Ico.PALOMA else Ico.ENVIAR, if (editando) "Guardar cambios" else "Enviar", Modifier.graphicsLayer { scaleX = v.value; scaleY = v.value; rotationZ = (1 - v.value) * -40f }, 48.dp, color.boton, color.enBoton, habilitado = listo, alTocar = alEnviar) }
     }
@@ -364,6 +369,7 @@ fun Capas.menuMensaje(id: String, x: Mensaje, alResponder: () -> Unit, alEditar:
     OpcionMenu(Ico.RESPONDER, "Responder", turno = 1) { v.cerrar(); alResponder() }
     if (x.mio && x.texto.isNotEmpty()) OpcionMenu(Ico.LAPIZ, "Editar", turno = 2) { v.cerrar(); alEditar() }
     if (x.texto.isNotEmpty()) OpcionMenu(Ico.COPIAR, "Copiar", turno = 2) { v.cerrar(); copiar(ctx, x.texto); avisar(Ico.COPIAR, "Mensaje copiado") }
+    if (x.texto.isNotEmpty() && f.habla != null) OpcionMenu(Ico.SONIDO, "Escuchar", turno = 3) { v.cerrar(); leer(f, x.texto) }
     OpcionMenu(Ico.REENVIAR, "Reenviar", turno = 3) { v.cerrar(); elegirPersonaje("Reenviar a", grupos = true) { d -> taller.sonar(Sonido.ENVIAR); f.enviar(d, if (x.mio) x.texto else "${f.nombre(x.de)} me escribió: «${x.texto}»", x.fotos); nav.ir(Ruta.Charla(d)) } }
     OpcionMenu(Ico.ESTRELLA, if (x.destacado) "Quitar destacado" else "Destacar", turno = 4) { v.cerrar(); f.editarMensaje(id, x.id) { it.copy(destacado = !it.destacado) } }
     val fijo = f.chat(id).mensajeFijado == x.id
@@ -389,8 +395,9 @@ private fun Capas.destacados(id: String) = hoja("Destacados") { _ ->
     }
 }
 
-fun Capas.adjuntar(elegir: () -> Unit) = menu("Adjuntar") { v ->
+fun Capas.adjuntar(lia: String?, elegir: () -> Unit) = menu("Adjuntar") { v ->
     OpcionMenu(Ico.FOTO, "Fotos", "Hasta 12 a la vez", 0) { v.cerrar(); elegir() }
+    if (lia != null) { OpcionMenu(Ico.BUSCAR, "Investigar", "Busca en internet y te hace un informe con sus fuentes", 1) { v.cerrar(); pedirInvestigar(lia) }; OpcionMenu(Ico.RELOJ, "Recordatorio", "También puedes escribirle «recuérdame…»", 2) { v.cerrar(); pedirRecordatorio(lia) } }
 }
 
 /** Líneas de ayuda reales. Aparece antes que cualquier respuesta. */

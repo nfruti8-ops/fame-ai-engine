@@ -62,7 +62,7 @@ import mx.fame.app.nucleo.Tema
 import mx.fame.app.nucleo.YO
 
 @Composable
-private fun Hoja(titulo: String, nota: String? = null, contenido: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) { val nav = LocalNav.current; Column(Modifier.fillMaxSize()) { Barra(titulo, nota = nota) { nav.volver() }; Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp, 8.dp).navigationBarsPadding().padding(bottom = 28.dp), Arrangement.spacedBy(22.dp), content = contenido) } }
+fun Hoja(titulo: String, nota: String? = null, contenido: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) { val nav = LocalNav.current; Column(Modifier.fillMaxSize()) { Barra(titulo, nota = nota) { nav.volver() }; Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp, 8.dp).navigationBarsPadding().padding(bottom = 28.dp), Arrangement.spacedBy(22.dp), content = contenido) } }
 
 @Composable
 fun PantallaAjustes() {
@@ -70,6 +70,7 @@ fun PantallaAjustes() {
     Hoja("Ajustes") {
         Row(Modifier.fillMaxWidth().pulsable(.98f) { nav.ir(Ruta.EditarPerfil) }.clip(RoundedCornerShape(Radio.grande)).background(color.superficie).padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Avatar(YO, 62.dp); Column(Modifier.weight(1f)) { Texto(v.perfil.nombre, estilo = Letra.subtitulo, lineas = 1); Texto("@${v.perfil.usuario.ifEmpty { sugerirUsuario(v.perfil.nombre) }}", estilo = Letra.menor, color = color.suave) }; Icono(Ico.LAPIZ, tam = 20.dp, tinte = color.suave) }
         Column { Texto("Tema", Modifier.padding(start = 6.dp, bottom = 10.dp), Letra.menorFuerte, color.suave); ElegirTema() }
+        f.personajes.firstOrNull { it.pareja }?.let { p -> Row(Modifier.fillMaxWidth().pulsable(.98f) { nav.ir(Ruta.DeLia("core")) }.clip(RoundedCornerShape(Radio.grande)).background(color.superficie).padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Avatar(p.slug, 52.dp); Column(Modifier.weight(1f)) { Texto("LÍA CORE", estilo = Letra.subtitulo); Texto("Cómo te trata, qué recuerda y qué puede hacer", estilo = Letra.menor, color = color.suave) }; Icono(Ico.ADELANTE, tam = 17.dp, tinte = color.tenue) } }
         Grupo("Experiencia") {
             Renglon("Movimiento y efectos", nota = when (v.ajustes.movimiento) { Movimiento.COMPLETO -> "Completo"; Movimiento.SUAVE -> "Suave"; else -> "Reducido" }, icono = Ico.CHISPA, alTocar = ir("movimiento"))
             Renglon("Rendimiento", nota = nombre(v.ajustes.calidad) + if (v.ajustes.calidadAutomatica) " · automático" else "", icono = Ico.PULSO, alTocar = ir("rendimiento"))

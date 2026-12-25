@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
@@ -17,10 +18,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import mx.fame.app.lia.Fuente
+import mx.fame.app.lia.Informe
 
 class Fallo(message: String, val codigo: Int = 0) : Exception(message)
 
-/** Cliente del servidor que ya existe (`apps/nube`). Rutas: estado, responder y escribir. */
+/** Cliente del servidor que ya existe (`apps/nube`). Rutas: estado, responder, escribir, clave, investigar y resumir. */
 class Servidor(private val donde: String, private val guardada: () -> Conexion?, private val guardar: (Conexion) -> Unit) {
     private var enlace: Pair<String, Sesion>? = null
     private val conectar = Mutex()
@@ -83,18 +87,38 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
 
     class Turno(val rol: String, val texto: String, val a: Long)
 
+    /** Cómo anda el personaje y cómo quieres que te trate. El servidor revisa cada valor. */
+    class Contexto(val animo: Map<String, Int> = emptyMap(), val trato: Map<String, Int> = emptyMap(), val evitar: List<String> = emptyList(), val clave: String = "", val tarea: String? = null, val motivo: String? = null, val plan: String = "")
+
+    /** Despierta al servidor, pregunta y, si justo se estaba encendiendo, espera y vuelve a preguntar. */
+    private suspend fun conServidor(ruta: String, cuerpo: JsonObject, alEmpezar: () -> Unit = {}): JsonObject = turno.withLock {
+        despertar(); alEmpezar()
+        try { pedir(ruta, cuerpo) } catch (e: Fallo) { if (e.codigo != 503) throw e; despertar(); pedir(ruta, cuerpo) }
+    }
+    suspend fun clave(c: String): Boolean = conServidor("/v1/clave", buildJsonObject { put("clave", c.trim().take(60)) })["valida"]?.jsonPrimitive?.content == "true"
+
+    suspend fun investigar(pregunta: String, fuentes: List<Fuente>): Informe = Motor.JSON.decodeFromJsonElement(Informe.serializer(), conServidor("/v1/investigar", buildJsonObject {
+        put("pregunta", pregunta.take(300))
+        putJsonArray("fuentes") { fuentes.take(6).forEach { addJsonObject { put("titulo", it.titulo.take(300)); put("sitio", it.sitio.take(100)); put("fecha", it.fecha.take(60)); put("texto", it.texto.take(1_500)) } } }
+    }))
+
+    suspend fun resumir(slug: String, mensajes: List<Turno>): List<String> = conServidor("/v1/resumir", buildJsonObject { put("personaje", slug); mensajes(mensajes.takeLast(60)) })["puntos"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+
+    private fun kotlinx.serialization.json.JsonObjectBuilder.mensajes(l: List<Turno>) = putJsonArray("mensajes") { l.forEach { addJsonObject { put("role", it.rol); put("text", it.texto); put("at", it.a) } } }
+
     /** Respuesta real del modelo. Lanza [Fallo] si no la hay: la app nunca inventa una. */
-    suspend fun responder(slug: String, nombre: String, recuerdos: List<Recuerdo>, mensajes: List<Turno>, primero: Boolean = false, alEmpezar: () -> Unit = {}): List<String> = turno.withLock {
+    suspend fun responder(slug: String, nombre: String, recuerdos: List<Recuerdo>, mensajes: List<Turno>, primero: Boolean = false, x: Contexto = Contexto(), alEmpezar: () -> Unit = {}): List<String> {
         val cuerpo = buildJsonObject {
             put("personaje", slug); put("nombre", nombre.take(40))
-            putJsonArray("recuerdos") { recuerdos.takeLast(200).forEach { addJsonObject { put("text", it.text); put("at", it.at); put("stable", it.stable) } } }
-            putJsonArray("mensajes") { mensajes.takeLast(1000).forEach { addJsonObject { put("role", it.rol); put("text", it.texto); put("at", it.a) } } }
+            putJsonArray("recuerdos") { recuerdos.takeLast(200).forEach { addJsonObject { put("text", it.text); put("at", it.at); put("stable", it.stable); if (it.tipo == "resumen") put("tipo", "resumen") } } }
+            mensajes(mensajes.takeLast(1000))
+            if (x.animo.isNotEmpty()) putJsonObject("animo") { x.animo.forEach { (k, v) -> put(k, v) } }
+            if (x.trato.isNotEmpty()) putJsonObject("trato") { x.trato.forEach { (k, v) -> put(k, v) } }
+            if (x.evitar.isNotEmpty()) putJsonArray("evitar") { x.evitar.take(8).forEach { add(it.take(40)) } }
+            if (x.clave.isNotEmpty()) put("clave", x.clave)
+            x.tarea?.let { put("tarea", it) }; x.motivo?.let { put("motivo", it); put("plan", x.plan.take(300)) }
         }
-        despertar()
-        alEmpezar()
-        val ruta = if (primero) "/v1/escribir" else "/v1/responder"
-        val r = try { pedir(ruta, cuerpo) } catch (e: Fallo) { if (e.codigo != 503) throw e; despertar(); pedir(ruta, cuerpo) }
-        r.getValue("burbujas").jsonArray.map { it.jsonPrimitive.content }
+        return conServidor(if (primero) "/v1/escribir" else "/v1/responder", cuerpo, alEmpezar).getValue("burbujas").jsonArray.map { it.jsonPrimitive.content }
     }
 
     companion object {

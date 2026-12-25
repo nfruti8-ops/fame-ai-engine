@@ -96,6 +96,8 @@ sealed interface Ruta {
     data object Avisos : Ruta
     data object Ajustes : Ruta
     data class Seccion(val cual: String) : Ruta
+    data class DeLia(val cual: String) : Ruta
+    data class DeInforme(val id: String) : Ruta
     data object EditarPerfil : Ruta
     data object Estadisticas : Ruta
     data object Logros : Ruta
@@ -242,6 +244,8 @@ private fun Pantalla(r: Ruta) = when (r) {
     Ruta.Avisos -> Avisos()
     Ruta.Ajustes -> PantallaAjustes()
     is Ruta.Seccion -> SeccionAjustes(r.cual)
+    is Ruta.DeLia -> Lia(r.cual)
+    is Ruta.DeInforme -> PantallaInforme(r.id)
     Ruta.EditarPerfil -> EditarPerfil()
     Ruta.Estadisticas -> Estadisticas()
     Ruta.Logros -> Logros()

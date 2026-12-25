@@ -2,6 +2,11 @@ package mx.fame.app.nucleo
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import mx.fame.app.lia.Animo
+import mx.fame.app.lia.Hecho
+import mx.fame.app.lia.Informe
+import mx.fame.app.lia.Permiso
+import mx.fame.app.lia.Recordatorio
 
 /** Ficha pública de un personaje. Sale de la carpeta `characters`; el nombre y el `slug` no se cambian nunca desde la app. */
 @Serializable
@@ -37,6 +42,8 @@ data class Mensaje(
     val editado: Boolean = false,
     val destacado: Boolean = false,
     val estado: Estado = Estado.LEIDO,
+    /** El informe completo del que este mensaje es el resumen. */
+    val informe: String? = null,
 ) {
     val mio get() = de == YO
     val esAviso get() = de == AVISO || de == AYUDA
@@ -47,7 +54,16 @@ const val AVISO = "aviso"
 const val AYUDA = "ayuda"
 
 @Serializable
-data class Recuerdo(val text: String, val at: Long, val stable: Boolean = false)
+data class Recuerdo(
+    val text: String, val at: Long, val stable: Boolean = false,
+    /** Clave de [mx.fame.app.lia.Clase]; vacía en los de antes de la 3.0. */
+    val tipo: String = "",
+    /** Si es un plan: para cuándo. */
+    val para: Long = 0,
+    /** Ya te preguntó cómo te fue. */
+    val seguido: Boolean = false,
+    val corregido: Boolean = false,
+)
 
 @Serializable
 data class Chat(
@@ -66,6 +82,10 @@ data class Chat(
     val borrador: String = "",
     /** En un grupo: si nadie contesta hasta que mencionas su nombre. */
     val soloSiMenciono: Boolean = false,
+    /** Cómo se siente, si es tu pareja. */
+    val animo: Animo? = null,
+    /** Hasta qué fecha ya se resumió la plática. */
+    val resumidoHasta: Long = 0,
 ) {
     val esGrupo get() = nombre != null
     val ultimo get() = mensajes.lastOrNull { !it.esAviso }
@@ -134,7 +154,30 @@ data class Ajustes(
     val altoContraste: Boolean = false,
     val enterEnvia: Boolean = false,
     val medidor: Boolean = false,
+    val trato: Trato = Trato(),
+    val iniciativa: Iniciativa = Iniciativa(),
+    val voz: AjustesDeVoz = AjustesDeVoz(),
 )
+
+/** Cómo quieres que te trate. 0 poco, 1 normal, 2 mucho. */
+@Serializable
+data class Trato(
+    /** 0 nada, 1 poquitos, 2 normales, 3 muchos. */
+    val celos: Int = 2,
+    val coqueteo: Int = 1, val romance: Int = 1,
+    /** 1 nada sugerente, 2 insinuaciones. Lo explícito es aparte y va con clave. */
+    val sensual: Int = 1,
+    val lenguaje: Int = 1,
+    val evitar: List<String> = emptyList(),
+    val animoActivo: Boolean = true,
+)
+
+/** Cuándo y de qué te puede escribir sin que le hables. */
+@Serializable
+data class Iniciativa(val desde: Int = 9, val hasta: Int = 23, val alDia: Int = 4, val motivos: Set<String> = setOf("dia", "platica", "planes", "carino"), val pausa: Long = 0)
+
+@Serializable
+data class AjustesDeVoz(val voz: String? = null, val velocidad: Float = 1f, val leerSolo: Boolean = false, /** Ya leyó que el teléfono puede mandar el audio a Google. */ val avisado: Boolean = false)
 
 /** Todo lo que no son conversaciones. */
 @Serializable
@@ -155,6 +198,14 @@ data class Vida(
     /** Última dirección del servidor que funcionó. */
     val conexion: Conexion? = null,
     val importado: Boolean = false,
+    /** La que escribiste para el modo íntimo. El servidor la revisa en cada mensaje; vacía, está apagado. */
+    val clave: String = "",
+    /** Cuándo te ha escrito primero, para no pasarse. */
+    val iniciativas: List<Long> = emptyList(),
+    val recordatorios: List<Recordatorio> = emptyList(),
+    val informes: List<Informe> = emptyList(),
+    val bitacora: List<Hecho> = emptyList(),
+    val permisos: Map<String, Permiso> = emptyMap(),
 )
 
 @Serializable

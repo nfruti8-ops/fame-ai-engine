@@ -21,11 +21,12 @@ class App : Application() {
             f.alLlegar = { c, m -> enPantalla?.invoke(c, m) ?: Notis.mensaje(this, f, c) }
             f.alAbrir = { Notis.quitar(this, it) }
             f.alProgramar = { Despertador.poner(this, f) }
+            f.habla = mx.fame.app.lia.HablaDelTelefono(this); f.oido = mx.fame.app.lia.OidoDelTelefono(this)
         }
     }
 
     override fun onCreate() { super.onCreate(); Notis.canales(this); Ronda.cadaRato(this) }
 
     /** Lo que llegó a su hora se publica; si nadie está viendo la app, se avisa. */
-    fun publicar() = fame.publicarDebidas().forEach { if (enPantalla == null) Notis.publicacion(this, fame, it) }
+    fun publicar() { fame.publicarDebidas().forEach { if (enPantalla == null) Notis.publicacion(this, fame, it) }; fame.recordatoriosDebidos().forEach { Notis.recordatorio(this, it) } }
 }

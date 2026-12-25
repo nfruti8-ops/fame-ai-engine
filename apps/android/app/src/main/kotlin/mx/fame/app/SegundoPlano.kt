@@ -41,6 +41,7 @@ object Notis {
     fun canales(c: Context) = nm(c).run {
         deleteNotificationChannel("mensajes") // salía en silencio; Android no deja subirle la importancia a un canal ya creado
         createNotificationChannel(NotificationChannel("chats", "Mensajes", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) })
+        createNotificationChannel(NotificationChannel("recordatorios", "Recordatorios", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) })
         createNotificationChannel(NotificationChannel("publicaciones", "Publicaciones", NotificationManager.IMPORTANCE_DEFAULT))
     }
 
@@ -60,8 +61,11 @@ object Notis {
         val yo = Person.Builder().setName(f.vida.perfil.nombre.ifEmpty { "Tú" }).build(); val gente = HashMap<String, Person>()
         val estilo = Notification.MessagingStyle(yo).setGroupConversation(chat.esGrupo).setConversationTitle(chat.nombre)
         chat.mensajes.filter { it.de != YO && !it.esAviso }.takeLast(chat.sinLeer.coerceIn(1, 6)).forEach { m -> estilo.addMessage(m.texto, m.a, gente.getOrPut(m.de) { Person.Builder().setName(f.nombre(m.de)).setIcon(cara(f, m.de)).build() }) }
-        nm(c).notify("chat", chat.id.hashCode(), Notification.Builder(c, "chats").setSmallIcon(R.drawable.icono_frente).setStyle(estilo).setCategory(Notification.CATEGORY_MESSAGE).setAutoCancel(true).setContentIntent(tocar(c, "chat", chat.id)).setShowWhen(true).build())
+        // Con el modo íntimo activado, la pantalla bloqueada no enseña lo que dice.
+        val fuera = if (f.vida.clave.isEmpty()) null else Notification.Builder(c, "chats").setSmallIcon(R.drawable.icono_frente).setContentTitle("FAME").setContentText("Tienes un mensaje nuevo").build()
+        nm(c).notify("chat", chat.id.hashCode(), Notification.Builder(c, "chats").setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(fuera).setSmallIcon(R.drawable.icono_frente).setStyle(estilo).setCategory(Notification.CATEGORY_MESSAGE).setAutoCancel(true).setContentIntent(tocar(c, "chat", chat.id)).setShowWhen(true).build())
     }
+    fun recordatorio(c: Context, r: mx.fame.app.lia.Recordatorio) = nm(c).notify("recordatorio", r.id.hashCode(), Notification.Builder(c, "recordatorios").setSmallIcon(R.drawable.icono_frente).setContentTitle("Recordatorio").setContentText(r.texto).setStyle(Notification.BigTextStyle().bigText(r.texto)).setCategory(Notification.CATEGORY_REMINDER).setAutoCancel(true).setContentIntent(tocar(c, "chat", r.de)).setWhen(r.a).setShowWhen(true).build())
     fun quitar(c: Context, chat: String) = nm(c).cancel("chat", chat.hashCode())
 
     fun publicacion(c: Context, f: Fame, p: Publicacion) {
@@ -92,13 +96,13 @@ class Ronda : JobService() {
     }
 }
 
-/** Suena a la hora de la próxima publicación programada, y vuelve a ponerse al reiniciar el teléfono. */
+/** Suena a la hora de la próxima publicación programada o recordatorio, y vuelve a ponerse al reiniciar el teléfono. */
 class Despertador : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) { val app = c.applicationContext as App; app.publicar(); poner(app, app.fame); app.fame.almacen.yaMismo() }
     companion object {
         fun poner(c: Context, f: Fame) {
             val am = c.getSystemService(AlarmManager::class.java); val p = PendingIntent.getBroadcast(c, 0, Intent(c, Despertador::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val t = f.vida.programadas.minOfOrNull { it.a }
+            val t = f.proximaAlarma()
             if (t == null) am.cancel(p) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, p)
         }
     }

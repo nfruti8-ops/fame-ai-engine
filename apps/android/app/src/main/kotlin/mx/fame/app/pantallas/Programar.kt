@@ -134,12 +134,12 @@ fun Programadas(slug: String, ahora: Long) {
             l.forEach { p ->
                 Row(Modifier.fillMaxWidth().pulsable(.985f, que = "Opciones de la publicación programada") {
                     capas.menu("Publicación programada") { c ->
-                        OpcionMenu(Ico.OJO, "Ver", turno = 0) { c.cerrar(); nav.ir(Ruta.Visor(p.fotos, 0, p.id)) }
+                        if (p.fotos.isNotEmpty()) OpcionMenu(Ico.OJO, "Ver", turno = 0) { c.cerrar(); nav.ir(Ruta.Visor(p.fotos, 0, p.id)) }
                         OpcionMenu(Ico.ENVIAR, "Publicar ahora", turno = 1) { c.cerrar(); f.adelantar(p.id) }
                         OpcionMenu(Ico.BASURA, "Quitar", "Ya no se publicará", 2, true) { c.cerrar(); f.desprogramar(p.id) }
                     }
                 }.background(color.superficie).padding(12.dp, 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                    Box { Foto(p.fotos[0], Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)), 200); if (p.fotos.size > 1) Box(Modifier.align(Alignment.BottomEnd).padding(3.dp).background(Color.Black.copy(alpha = .6f), CircleShape).padding(6.dp, 1.dp)) { Texto("${p.fotos.size}", estilo = Letra.micro, color = Color.White) } }
+                    Box { if (p.fotos.isEmpty()) Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(color.hundida), Alignment.Center) { Icono(Ico.LAPIZ, tam = 22.dp, tinte = color.suave) } else Foto(p.fotos[0], Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)), 200); if (p.fotos.size > 1) Box(Modifier.align(Alignment.BottomEnd).padding(3.dp).background(Color.Black.copy(alpha = .6f), CircleShape).padding(6.dp, 1.dp)) { Texto("${p.fotos.size}", estilo = Letra.micro, color = Color.White) } }
                     Column(Modifier.weight(1f)) { Texto(cuando(p.a, ahora).replaceFirstChar { it.uppercase() }, estilo = Letra.fuerte); if (p.texto.isNotEmpty()) Texto(p.texto, estilo = Letra.menor, color = color.suave, lineas = 1) }
                     Icono(Ico.PUNTOS, tam = 20.dp, tinte = color.tenue)
                 }

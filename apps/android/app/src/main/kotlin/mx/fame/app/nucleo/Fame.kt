@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import mx.fame.app.lia.*
 
 /** Estado de toda la app. Vive en el hilo principal; la red y el disco trabajan aparte. */
 class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, donde: String, primeras: String? = null) {
@@ -35,6 +36,14 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     var alProgramar: () -> Unit = {}
     var alAbrir: (String) -> Unit = {}
     private val trabajos = HashMap<String, Job>()
+    /** Voz y oído del teléfono. Los pone la app; en las pruebas no hay. */
+    var habla: Habla? = null
+    var oido: Oido? = null
+    var investigador = Investigador()
+    /** Chat → lo que pediste y falta confirmar. */
+    val propuestas = mutableStateMapOf<String, Propuesta>()
+    /** Chat → qué está haciendo la app en este momento. */
+    val haciendo = mutableStateMapOf<String, String>()
 
     val personajes get() = motor.personajes
 
@@ -66,14 +75,20 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         val t = texto.trim()
         val r = motor.revisar(t)
         val ahora = System.currentTimeMillis()
+        val pareja = esPareja(id)
+        if ("minor_signal" in r.marcas && vida.clave.isNotEmpty()) apagarIntimo()
         if (r.bloqueado) { cambiarChat(id) { it.copy(mensajes = it.mensajes + Mensaje(nuevoId(), AVISO, "Ese contenido no está permitido y no se envió.", ahora)) }; return false }
+        val propone = if (pareja && "crisis" !in r.marcas) Planeador.detectar(t, ahora, chat(id).recuerdos)?.takeIf { permiso(it.que) != Permiso.NUNCA } else null
         cambiarChat(id) { c ->
             val nuevos = buildList {
                 add(Mensaje(nuevoId(), YO, t, ahora, fotos, responde, estado = Estado.ENVIANDO))
                 if ("crisis" in r.marcas) add(Mensaje(nuevoId(), AYUDA, "", ahora)) // antes que la respuesta: el modelo tarda
             }
-            c.copy(mensajes = c.mensajes + nuevos, recuerdos = c.recuerdos + listOfNotNull(motor.recordar(t, ahora)).filter { m -> c.recuerdos.none { it.text == m.text } }, borrador = "", archivado = false)
+            val nuevo = if (propone == null) motor.recordar(t, ahora)?.let(Memoria::preparar) else null
+            c.copy(mensajes = c.mensajes + nuevos, recuerdos = if (nuevo == null) c.recuerdos else Memoria.sumar(c.recuerdos, nuevo), borrador = "", archivado = false,
+                animo = if (pareja) Emociones.sentir(c.animo ?: Animo(), t, r.marcas, vida.ajustes.trato.celos, ahora, c.ultimo?.a ?: 0) else c.animo)
         }
+        if (propone != null) { propuestas[id] = propone; if (permiso(propone.que) == Permiso.SOLO) confirmar(id) } else if (haciendo[id] == null) propuestas.remove(id)
         fallos.remove(id)
         contestar(id)
         return true
@@ -121,7 +136,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
                     do { // si escribe más mientras el personaje piensa, se contesta a todo junto
                         c = chat(id)
                         antes = c.mensajes.count { it.mio }
-                        burbujas = servidor.responder(slug, vida.perfil.nombre, c.recuerdos, turnos(c, slug)) {
+                        burbujas = servidor.responder(slug, vida.perfil.nombre, c.recuerdos, turnos(c, slug), x = contexto(c)) {
                             conectando.remove(id); marcar(id, Estado.ENVIADO); escribiendo[id] = slug
                         }
                     } while (!c.esGrupo && chat(id).mensajes.count { it.mio } != antes && ++vueltas < 3)
@@ -139,8 +154,12 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
                 fallos[id] = e.message!!
             } finally { conectando.remove(id); escribiendo.remove(id) }
             revisarHitos()
+            resumirSiHaceFalta(id)
         }.also { j -> j.invokeOnCompletion { alcance.launch { if (chats[id] != null && fallos[id] == null && pendientes(chat(id)).isNotEmpty()) contestar(id) } } }
     }
+
+    /** Para la conversación por voz: espera a que termine de contestar y devuelve lo nuevo. */
+    suspend fun esperarRespuesta(id: String, desde: Int): List<Mensaje> { trabajos[id]?.join(); return chat(id).mensajes.drop(desde).filter { !it.mio } }
 
     fun sinContestar() = chats.values.filter { pendientes(it).isNotEmpty() }.map { it.id }
 
@@ -153,7 +172,9 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         val u = c.ultimo ?: return false
         if (!p.pareja || !vida.adulto || !vida.ajustes.escribePrimero || c.silenciado || trabajos[p.slug]?.isActive == true) return false
         if (c.mensajes.none { it.mio } || u.mio || t - u.a < SILENCIO || motor.bloque(p, t)?.kind == "sleep") return false
-        if (java.util.Calendar.getInstance().apply { timeInMillis = t }[java.util.Calendar.HOUR_OF_DAY] !in 9..22) return false
+        val i = vida.ajustes.iniciativa
+        if (t < i.pausa || i.motivos.isEmpty() || !enHorario(i, java.util.Calendar.getInstance().apply { timeInMillis = t }[java.util.Calendar.HOUR_OF_DAY])) return false
+        if (vida.iniciativas.count { t - it < 86_400_000 } >= i.alDia) return false
         if (c.mensajes.any { it.mio && t - it.a < 86_400_000 && motor.crisis(it.texto) }) return false
         val solos = c.mensajes.takeLastWhile { !it.mio }.filter { !it.esAviso }
         return solos.zipWithNext().count { (a, b) -> b.a - a.a > SILENCIO / 2 } < 2 // su respuesta y dos veces más; después espera
@@ -165,16 +186,116 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         if (vida.escribeEn == 0L) cambiar { it.copy(escribeEn = t + Random.nextLong(0, 90) * 60_000) }
         if (t < vida.escribeEn) return false
         val antes = chat(p.slug)
+        val (motivo, plan) = motivoPara(antes, t) ?: return false
         val j = alcance.launch {
-            val l = try { servidor.responder(p.slug, vida.perfil.nombre, antes.recuerdos, turnos(antes, p.slug), primero = true) } catch (e: Fallo) { return@launch }
+            val l = try { servidor.responder(p.slug, vida.perfil.nombre, antes.recuerdos, turnos(antes, p.slug), primero = true, x = contexto(antes, motivo, plan?.text.orEmpty())) } catch (e: Fallo) { return@launch }
             if (chat(p.slug).mensajes.size != antes.mensajes.size) return@launch // le escribiste mientras tanto: contesta a eso
-            cambiar { it.copy(escribeEn = System.currentTimeMillis() + Random.nextLong(150, 330) * 60_000) }
+            cambiar { it.copy(escribeEn = System.currentTimeMillis() + Random.nextLong(150, 330) * 60_000, iniciativas = (it.iniciativas + System.currentTimeMillis()).takeLast(40)) }
+            if (plan != null) cambiarChat(p.slug) { c -> c.copy(recuerdos = c.recuerdos.map { if (it.text == plan.text && it.at == plan.at) it.copy(seguido = true) else it }) }
             for (x in l) { val m = Mensaje(nuevoId(), p.slug, x, System.currentTimeMillis()); cambiarChat(p.slug) { it.copy(mensajes = it.mensajes + m, sinLeer = if (abierto != p.slug) it.sinLeer + 1 else 0) }; alLlegar(chat(p.slug), m) }
         }
         trabajos[p.slug] = j; j.join()
         if (pendientes(chat(p.slug)).isNotEmpty()) contestar(p.slug)
         return chat(p.slug).mensajes.size > antes.mensajes.size
     }
+
+    // ---------------------------------------------------------------- LÍA: ánimo, trato e iniciativa
+    fun esPareja(id: String) = !chat(id).esGrupo && motor.existe(id) && motor.personaje(id).pareja
+    fun enHorario(i: Iniciativa, hora: Int) = if (i.desde == i.hasta) true else if (i.desde < i.hasta) hora in i.desde until i.hasta else hora >= i.desde || hora < i.hasta
+
+    /** Lo que el servidor necesita saber para que conteste con su ánimo y a tu gusto. En grupos y con otros personajes solo van los temas a evitar. */
+    fun contexto(c: Chat, motivo: String? = null, plan: String = "", t: Long = System.currentTimeMillis()): Servidor.Contexto {
+        val k = vida.ajustes.trato
+        if (!esPareja(c.id)) return Servidor.Contexto(evitar = k.evitar)
+        val animo = Rasgo.entries.associate { it.clave to if (k.animoActivo || it == Rasgo.CELOS && k.celos == 0) Emociones.nivel(c.animo ?: Animo(), it, k.celos, t) else 1 }.filterValues { it != 1 }
+        return Servidor.Contexto(animo, mapOf("coqueteo" to k.coqueteo, "romance" to k.romance, "sensual" to k.sensual, "lenguaje" to k.lenguaje).filterValues { it != 1 }, k.evitar, if (vida.adulto) vida.clave else "", propuestas[c.id]?.que?.clave, motivo, plan)
+    }
+
+    /** De qué te va a escribir. Un plan tuyo que ya llegó va antes que todo lo demás. */
+    private fun motivoPara(c: Chat, t: Long): Pair<String, Recuerdo?>? {
+        val m = vida.ajustes.iniciativa.motivos
+        if ("planes" in m) Memoria.porSeguir(c.recuerdos, t)?.let { return "planes" to it }
+        return (m - "planes").filter { it != "platica" || c.mensajes.count { x -> !x.esAviso } >= 8 }.randomOrNull()?.let { it to null }
+    }
+
+    /** null si quedó activado; si no, por qué. La clave la revisa el servidor: la app no la conoce. */
+    suspend fun activarIntimo(clave: String): String? = try {
+        if (servidor.clave(clave)) { cambiar { it.copy(clave = clave.trim()) }; null } else "Esa clave no es."
+    } catch (e: Fallo) { if (e.message == Servidor.DESCANSAN) "No pude comprobarla: el servidor está apagado o le falta actualizarse. Reinícialo e intenta otra vez." else e.message }
+    fun apagarIntimo() = cambiar { it.copy(clave = "") }
+
+    /** Cada 40 mensajes guarda un resumen de lo que ya no cabe en la conversación que lee el modelo. */
+    private suspend fun resumirSiHaceFalta(id: String) {
+        if (!esPareja(id) || fallos[id] != null) return
+        val c = chat(id); val l = c.mensajes.filter { !it.esAviso && it.a > c.resumidoHasta }.dropLast(16); if (l.size < 40) return
+        val puntos = try { servidor.resumir(id, turnos(c.copy(mensajes = l.takeLast(60)), id)) } catch (e: Fallo) { return }
+        cambiarChat(id) { x -> x.copy(resumidoHasta = l.last().a, recuerdos = if (puntos.isEmpty()) x.recuerdos else Memoria.sumar(x.recuerdos, Recuerdo(puntos.joinToString(" ").take(300), l.last().a, true, Clase.RESUMEN.clave))) }
+    }
+
+    fun corregirRecuerdo(id: String, viejo: Recuerdo, texto: String): Boolean {
+        val r = motor.revisar(texto); if (texto.isBlank() || r.bloqueado || "injection" in r.marcas) return false
+        val n = Memoria.preparar(viejo.copy(text = texto.trim().take(240), at = System.currentTimeMillis(), corregido = true)).let { if (viejo.tipo == Clase.RESUMEN.clave || viejo.tipo == Clase.NOTA.clave) it.copy(tipo = viejo.tipo) else it }
+        cambiarChat(id) { c -> c.copy(recuerdos = Memoria.sumar(c.recuerdos - viejo, n)) }; return true
+    }
+    fun anotarRecuerdo(id: String, texto: String): Boolean {
+        val r = motor.revisar(texto); if (texto.isBlank() || r.bloqueado || "injection" in r.marcas || motor.delicado(texto)) return false
+        cambiarChat(id) { c -> c.copy(recuerdos = Memoria.sumar(c.recuerdos, Memoria.preparar(Recuerdo(texto.trim().take(240), System.currentTimeMillis(), true)).let { if (it.tipo == Clase.PLAN.clave) it else it.copy(tipo = Clase.NOTA.clave) })) }; return true
+    }
+
+    // ---------------------------------------------------------------- tareas: se proponen, se confirman, se hacen, se comprueban y se anotan
+    fun permiso(h: Herramienta) = vida.permisos[h.clave].let { if (it == null || it == Permiso.SOLO && h.delicada) Permiso.PREGUNTAR else it }
+    fun permitir(h: Herramienta, p: Permiso) = cambiar { it.copy(permisos = it.permisos + (h.clave to p)) }
+    fun descartar(id: String) { propuestas.remove(id) }
+
+    fun confirmar(id: String) {
+        val p = propuestas[id] ?: return
+        if (haciendo[id] != null) return
+        haciendo[id] = "Un momento"
+        alcance.launch {
+            val (bien, que) = try { ejecutar(id, p) } catch (e: Fallo) { false to e.message!! } finally { haciendo.remove(id) }
+            propuestas.remove(id)
+            cambiar { it.copy(bitacora = (listOf(Hecho(nuevoId(), p.que.clave, p.texto, System.currentTimeMillis(), bien, que)) + it.bitacora).take(200)) }
+            if (!bien || p.que != Herramienta.INVESTIGAR) cambiarChat(id) { it.copy(mensajes = it.mensajes + Mensaje(nuevoId(), AVISO, que, System.currentTimeMillis())) }
+        }
+    }
+
+    /** Hace una sola cosa y comprueba que de verdad quedó. */
+    private suspend fun ejecutar(id: String, p: Propuesta): Pair<Boolean, String> {
+        val t = System.currentTimeMillis()
+        if (permiso(p.que) == Permiso.NUNCA) return false to "Esa tarea está apagada en LÍA CORE."
+        return when (p.que) {
+            Herramienta.RECORDATORIO -> {
+                if (p.cuando <= t) return false to "Esa hora ya pasó. No se creó el recordatorio."
+                val r = Recordatorio(nuevoId(), p.texto, p.cuando, id); cambiar { it.copy(recordatorios = it.recordatorios + r) }; alProgramar()
+                (vida.recordatorios.any { it.id == r.id }).let { it to if (it) "Recordatorio listo: ${p.texto}" else "No se pudo guardar el recordatorio." }
+            }
+            Herramienta.PUBLICAR -> when (val r = programar(id, p.texto, emptyList(), p.cuando)) { is Publicado.Si -> vida.programadas.any { it.id == r.id }.let { it to if (it) "Publicación programada" else "No se pudo programar." }; else -> false to "Ese texto no se puede publicar." }
+            Herramienta.RECORDAR -> anotarRecuerdo(id, p.texto).let { it to if (it) "${nombre(id)} lo va a recordar" else "Eso no se puede guardar: parece un dato delicado, como una contraseña o algo de salud." }
+            Herramienta.OLVIDAR -> { cambiarChat(id) { c -> c.copy(recuerdos = c.recuerdos.filter { it != p.recuerdo }) }; chat(id).recuerdos.none { it == p.recuerdo }.let { it to if (it) "${nombre(id)} ya lo olvidó" else "No se pudo borrar." } }
+            Herramienta.INVESTIGAR -> investigar(id, p.texto)
+        }
+    }
+
+    private suspend fun investigar(id: String, pregunta: String): Pair<Boolean, String> {
+        val r = motor.revisar(pregunta); if (r.bloqueado || "sexual" in r.marcas) return false to "Ese tema no se puede investigar aquí."
+        haciendo[id] = "Buscando fuentes"
+        val fuentes = investigador.buscar(pregunta); if (fuentes.isEmpty()) return false to "No encontré páginas públicas sobre eso, o no hay internet. No se hizo ningún informe."
+        haciendo[id] = if (fuentes.size == 1) "Leyendo 1 fuente" else "Leyendo ${fuentes.size} fuentes"
+        val x = servidor.investigar(pregunta, fuentes).copy(id = nuevoId(), pregunta = pregunta, a = System.currentTimeMillis(), fuentes = fuentes)
+        cambiar { it.copy(informes = (listOf(x) + it.informes).take(60)) }
+        val m = Mensaje(nuevoId(), id, x.resumen, x.a, informe = x.id); cambiarChat(id) { it.copy(mensajes = it.mensajes + m, sinLeer = if (abierto != id) it.sinLeer + 1 else 0) }; alLlegar(chat(id), m)
+        return true to "Informe de «${pregunta.take(60)}», con ${if (fuentes.size == 1) "1 fuente" else "${fuentes.size} fuentes"}"
+    }
+
+    /** Los que ya llegaron a su hora. Se quitan de la lista y quedan escritos en el chat. */
+    fun recordatoriosDebidos(t: Long = System.currentTimeMillis()): List<Recordatorio> {
+        val l = vida.recordatorios.filter { it.a <= t }; if (l.isEmpty()) return l
+        cambiar { it.copy(recordatorios = it.recordatorios - l.toSet()) }
+        l.forEach { r -> cambiarChat(r.de) { it.copy(mensajes = it.mensajes + Mensaje(nuevoId(), AVISO, "Recordatorio: ${r.texto}", t)) }; avisar("recordatorio", "Recordatorio: ${r.texto}", r.de) }
+        alProgramar(); return l
+    }
+    fun quitarRecordatorio(id: String) { cambiar { v -> v.copy(recordatorios = v.recordatorios.filter { it.id != id }) }; alProgramar() }
+    fun proximaAlarma() = (vida.programadas.map { it.a } + vida.recordatorios.map { it.a }).minOrNull()
 
     private fun marcar(id: String, e: Estado) = cambiarChat(id) { c -> c.copy(mensajes = c.mensajes.map { if (it.mio && it.estado < e) it.copy(estado = e) else it }) }
 

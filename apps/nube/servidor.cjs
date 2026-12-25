@@ -40,13 +40,38 @@ class Bad extends Error { constructor(code, text) { super(text); this.code = cod
 const str = (v, max) => { if (typeof v !== "string" || v.length > max) throw new Bad(400, "petición no válida"); return v; };
 const list = (v, max) => { if (!Array.isArray(v) || v.length > max) throw new Bad(400, "petición no válida"); return v; };
 const when = (v, now) => (Number.isFinite(v) ? Math.min(v, now) : now);
+const nivel = (o, claves) => { const r = {}; if (o && typeof o === "object") for (const k of claves) if ([0, 1, 2].includes(o[k])) r[k] = o[k]; return r; };
+const ANIMO = ["carino", "celos", "alegria", "curiosidad", "confianza", "frustracion", "emocion", "energia", "interes"], TRATO = ["coqueteo", "romance", "sensual", "lenguaje"];
+const TAREAS = { recordatorio: "que le recuerdes algo", investigar: "que investigues algo", publicar: "programar una publicación", recordar: "que guardes un recuerdo", olvidar: "que olvides algo" };
+/**
+ * Clave del modo íntimo. En el repositorio solo está su huella (scrypt), nunca la clave: quien la sabe la escribe en la app.
+ * Comprobarla cuesta segundos a propósito, y hay un tope de intentos para todos juntos.
+ */
+const ACCESO = JSON.parse(fs.readFileSync(path.join(__dirname, "acceso.json"), "utf8")), sello = crypto.randomBytes(32), buenas = new Set();
+let intentos = [], turnoClave = Promise.resolve();
+function clave(v) {
+  const c = str(v, 60).normalize("NFKC").trim().toUpperCase(), id = crypto.createHmac("sha256", sello).update(c).digest("hex");
+  if (!c) return Promise.resolve(false);
+  if (buenas.has(id)) return Promise.resolve(true);
+  const r = turnoClave.then(() => new Promise((si, no) => {
+    if (buenas.has(id)) return si(true);
+    intentos = intentos.filter((t) => Date.now() - t < 3600e3);
+    if (intentos.length >= 10) return no(new Bad(429, "Demasiados intentos con la clave. Espera una hora."));
+    crypto.scrypt(c, Buffer.from(ACCESO.sal, "base64"), 32, { N: ACCESO.N, r: ACCESO.r, p: ACCESO.p, maxmem: 256 * ACCESO.N * ACCESO.r }, (e, h) => {
+      if (e) return no(e);
+      const bien = crypto.timingSafeEqual(h, Buffer.from(ACCESO.huella, "base64")); if (bien) buenas.add(id); else intentos.push(Date.now()); si(bien);
+    });
+  }));
+  turnoClave = r.catch(() => {}); return r;
+}
 /** Nada de lo que llega se usa sin revisar: solo rol, texto y fecha. */
 function chatFrom(b) {
   const now = Date.now(), ch = M.characters.find((c) => c.slug === b.personaje);
   if (!ch) throw new Bad(404, "ese personaje no existe");
   const messages = list(b.mensajes, 1000).map((m) => { if (m?.role !== "user" && m?.role !== "character") throw new Bad(400, "petición no válida"); return { role: m.role, text: str(m.text, 1200), at: when(m.at, now) }; });
-  const memories = list(b.recuerdos ?? [], 300).map((m) => ({ text: str(m?.text, 300), at: when(m.at, now) }));
-  return { ch, chat: { messages, memories, userName: str(b.nombre ?? "", 40) } };
+  const memories = list(b.recuerdos ?? [], 300).map((m) => ({ text: str(m?.text, 300), at: when(m.at, now), tipo: m.tipo === "resumen" ? "resumen" : "dato", stable: m.stable === true }));
+  const evitar = list(b.evitar ?? [], 8).map((t) => str(t, 40).trim()).filter(Boolean), tarea = typeof b.tarea === "string" && Object.hasOwn(TAREAS, b.tarea) ? TAREAS[b.tarea] : null;
+  return { ch, chat: { messages, memories, userName: str(b.nombre ?? "", 40), animo: nivel(b.animo, ANIMO), trato: nivel(b.trato, TRATO), evitar, tarea } };
 }
 const ready = () => { if (state.phase !== "listo") throw new Bad(503, "encendiendo"); if (waiting >= 6) throw new Bad(429, "Hay mucha gente chateando ahora. Intenta en un momento."); };
 /** La app es pública, así que cada teléfono tiene un tope: un mensaje a la vez y 15 por minuto. */
@@ -68,6 +93,7 @@ const routes = {
     if (!last.length) throw new Bad(400, "no hay mensaje que contestar");
     if (last.some((t) => M.inspectInput(t).block)) throw new Bad(422, "ese contenido no está permitido");
     ready();
+    chat.intimo = b.clave !== undefined && (await clave(b.clave));
     return { burbujas: (await fair(who, () => queued(() => M.reply(ch, chat, llm)))).bubbles };
   },
   /** El personaje escribe primero. Mismo cuerpo que «responder», pero sin nada pendiente de contestar. */
@@ -77,8 +103,24 @@ const routes = {
     // En crisis nadie inicia plática casual.
     if (chat.messages.some((m) => m.role === "user" && Date.now() - m.at < 24 * 3600e3 && M.isCrisis(m.text))) throw new Bad(409, "ahora no");
     ready();
-    return { burbujas: (await fair(who, () => queued(() => M.open(ch, chat, llm)))).bubbles };
+    const motivo = M.MOTIVOS.includes(b.motivo) ? b.motivo : null, plan = str(b.plan ?? "", 300);
+    return { burbujas: (await fair(who, () => queued(() => M.open(ch, chat, llm, Date.now(), motivo, plan)))).bubbles };
   },
+  /** ¿La clave abre el modo íntimo? */
+  "/v1/clave": async (b, who) => ({ valida: await fair(who, () => clave(b.clave)) }),
+  /** Informe hecho solo con los extractos que trae el teléfono. Este servidor no tiene red. */
+  "/v1/investigar": async (b, who) => {
+    const pregunta = str(b.pregunta, 300).trim(), r = M.inspectInput(pregunta);
+    const fuentes = list(b.fuentes, 6).map((f) => ({ titulo: str(f?.titulo ?? "", 300), sitio: str(f.sitio ?? "", 100), fecha: str(f.fecha ?? "", 60), texto: str(f.texto, 1500) }));
+    if (!pregunta || !fuentes.length) throw new Bad(400, "petición no válida");
+    if (r.block || r.flags.has("sexual")) throw new Bad(422, "ese tema no se puede investigar aquí");
+    ready();
+    const informe = await fair(who, () => queued(() => M.investigar(pregunta, fuentes, llm)));
+    if (!informe) throw new Bad(409, "Las fuentes no alcanzan para contestar eso.");
+    return informe;
+  },
+  /** Lo importante de una etapa de la plática. */
+  "/v1/resumir": async (b, who) => { const { ch, chat } = chatFrom(b); ready(); return { puntos: await fair(who, () => queued(() => M.resumir(ch, chat.messages.slice(-60), llm))) }; },
 };
 const FILES = { "/": ["index.html", "text/html"], "/index.html": ["index.html", "text/html"], "/estilo.css": ["estilo.css", "text/css"], "/datos.js": ["datos.js", "text/javascript"], "/motor.js": ["motor.js", "text/javascript"], "/app.js": ["app.js", "text/javascript"], "/cifrado.js": ["cifrado.js", "text/javascript"], "/pq.js": ["pq.js", "text/javascript"], "/viejo.js": ["viejo.js", "text/javascript"] };
 /** Una petición alterada no se abre, y una grabada no se puede repetir. */

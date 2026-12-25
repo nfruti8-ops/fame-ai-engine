@@ -80,23 +80,6 @@ fun Visor(r: Ruta.Visor) {
     }
 }
 
-/** Todavía no hay voz: la pantalla lo dice y no aparenta marcar. */
-@Composable
-fun Llamada(slug: String) {
-    val f = LocalFame.current; val nav = LocalNav.current
-    Box(Modifier.fillMaxSize()) {
-        Graffiti(Mezcla.llamada(), Modifier.fillMaxSize(), deriva = true)
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth()) { BotonRedondo(Ico.CERRAR, "Cerrar", fondo = Color.White.copy(alpha = .14f), tinte = Color.White) { nav.volver() } }
-            Spacer(Modifier.weight(1f)); Avatar(slug, 164.dp, Modifier.aparece(), compartido = Modifier.viaja("a-$slug"))
-            Texto(f.nombre(slug), Modifier.padding(top = 22.dp).aparece(1), Letra.titular, Color.White, centro = true)
-            Texto("Las llamadas aún no están disponibles", Modifier.padding(top = 10.dp).aparece(2), Letra.subtitulo, Color.White, centro = true)
-            Texto("FAME todavía no tiene voz propia. Cuando la tenga, podrás llamarle desde aquí.", Modifier.padding(top = 6.dp).widthIn(max = 300.dp).aparece(3), Letra.cuerpo, Color(0xFFC0C0C6), centro = true)
-            Spacer(Modifier.weight(1.3f)); Boton("Escribirle", Modifier.fillMaxWidth().widthIn(max = 460.dp).aparece(4), Tono.VIDRIO, Ico.CHAT) { nav.volver(); if (nav.actual != Ruta.Charla(slug)) nav.ir(Ruta.Charla(slug)) }
-        }
-    }
-}
-
 @Composable
 fun Avisos() {
     val f = LocalFame.current; val nav = LocalNav.current; val capas = LocalCapas.current; val ahora = ahoraVivo(); val nuevos = remember { f.vida.avisos.filter { !it.visto }.map { it.id }.toSet() }
@@ -107,24 +90,12 @@ fun Avisos() {
         LazyColumn(contentPadding = PaddingValues(20.dp, 6.dp, 20.dp, 40.dp)) {
             itemsIndexed(f.vida.avisos, { _, x -> x.id }) { i, x ->
                 if (i == 0 || !mismoDia(f.vida.avisos[i - 1].a, x.a)) Texto(dia(x.a, ahora), Modifier.padding(top = 14.dp, bottom = 4.dp), Letra.menorFuerte, color.suave)
-                Row(Modifier.animateItem().aparece(i).fillMaxWidth().pulsable(.98f) { if (x.tipo == "logro") nav.ir(Ruta.Logros) else if (x.tipo == "publicacion" && x.de != null) nav.ir(Ruta.DePersonaje(x.de)) else if (x.ref != null && f.vida.publicaciones.any { it.id == x.ref }) capas.comentarios(x.ref) }.padding(vertical = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Row(Modifier.animateItem().aparece(i).fillMaxWidth().pulsable(.98f) { if (x.tipo == "logro") nav.ir(Ruta.Logros) else if (x.tipo == "publicacion" && x.de != null) nav.ir(Ruta.DePersonaje(x.de)) else if (x.tipo == "recordatorio" && x.de != null) nav.ir(Ruta.Charla(x.de)) else if (x.ref != null && f.vida.publicaciones.any { it.id == x.ref }) capas.comentarios(x.ref) }.padding(vertical = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                     if (x.de != null) Avatar(x.de, 48.dp) else Box(Modifier.size(48.dp).clip(CircleShape), Alignment.Center) { Graffiti(Mezcla.portada(0, 4), Modifier.fillMaxSize()); Icono(Ico.TROFEO, tam = 23.dp, tinte = Color.White, activo = true) }
                     Column(Modifier.weight(1f)) { Texto(if (x.tipo == "logro") "Logro: ${x.texto}" else x.texto, estilo = Letra.menor, lineas = 3); Texto(hora(x.a), estilo = Letra.cifras(Letra.nota), color = color.tenue) }
                     if (x.id in nuevos) Box(Modifier.size(9.dp).background(Senal.azul, CircleShape))
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun Recuerdos(slug: String) {
-    val f = LocalFame.current; val nav = LocalNav.current; val capas = LocalCapas.current; val ahora = ahoraVivo(); val l = f.chat(slug).recuerdos
-    Column(Modifier.fillMaxSize()) {
-        Barra("Lo que ${f.nombre(slug)} recuerda", nota = "Guardado solo en este teléfono", final = { if (l.isNotEmpty()) BotonRedondo(Ico.BASURA, "Olvidar todo") { capas.confirmarBorrado("¿Que olvide todo?", "${f.nombre(slug)} dejará de saber esto de ti. El chat no se borra.", "Sostén para olvidar") { f.cambiarChat(slug) { it.copy(recuerdos = emptyList()) } } } }) { nav.volver() }
-        if (l.isEmpty()) Vacio(Ico.CHISPA, "Aún no sabe mucho de ti", "Cuéntale algo tuyo y lo recordará en la próxima plática.")
-        LazyColumn(contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(l.asReversed(), { "${it.at}${it.text}" }) { x -> Row(Modifier.animateItem().fillMaxWidth().clip(RoundedCornerShape(Radio.medio)).background(color.superficie).padding(16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Texto("«${x.text}»"); Texto(dia(x.at, ahora), Modifier.padding(top = 2.dp), Letra.nota, color.tenue) }; BotonRedondo(Ico.CERRAR, "Olvidar esto", tam = 36.dp, fondo = color.hundida) { f.cambiarChat(slug) { c -> c.copy(recuerdos = c.recuerdos - x) } } } }
         }
     }
 }
