@@ -1,0 +1,64 @@
+package mx.fame.app
+
+import java.io.File
+import java.net.URL
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import mx.fame.app.nucleo.*
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+
+class NucleoTest {
+    private val motor = Motor(File("src/main/assets/fame.json").readText())
+
+    /** `pruebas/paridad.sh` escribe lo que deciden Python y JavaScript; Kotlin tiene que decidir lo mismo. */
+    @Test fun `las reglas deciden igual que el motor`() {
+        val casos = Json.parseToJsonElement(File("src/test/resources/paridad.json").readText()).jsonArray
+        val mal = casos.filter { c ->
+            val (t, doblado, marcas, bloquea, recuerda) = c.jsonArray.toList()
+            val r = motor.revisar(t.jsonPrimitive.content)
+            val m = motor.recordar(t.jsonPrimitive.content, 1)
+            Motor.doblar(t.jsonPrimitive.content) != doblado.jsonPrimitive.content || r.marcas.sorted() != marcas.jsonArray.map { it.jsonPrimitive.content } ||
+                r.bloqueado != bloquea.jsonPrimitive.boolean || (m?.let { if (it.stable) 2 else 1 } ?: 0) != recuerda.jsonPrimitive.int
+        }
+        assertEquals("distintos: ${mal.take(5)}", 0, mal.size)
+        assertTrue(casos.size > 3000)
+        println("PARIDAD ${casos.size} frases iguales")
+    }
+
+    @Test fun `la actividad sigue el horario`() {
+        val casos = Json.parseToJsonElement(File("src/test/resources/horarios.json").readText()).jsonArray
+        for (c in casos) { val (s, t, a) = c.jsonArray.toList(); assertEquals(a.jsonPrimitive.content, motor.actividad(motor.personaje(s.jsonPrimitive.content), t.jsonPrimitive.long)) }
+        assertTrue(casos.size > 900)
+    }
+
+    @Test fun `el simulador solo crece con lo que publicas`() {
+        val v = Vida(publicaciones = listOf(Publicacion("a", YO, "hola #uno", 0, potencial = 1000)))
+        assertEquals(0, Social.seguidores(Vida(), 9_999_999))
+        assertEquals(0, Social.seguidores(v, 0))
+        assertTrue(Social.seguidores(v, 3_600_000) in 1..Social.seguidores(v, 36_000_000))
+        assertEquals(Social.seguidores(v, 36_000_000), Social.seguidores(v, 36_000_000))
+        assertEquals("1.2 mil", Social.corto(1234)); assertEquals("999", Social.corto(999)); assertEquals("1 M", Social.corto(1_000_000))
+        assertEquals(0, Social.nivel(9)); assertEquals(1, Social.nivel(10)); assertEquals(1f, Social.progreso(2_000_000))
+    }
+
+    /** Contra el servidor real (FAME_SERVIDOR=http://127.0.0.1:8085): mismo cifrado y mismo contrato. */
+    @Test fun `habla con el servidor real`() = runBlocking {
+        val url = System.getProperty("fame.servidor").orEmpty()
+        assumeTrue(url.isNotEmpty())
+        var guardada: Conexion? = null
+        val s = Servidor("$url/conexion.json", { guardada }, { guardada = it })
+        assertTrue(s.vivo())
+        var empezo = false
+        val r = s.responder("luna", "Leo", emptyList(), listOf(Servidor.Turno("user", "hola, tengo un gato", System.currentTimeMillis()))) { empezo = true }
+        println("LUNA $r")
+        assertTrue(empezo && r.isNotEmpty() && r.all { it.isNotBlank() })
+        assertEquals(url, guardada!!.url)
+        // Con otra llave el servidor no abre el mensaje.
+        val otra = Sesion(guardada!!.copy(x = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 9 })))
+        val c = URL("$url/v1/estado").openConnection() as java.net.HttpURLConnection
+        c.requestMethod = "POST"; c.doOutput = true; c.outputStream.use { it.write(otra.pedir("{}", "/v1/estado").datos.toByteArray()) }
+        assertEquals(401, c.responseCode)
+    }
+}

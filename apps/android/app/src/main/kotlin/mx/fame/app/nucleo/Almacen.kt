@@ -1,0 +1,48 @@
+package mx.fame.app.nucleo
+
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.serialization.KSerializer
+
+/** Un archivo JSON por conversación y uno para lo demás. Se escribe completo en uno temporal y se cambia de golpe: un corte de luz no deja nada a medias. */
+class Almacen(private val dir: File, private val alcance: CoroutineScope) {
+    private val pendientes = ConcurrentHashMap<String, Job>()
+    private val ultimos = ConcurrentHashMap<String, () -> String>()
+    private val chats get() = File(dir, "chats").apply { mkdirs() }
+    val fotos get() = File(dir, "fotos").apply { mkdirs() }
+
+    private fun escribir(f: File, t: String) {
+        val tmp = File(f.path + ".tmp")
+        tmp.outputStream().use { it.write(t.toByteArray()); it.fd.sync() }
+        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+    }
+
+    private fun <T> leer(f: File, s: KSerializer<T>): T? {
+        if (!f.exists()) return null
+        return try { Motor.JSON.decodeFromString(s, f.readText()) } catch (e: Exception) { f.copyTo(File(f.path + ".roto"), overwrite = true); null }
+    }
+
+    fun vida() = leer(File(dir, "vida.json"), Vida.serializer())
+    fun chats(): List<Chat> = chats.listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { leer(it, Chat.serializer()) }
+
+    /** Junta los cambios seguidos en una sola escritura. */
+    private fun luego(f: File, texto: () -> String) {
+        ultimos[f.path] = texto
+        pendientes.compute(f.path) { _, j -> if (j?.isActive == true) j else alcance.launch(Dispatchers.IO) { delay(150); volcar(f.path) } }
+    }
+    private fun volcar(ruta: String) { ultimos.remove(ruta)?.let { t -> synchronized(this) { escribir(File(ruta), t()) } } }
+
+    fun guardar(v: Vida) = luego(File(dir, "vida.json")) { Motor.JSON.encodeToString(Vida.serializer(), v) }
+    fun guardar(c: Chat) = luego(File(chats, c.id + ".json")) { Motor.JSON.encodeToString(Chat.serializer(), c) }
+    fun borrarChat(id: String) { val f = File(chats, "$id.json"); ultimos.remove(f.path); synchronized(this) { f.delete() } }
+
+    /** Al salir de la app no se espera a nadie. */
+    fun yaMismo() = ultimos.keys.toList().forEach(::volcar)
+    fun ocupado() = dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+    fun borrarTodo() { ultimos.clear(); synchronized(this) { File(dir, "chats").deleteRecursively(); File(dir, "fotos").deleteRecursively(); File(dir, "vida.json").delete() } }
+}
