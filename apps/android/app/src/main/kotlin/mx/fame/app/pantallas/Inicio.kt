@@ -200,7 +200,7 @@ fun TarjetaPublicacion(p: Publicacion, ahora: Long, modifier: Modifier = Modifie
             Accion(Ico.CORAZON, if (p.meGusta) "Quitar me gusta" else "Me gusta", if (p.a == 0L) null else Social.corto(Social.meGusta(p, ahora)).takeIf { it != "0" }, p.meGusta, Senal.rojo) { gustar(!p.meGusta) }
             Accion(Ico.COMENTARIO, "Comentarios", p.comentarios.size.takeIf { it > 0 }?.toString()) { capas.comentarios(p.id) }
             Accion(Ico.COMPARTIR, "Compartir", null) { capas.compartir(f, ctx, nav, p) }
-            Box(Modifier.weight(1f).padding(end = 6.dp), Alignment.CenterEnd) { if (p.a > 0) TextoAjustado("${Social.corto(Social.vistas(p, ahora))} vistas en FAME", estilo = Letra.cifras(Letra.nota), color = color.suave, minimo = 9.sp) }
+            Box(Modifier.weight(1f).padding(end = 6.dp), Alignment.CenterEnd) { if (p.a > 0) TextoAjustado(Social.vistas(p, ahora).let { if (it == 1) "1 vista" else "${Social.corto(it)} vistas" } + " en FAME", estilo = Letra.cifras(Letra.nota), color = color.suave, minimo = 9.sp) }
             Accion(Ico.GUARDAR, if (p.guardada) "Quitar de guardados" else "Guardar", null, p.guardada, color.tinta, Modifier.offset(20.dp)) { f.publicacion(p.id) { it.copy(guardada = !it.guardada) } }
         }
     }

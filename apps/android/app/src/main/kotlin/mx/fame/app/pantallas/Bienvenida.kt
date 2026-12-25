@@ -45,6 +45,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -58,7 +59,7 @@ import mx.fame.app.nucleo.Perfil
 @Composable
 fun Marca(modifier: Modifier = Modifier, tinta: Color = color.tinta, tam: androidx.compose.ui.text.TextStyle = Letra.marca, animada: Boolean = true) {
     val m = motor
-    Row(modifier.semantics(mergeDescendants = true) { contentDescription = "FAME" }, verticalAlignment = Alignment.Bottom) {
+    Row(modifier.clearAndSetSemantics { contentDescription = "FAME" }, verticalAlignment = Alignment.Bottom) {
         "FAME.".forEachIndexed { i, ch ->
             val v = remember { Animatable(if (animada) 0f else 1f) }
             LaunchedEffect(Unit) { if (animada) v.animateTo(1f, m.entra(700, 120 + i * 80)) }

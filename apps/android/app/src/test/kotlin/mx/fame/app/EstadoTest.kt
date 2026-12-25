@@ -79,7 +79,9 @@ class EstadoTest {
         f.importar(viejo); f.importar(viejo)
         assertEquals("Leo", f.vida.perfil.nombre); assertTrue(f.vida.adulto && f.vida.importado)
         assertEquals(listOf(YO, "luna", AYUDA), f.chat("luna").mensajes.map { it.de }); assertEquals("Me llamo Leo", f.chat("luna").recuerdos.single().text)
-        assertEquals(setOf("luna"), f.chats.keys.toSet())
+        assertEquals(setOf("luna"), f.chats.keys.toSet()); assertEquals(Estado.LEIDO, f.chat("luna").mensajes[0].estado)
+        f.importar(mapOf("chat:mia" to """{"messages":[{"role":"user","text":"sigues ahí?","at":5}]}"""))
+        assertEquals(Estado.ENVIANDO, f.chat("mia").mensajes.single().estado) // quedó sin respuesta: se contesta al abrir
     }
 
     @Test fun `borrar todo no deja rastro`() = con { abrir ->

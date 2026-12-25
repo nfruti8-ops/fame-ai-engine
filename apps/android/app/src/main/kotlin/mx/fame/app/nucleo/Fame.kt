@@ -265,7 +265,8 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
             val slug = k.removePrefix("chat:")
             if (k == slug || !motor.existe(slug) || chats[slug] != null) continue
             val c = runCatching { j.decodeFromString<ChatViejo>(t) }.getOrNull() ?: continue
-            cambiarChat(slug) { x -> x.copy(recuerdos = c.memories, mensajes = c.messages.map { m -> Mensaje(nuevoId(), when { m.role == "user" -> YO; m.role == "character" -> slug; m.kind == "ayuda" -> AYUDA; else -> AVISO }, m.text, m.at) }) }
+            val contestados = c.messages.indexOfLast { it.role == "character" } // lo que quedó sin respuesta se contesta al abrir el chat
+            cambiarChat(slug) { x -> x.copy(recuerdos = c.memories, mensajes = c.messages.mapIndexed { i, m -> Mensaje(nuevoId(), when { m.role == "user" -> YO; m.role == "character" -> slug; m.kind == "ayuda" -> AYUDA; else -> AVISO }, m.text, m.at, estado = if (m.role == "user" && i > contestados) Estado.ENVIANDO else Estado.LEIDO) }) }
         }
         cambiar { it.copy(importado = true) }
     }

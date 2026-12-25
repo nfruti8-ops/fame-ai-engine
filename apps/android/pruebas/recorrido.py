@@ -1,6 +1,6 @@
 """Usa la app en un teléfono o emulador conectado: toca, escribe y guarda capturas reales.
 
-    python3 recorrido.py CARPETA paso [paso…]     # pasos: toca:Texto  xy:.5,.9  escribe:hola  atras  espera:3  foto:nombre  ve:Texto,40  desliza:.5,.8,.5,.3
+    python3 recorrido.py CARPETA paso [paso…]     # pasos: toca:Texto  xy:.5,.9  escribe:hola  teclas:hola  atras  espera:3  foto:nombre  ve:Texto,40  desliza:.5,.8,.5,.3
 """
 import os, re, subprocess, sys, time
 ADB = [os.environ.get("ADB", "adb")]
@@ -40,6 +40,9 @@ def main(carpeta, pasos):
         elif k == "xy": adb("shell", "input", "tap", *pt(v))
         elif k == "desliza": adb("shell", "input", "swipe", *pt(v), "400")
         elif k == "escribe": adb("shell", "input", "text", v.replace(" ", "%s"))
+        elif k == "teclas": # en el teclado FAME; con mayúscula automática al empezar
+            n = {(d or t).lower(): (x, y) for t, d, x, y in nodos()}
+            adb("shell", ";".join("input tap %d %d" % n["espacio" if c == " " else c] for c in v))
         elif k == "atras": adb("shell", "input", "keyevent", "4")
         elif k == "espera": time.sleep(float(v))
         elif k == "lista": print([(t, d) for t, d, *_ in nodos() if t or d])

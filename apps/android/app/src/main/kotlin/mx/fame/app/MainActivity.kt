@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
             val oscuro = when (a.tema) { Tema.SISTEMA -> sistema; Tema.CLARO -> false; Tema.OSCURO -> true }
             val capas = remember { Capas() }
             val claroArriba = oscuro && f.vida.adulto || nav.actual is Ruta.Historia || nav.actual is Ruta.Visor || nav.actual is Ruta.Llamada
-            LaunchedEffect(claroArriba) { val t = android.graphics.Color.TRANSPARENT; val e = if (claroArriba) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t); enableEdgeToEdge(e, if (oscuro || !f.vida.adulto) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t)); if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false }
+            LaunchedEffect(claroArriba, oscuro, f.vida.adulto) { val t = android.graphics.Color.TRANSPARENT; val e = if (claroArriba) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t); enableEdgeToEdge(e, if (oscuro || !f.vida.adulto) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t)); if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false }
             val quieto = remember { Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
             LaunchedEffect(f.vida.perfil.desde, f.chats.size) { if (Build.VERSION.SDK_INT >= 33 && f.chats.values.any { c -> c.mensajes.any { !it.mio && !it.esAviso } } && f.vida.ajustes.notificaciones && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) pideAvisos.launch(Manifest.permission.POST_NOTIFICATIONS) }
             ConTema(f, taller, capas, sistema, fluidez.enUso(a.calidad), quieto) {
