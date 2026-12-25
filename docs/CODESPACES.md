@@ -1,10 +1,10 @@
 # Tu servidor gratis en GitHub Codespaces
 
-Un Codespace es un equipo en la nube de tu cuenta de GitHub. No pide tarjeta: al agotar la cuota mensual se bloquea, no cobra (120 horas-núcleo, unas 30 horas con el equipo de 4 núcleos que hace falta). Es para probar, no para abrir FAME al público.
+Un Codespace es un equipo en la nube de tu cuenta de GitHub. No pide tarjeta: al agotar la cuota mensual se bloquea, no cobra (120 horas-núcleo: unas 60 horas con el equipo básico de 2 núcleos). Es para probar, no para abrir FAME al público.
 
 ## Encenderlo (solo quien administra; quien usa la app no ve nada de esto)
 
-1. En el repositorio: **Code → Codespaces → Create codespace on main**, con 4 núcleos y 16 GB.
+1. En el repositorio: **Code → Codespaces → Create codespace on main**. Basta el equipo básico (2 núcleos, 8 GB); limitado a eso, el servidor contestó en 7 a 19 segundos en nuestras pruebas. Con 4 núcleos es más rápido.
 2. Espera: la primera vez descarga 5.2 GB y arranca solo.
 3. Al decir **LISTO**, la [app](../apps/android-prueba/README.md) ya se conecta sola. Un cambio de dirección puede tardar unos 5 minutos en verse.
 
