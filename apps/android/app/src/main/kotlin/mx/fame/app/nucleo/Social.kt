@@ -38,7 +38,7 @@ object Social {
 
     fun mensajesCon(slug: String, chats: Map<String, Chat>) = chats[slug]?.mensajes?.count { it.mio } ?: 0
     fun amigos(chats: Map<String, Chat>, slugs: List<String>) = slugs.filter { mensajesCon(it, chats) >= 10 }
-    fun relacion(n: Int) = when { n == 0 -> "Sin conversar"; n < 10 -> "Apenas se conocen"; n < 60 -> "Amistad"; else -> "Amistad cercana" }
+    fun relacion(n: Int, pareja: Boolean = false) = when { pareja -> "Pareja"; n == 0 -> "Sin conversar"; n < 10 -> "Apenas se conocen"; n < 60 -> "Amistad"; else -> "Amistad cercana" }
 
     val NIVELES = listOf("Anónimo" to 0, "Conocido" to 10, "Promesa" to 100, "Tendencia" to 1_000, "Influyente" to 10_000, "Estrella" to 100_000, "Leyenda" to 1_000_000)
     fun nivel(seg: Int) = NIVELES.indexOfLast { seg >= it.second }

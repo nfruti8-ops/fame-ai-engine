@@ -70,6 +70,15 @@ const routes = {
     ready();
     return { burbujas: (await fair(who, () => queued(() => M.reply(ch, chat, llm)))).bubbles };
   },
+  /** El personaje escribe primero. Mismo cuerpo que «responder», pero sin nada pendiente de contestar. */
+  "/v1/escribir": async (b, who) => {
+    const { ch, chat } = chatFrom(b), last = chat.messages[chat.messages.length - 1];
+    if (last?.role === "user") throw new Bad(400, "hay un mensaje sin contestar");
+    // En crisis nadie inicia plática casual.
+    if (chat.messages.some((m) => m.role === "user" && Date.now() - m.at < 24 * 3600e3 && M.isCrisis(m.text))) throw new Bad(409, "ahora no");
+    ready();
+    return { burbujas: (await fair(who, () => queued(() => M.open(ch, chat, llm)))).bubbles };
+  },
 };
 const FILES = { "/": ["index.html", "text/html"], "/index.html": ["index.html", "text/html"], "/estilo.css": ["estilo.css", "text/css"], "/datos.js": ["datos.js", "text/javascript"], "/motor.js": ["motor.js", "text/javascript"], "/app.js": ["app.js", "text/javascript"], "/cifrado.js": ["cifrado.js", "text/javascript"], "/pq.js": ["pq.js", "text/javascript"], "/viejo.js": ["viejo.js", "text/javascript"] };
 /** Una petición alterada no se abre, y una grabada no se puede repetir. */
@@ -94,7 +103,7 @@ async function answer(url, { text, quien }) {
     let b = null; try { b = JSON.parse(text); } catch { /* abajo */ }
     if (!b || typeof b !== "object") throw new Bad(400, "petición no válida");
     const cuerpo = await routes[url](b, quien);
-    if (url === "/v1/responder") console.log(new Date().toISOString().slice(11, 19), "mensaje contestado en", ((Date.now() - t) / 1000).toFixed(1), "s"); // sin contenido
+    if (url === "/v1/responder" || url === "/v1/escribir") console.log(new Date().toISOString().slice(11, 19), "mensaje contestado en", ((Date.now() - t) / 1000).toFixed(1), "s"); // sin contenido
     return { estado: 200, cuerpo };
   } catch (e) {
     if (e instanceof Bad) return { estado: e.code, cuerpo: { error: e.message } };

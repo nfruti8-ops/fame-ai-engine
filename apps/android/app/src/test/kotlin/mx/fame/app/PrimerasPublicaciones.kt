@@ -40,7 +40,7 @@ class PrimerasPublicaciones {
         di("luna", "Hola Luna, ¿cómo va tu noche?"); di("luna", "Me llamo Leo y toco el bajo"); di("luna", "¿Qué canción me recomiendas para practicar?")
         di("akira", "¿Ya comiste?"); di("mia", "Hoy vi una exposición buenísima en Coyoacán")
         val g = f.crearGrupo("Viaje a Oaxaca", "", null, listOf("mia", "valeria", "luna"), false)
-        di(g, "Mía, Valeria, ¿qué llevamos para el viaje?")
+        di(g, "Lía, Valeria, ¿qué llevamos para el viaje?")
         f.publicar("Primer ensayo con la banda después de meses. Me temblaban las manos y salió hermoso #música", emptyList(), false)
         kotlinx.coroutines.delay(500); while (f.vida.publicaciones.first { it.de == YO }.comentarios.size < 2) kotlinx.coroutines.delay(200)
         f.almacen.yaMismo()

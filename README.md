@@ -2,7 +2,7 @@
 
 Motor conversacional autohospedado para personajes virtuales de ficción. Usa inferencia real con un modelo abierto en tu propio servidor: no hay APIs comerciales ni respuestas predefinidas.
 
-Incluye seis personajes adultos y originales (Mía, Valeria, Akira, Luna, Zoe y Emma), cada uno con su voz, su rutina, su memoria de ti y su relación contigo.
+Incluye seis personajes adultos y originales (Lía, Valeria, Akira, Luna, Zoe y Emma), cada uno con su voz, su rutina, su memoria de ti y su relación contigo.
 
 ## Empezar
 
@@ -37,6 +37,7 @@ scripts/test.sh                 # pruebas automáticas (ver docs/DEPLOYMENT.md)
 | Documento | Contenido |
 |---|---|
 | [Arquitectura](docs/ARCHITECTURE.md) | Flujo de un turno, módulos y decisiones |
+| [LÍA 3.0](docs/LIA-3.md) | Auditoría y plan por fases |
 | [Modelos](docs/MODELS.md) | Selección, comparación medida y hardware |
 | [Evaluación](docs/EVALUATION.md) | Calidad conversacional con el modelo real |
 | [Rendimiento](docs/PERFORMANCE.md) | Mediciones y límites |

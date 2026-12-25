@@ -113,6 +113,7 @@ fun PerfilDePersonaje(slug: String) {
             }
         }
         if (tab == 0) {
+            item("programar") { Programadas(slug, ahora) }
             if (pubs.isEmpty()) item("vacio") { Vacio(Ico.LAPIZ, "Aún no publica", "Sus publicaciones aparecen aquí conforme las escribe.") }
             items(pubs, { it.id }) { TarjetaPublicacion(it, ahora, Modifier.animateItem(), true) }
         } else item("sobre") {
@@ -120,7 +121,7 @@ fun PerfilDePersonaje(slug: String) {
                 Texto(p.bio)
                 Grupo("Su día") { p.schedule.filter { java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone(p.timezone)).get(java.util.Calendar.DAY_OF_WEEK).let { d -> (d + 5) % 7 } in it.days }.sortedBy { it.start }.forEach { b -> val esta = f.motor.bloque(p, ahora) === b; Renglon(b.activity.replaceFirstChar { it.uppercase() }, nota = "${b.start} a ${b.end}") { if (esta) Box(Modifier.background(color.boton, CircleShape).padding(10.dp, 4.dp)) { Texto("Ahora", estilo = Letra.micro, color = color.enBoton) } } } }
                 Grupo("Ustedes") {
-                    Renglon("Relación", nota = Social.relacion(Social.mensajesCon(slug, f.chats)), icono = Ico.CORAZON) {}
+                    Renglon("Relación", nota = Social.relacion(Social.mensajesCon(slug, f.chats), p.pareja), icono = Ico.CORAZON) {}
                     Renglon("Lo que recuerda de ti", nota = "${f.chat(slug).recuerdos.size} recuerdos", icono = Ico.CHISPA, alTocar = { nav.ir(Ruta.Recuerdos(slug)) })
                     Renglon("Personalizar apariencia", nota = "Foto, portada y color", icono = Ico.CAPAS, alTocar = { nav.ir(Ruta.Estudio(slug)) })
                 }

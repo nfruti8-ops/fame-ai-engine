@@ -20,7 +20,7 @@ import kotlinx.serialization.json.putJsonArray
 
 class Fallo(message: String, val codigo: Int = 0) : Exception(message)
 
-/** Cliente del servidor que ya existe (`apps/nube`). No cambia su contrato: estado, preparar y responder. */
+/** Cliente del servidor que ya existe (`apps/nube`). Rutas: estado, responder y escribir. */
 class Servidor(private val donde: String, private val guardada: () -> Conexion?, private val guardar: (Conexion) -> Unit) {
     private var enlace: Pair<String, Sesion>? = null
     private val conectar = Mutex()
@@ -84,7 +84,7 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
     class Turno(val rol: String, val texto: String, val a: Long)
 
     /** Respuesta real del modelo. Lanza [Fallo] si no la hay: la app nunca inventa una. */
-    suspend fun responder(slug: String, nombre: String, recuerdos: List<Recuerdo>, mensajes: List<Turno>, alEmpezar: () -> Unit = {}): List<String> = turno.withLock {
+    suspend fun responder(slug: String, nombre: String, recuerdos: List<Recuerdo>, mensajes: List<Turno>, primero: Boolean = false, alEmpezar: () -> Unit = {}): List<String> = turno.withLock {
         val cuerpo = buildJsonObject {
             put("personaje", slug); put("nombre", nombre.take(40))
             putJsonArray("recuerdos") { recuerdos.takeLast(200).forEach { addJsonObject { put("text", it.text); put("at", it.at); put("stable", it.stable) } } }
@@ -92,7 +92,8 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
         }
         despertar()
         alEmpezar()
-        val r = try { pedir("/v1/responder", cuerpo) } catch (e: Fallo) { if (e.codigo != 503) throw e; despertar(); pedir("/v1/responder", cuerpo) }
+        val ruta = if (primero) "/v1/escribir" else "/v1/responder"
+        val r = try { pedir(ruta, cuerpo) } catch (e: Fallo) { if (e.codigo != 503) throw e; despertar(); pedir(ruta, cuerpo) }
         r.getValue("burbujas").jsonArray.map { it.jsonPrimitive.content }
     }
 

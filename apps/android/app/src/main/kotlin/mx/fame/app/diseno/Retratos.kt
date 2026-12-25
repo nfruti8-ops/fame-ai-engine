@@ -22,7 +22,7 @@ data class Rasgos(
 object Retratos {
     /** Los seis primeros son la apariencia original de cada personaje. */
     val catalogo = listOf(
-        Rasgos(0, .80f, .10f, .16f, 1, fleco = 1, aretes = true, fondo = .62f), // Mía
+        Rasgos(0, .80f, .10f, .16f, 1, fleco = 1, aretes = true, fondo = .62f), // Lía
         Rasgos(1, .84f, .20f, .90f, 2, lentes = true, luz = false, fondo = .40f, cara = .96f), // Valeria
         Rasgos(2, .76f, .07f, .10f, 3, audifonos = true, fondo = .28f, cara = 1.03f), // Akira
         Rasgos(3, .66f, .13f, .82f, 0, aretes = true, fondo = .72f), // Luna

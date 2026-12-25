@@ -69,6 +69,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -181,7 +182,7 @@ fun TarjetaPublicacion(p: Publicacion, ahora: Long, modifier: Modifier = Modifie
             BotonRedondo(Ico.PUNTOS, "Opciones", tam = 40.dp, fondo = Color.Transparent) { capas.menuPublicacion(f, p, ctx) }
         }
         Box {
-            if (p.fotos.isNotEmpty()) FotosDePublicacion(p, doble)
+            if (p.fotos.isNotEmpty()) FotosDePublicacion(p) { gustar(true) }
             else if (p.texto.length <= 240) {
                 // el texto es la imagen
                 val e = (p.id.hashCode() and 0xFFFF) % 6; val claro = Mezcla.clara(e)
@@ -225,11 +226,11 @@ private fun EstallidoCorazon(t: Float, modifier: Modifier) = Box(modifier, Align
 }
 
 @Composable
-private fun FotosDePublicacion(p: Publicacion, doble: Modifier) {
+private fun FotosDePublicacion(p: Publicacion, alDoble: () -> Unit) {
     val nav = LocalNav.current; val pag = rememberPagerState { p.fotos.size }
     Box(Modifier.fillMaxWidth().aspectRatio(.92f).clip(RoundedCornerShape(Radio.grande))) {
         HorizontalPager(pag, Modifier.fillMaxSize()) { i ->
-            Foto(p.fotos[i], Modifier.viaja("${p.id}-${p.fotos[i]}", RoundedCornerShape(Radio.grande)).fillMaxSize().pointerInput(p.id) { detectTapGestures(onTap = { nav.ir(Ruta.Visor(p.fotos, i, p.id)) }) }.then(doble).graphicsLayer { val d = (pag.currentPage - i) + pag.currentPageOffsetFraction; val s = 1f + .08f * kotlin.math.abs(d); scaleX = s; scaleY = s }, 900, que = "Foto ${i + 1} de ${p.fotos.size}")
+            Foto(p.fotos[i], Modifier.viaja("${p.id}-${p.fotos[i]}", RoundedCornerShape(Radio.grande)).fillMaxSize().semantics { onClick("Abrir") { nav.ir(Ruta.Visor(p.fotos, i, p.id)); true } }.pointerInput(p.id) { detectTapGestures(onDoubleTap = { alDoble() }, onTap = { nav.ir(Ruta.Visor(p.fotos, i, p.id)) }) }.graphicsLayer { val d = (pag.currentPage - i) + pag.currentPageOffsetFraction; val s = 1f + .08f * kotlin.math.abs(d); scaleX = s; scaleY = s }, 900, que = "Foto ${i + 1} de ${p.fotos.size}")
         }
         if (p.fotos.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(12.dp).background(Color.Black.copy(alpha = .4f), CircleShape).padding(8.dp, 6.dp), Arrangement.spacedBy(5.dp)) { repeat(p.fotos.size) { i -> Box(Modifier.size(if (i == pag.currentPage) 16.dp else 6.dp, 6.dp).background(Color.White.copy(alpha = if (i == pag.currentPage) 1f else .5f), CircleShape)) } }
     }

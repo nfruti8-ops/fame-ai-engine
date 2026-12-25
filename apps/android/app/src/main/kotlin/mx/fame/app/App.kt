@@ -5,10 +5,27 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import mx.fame.app.nucleo.Chat
 import mx.fame.app.nucleo.Fame
+import mx.fame.app.nucleo.Mensaje
 import mx.fame.app.nucleo.Motor
 
 class App : Application() {
+    val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    /** La pantalla, mientras se ve. Si no hay, los mensajes se cuentan con una notificación. */
+    var enPantalla: ((Chat, Mensaje) -> Unit)? = null
+
     /** Vive con el proceso: una respuesta que viene en camino llega aunque se cierre la pantalla. */
-    val fame by lazy { Fame(Motor(assets.open("fame.json").bufferedReader().readText()), File(filesDir, "fame"), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), BuildConfig.CONEXION, runCatching { assets.open("primeras.json").bufferedReader().readText() }.getOrNull()) }
+    val fame by lazy {
+        Fame(Motor(assets.open("fame.json").bufferedReader().readText()), File(filesDir, "fame"), alcance, BuildConfig.CONEXION, runCatching { assets.open("primeras.json").bufferedReader().readText() }.getOrNull()).also { f ->
+            f.alLlegar = { c, m -> enPantalla?.invoke(c, m) ?: Notis.mensaje(this, f, c) }
+            f.alAbrir = { Notis.quitar(this, it) }
+            f.alProgramar = { Despertador.poner(this, f) }
+        }
+    }
+
+    override fun onCreate() { super.onCreate(); Notis.canales(this); Ronda.cadaRato(this) }
+
+    /** Lo que llegó a su hora se publica; si nadie está viendo la app, se avisa. */
+    fun publicar() = fame.publicarDebidas().forEach { if (enPantalla == null) Notis.publicacion(this, fame, it) }
 }

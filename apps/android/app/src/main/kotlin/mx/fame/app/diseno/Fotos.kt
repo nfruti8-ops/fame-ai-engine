@@ -4,22 +4,36 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
+import android.graphics.SurfaceTexture
+import android.media.MediaMetadataRetriever
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
+import android.view.Surface
+import android.view.TextureView
 import androidx.collection.LruCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,14 +48,25 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import mx.fame.app.nucleo.Fame
+import mx.fame.app.nucleo.Fame.Companion.esVideo
+import mx.fame.app.nucleo.Fame.Companion.portada
 import mx.fame.app.nucleo.YO
 
 object Fotos {
@@ -68,9 +93,22 @@ object Fotos {
         guardar(dir, b)
     }.getOrNull()
 
+    /** Copia el video a la app y guarda su primera imagen como portada. */
+    fun importarVideo(ctx: Context, dir: File, uri: Uri): String? {
+        val n = UUID.randomUUID().toString().take(13) + ".mp4"; val f = File(dir, n)
+        return runCatching {
+            val pesa = ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: 0
+            require(pesa <= MAXIMO_VIDEO && pesa < dir.usableSpace - (100L shl 20))
+            ctx.contentResolver.openInputStream(uri)!!.use { e -> f.outputStream().use { e.copyTo(it) } }
+            val m = MediaMetadataRetriever()
+            val b = try { m.setDataSource(f.path); m.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 1280, 1280) ?: m.getFrameAtTime(0) } finally { m.release() }
+            guardar(dir, b!!, n.portada); n
+        }.getOrElse { f.delete(); null }
+    }
+    const val MAXIMO_VIDEO = 300L shl 20
+
     @Suppress("DEPRECATION")
-    fun guardar(dir: File, b: Bitmap): String {
-        val n = UUID.randomUUID().toString().take(13) + ".webp"
+    fun guardar(dir: File, b: Bitmap, n: String = UUID.randomUUID().toString().take(13) + ".webp"): String {
         File(dir, n).outputStream().use { b.compress(if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP, 86, it) }
         return n
     }
@@ -78,15 +116,38 @@ object Fotos {
 
 val LocalFame = compositionLocalOf<Fame> { error("sin estado") }
 
-/** Foto guardada en la app, con entrada suave. */
+/** Foto guardada en la app, con entrada suave. De un video muestra su portada. */
 @Composable
-fun Foto(nombre: String, modifier: Modifier = Modifier, px: Int = 720, escala: ContentScale = ContentScale.Crop, que: String? = null) {
+fun Foto(archivo: String, modifier: Modifier = Modifier, px: Int = 720, escala: ContentScale = ContentScale.Crop, que: String? = null) {
+    val video = archivo.esVideo; val nombre = if (video) archivo.portada else archivo
     val dir = LocalFame.current.almacen.fotos
     var img by remember(nombre, px) { mutableStateOf(Fotos.enCache(nombre, px)) }
     val a = remember(nombre, px) { Animatable(if (img != null) 1f else 0f) }
     val m = motor
     LaunchedEffect(nombre, px) { if (img == null) { img = withContext(Dispatchers.IO) { Fotos.leer(dir, nombre, px) }; a.animateTo(1f, m.entra(300)) } }
-    Box(modifier.background(color.hundida)) { img?.let { Image(it, que, Modifier.fillMaxSize().graphicsLayer { alpha = a.value }, contentScale = escala) } }
+    Box(modifier.background(color.hundida)) { img?.let { Image(it, que, Modifier.fillMaxSize().graphicsLayer { alpha = a.value }, contentScale = escala) }; if (video) Box(Modifier.align(Alignment.Center).size(if (px < 400) 30.dp else 62.dp).background(Color.Black.copy(alpha = .5f), CircleShape), Alignment.Center) { Icono(Ico.PLAY, tam = if (px < 400) 15.dp else 28.dp, tinte = Color.White, activo = true, que = "Video") } }
+}
+
+/** Video guardado en la app. Se repite; un toque lo pausa y se calla al salir. */
+@Composable
+fun Video(archivo: String, activo: Boolean, modifier: Modifier = Modifier, tactil: Boolean = true) {
+    val dir = LocalFame.current.almacen.fotos; val vida = LocalLifecycleOwner.current.lifecycle
+    var prop by remember { mutableFloatStateOf(0f) }; var pausa by remember { mutableStateOf(false) }; var visto by remember { mutableStateOf(false) }; var avance by remember { mutableFloatStateOf(0f) }; var alFrente by remember { mutableStateOf(true) }
+    val mp = remember(archivo) { mutableStateOf<MediaPlayer?>(null) }
+    DisposableEffect(vida) { val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_PAUSE) alFrente = false else if (e == Lifecycle.Event.ON_RESUME) alFrente = true }; vida.addObserver(o); onDispose { vida.removeObserver(o) } }
+    val corre = activo && !pausa && alFrente
+    LaunchedEffect(corre, mp.value) { val p = mp.value ?: return@LaunchedEffect; if (corre) p.start() else if (p.isPlaying) p.pause(); while (corre) { avance = p.currentPosition / p.duration.coerceAtLeast(1).toFloat(); delay(100) } }
+    Box(modifier.then(if (tactil) Modifier.semantics { contentDescription = "Video"; onClick(if (pausa) "Reproducir" else "Pausar") { pausa = !pausa; true } }.pointerInput(archivo) { detectTapGestures(onTap = { pausa = !pausa }) } else Modifier), Alignment.Center) {
+        if (!visto) Foto(archivo.portada, Modifier.fillMaxSize(), 1280, ContentScale.Fit)
+        AndroidView({ c -> TextureView(c).apply { surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, h: Int) { runCatching { MediaPlayer().apply { setDataSource(File(dir, archivo).path); setSurface(Surface(t)); isLooping = true; setOnVideoSizeChangedListener { _, a, b -> if (a > 0 && b > 0) prop = a.toFloat() / b }; setOnInfoListener { _, q, _ -> if (q == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) visto = true; false }; setOnPreparedListener { mp.value = it }; prepareAsync() } } }
+            override fun onSurfaceTextureSizeChanged(t: SurfaceTexture, w: Int, h: Int) {}
+            override fun onSurfaceTextureUpdated(t: SurfaceTexture) {}
+            override fun onSurfaceTextureDestroyed(t: SurfaceTexture): Boolean { mp.value?.release(); mp.value = null; visto = false; return true }
+        } } }, if (prop > 0) Modifier.aspectRatio(prop) else Modifier.fillMaxSize())
+        if (tactil && pausa) Box(Modifier.size(74.dp).background(Color.Black.copy(alpha = .5f), CircleShape), Alignment.Center) { Icono(Ico.PLAY, tam = 34.dp, tinte = Color.White, activo = true) }
+        if (tactil) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp).fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = .3f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(avance.coerceIn(0f, 1f)).background(Color.White)) }
+    }
 }
 
 @Composable

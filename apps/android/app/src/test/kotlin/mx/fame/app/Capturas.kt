@@ -3,6 +3,7 @@ package mx.fame.app
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -48,6 +49,7 @@ class Capturas {
     private fun foto(n: String, ms: Long = 1_800) { espera(ms); captureScreenRoboImage("build/capturas/$n.png") }
     /** El trabajo de fondo (texturas, retratos) usa tiempo real; las animaciones, tiempo simulado. */
     private fun espera(ms: Long) { repeat(6) { regla.mainClock.advanceTimeBy(ms / 6); Thread.sleep(60); org.robolectric.shadows.ShadowLooper.idleMainLooper() } }
+    private fun alTocar(que: String) = SemanticsMatcher("al tocar: $que") { it.config.getOrNull(SemanticsActions.OnClick)?.label == que }
     private fun quieto() { regla.mainClock.autoAdvance = false }
 
     @Test fun bienvenida() { quieto(); abrir(Tema.CLARO, vacio = true); foto("01-bienvenida", 3_000); regla.onNodeWithText("Crear mi perfil").performClick(); foto("02-nombre"); regla.onNodeWithContentDescription("Tu nombre").performTextInput("Leo"); espera(300); regla.onNodeWithText("Continuar").performClick(); foto("03-foto"); regla.onNodeWithText("Continuar").performClick(); espera(900); regla.onNodeWithText("Tengo 18 años o más").performClick(); foto("04-edad") }
@@ -64,8 +66,16 @@ class Capturas {
     @Test fun tecladoClaro() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Charla("akira")), 3); espera(900); regla.onNodeWithContentDescription("Mensaje").performClick(); espera(900); for (k in listOf("Q", "u", "i", "e")) { regla.onNodeWithContentDescription(k).performClick(); espera(120) }; foto("18-teclado-claro"); check(f.chat("akira").borrador == "Quie") { f.chat("akira").borrador } }
     @Test fun tecladoOscuro() { quieto(); abrir(Tema.OSCURO, listOf(Ruta.Pestanas, Ruta.Charla("akira")), 3); espera(900); regla.onNodeWithContentDescription("Mensaje").performClick(); espera(900); regla.onNodeWithContentDescription("Emojis").performClick(); foto("19-emojis"); regla.onNodeWithContentDescription("Letras").performClick(); foto("20-teclado-oscuro") }
     @Test fun grupo() { quieto(); abrir(Tema.OSCURO); val g = f.chats.values.first { it.esGrupo }.id; nav.ir(Ruta.Charla(g)); foto("21-grupo"); nav.ir(Ruta.DeGrupo(g)); foto("22-info-grupo") }
-    @Test fun crearGrupo() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.CrearGrupo), 3); espera(800); regla.onNodeWithText("Mía").performClick(); regla.onNodeWithText("Zoe").performClick(); foto("23-crear-grupo") }
-    @Test fun personaje() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.DePersonaje("mia"))); foto("24-personaje"); regla.onNodeWithText("Sobre Mía").performClick(); espera(500); regla.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(2); foto("25-personaje-sobre") }
+    @Test fun crearGrupo() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.CrearGrupo), 3); espera(800); regla.onNodeWithText("Lía").performClick(); regla.onNodeWithText("Zoe").performClick(); foto("23-crear-grupo") }
+    @Test fun personaje() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.DePersonaje("mia"))); foto("24-personaje"); regla.onNodeWithText("Sobre Lía").performClick(); espera(500); regla.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(2); foto("25-personaje-sobre") }
+    @Test fun programar() {
+        quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Programar("mia"))); foto("28-programar"); regla.onNodeWithText("Mañana").performClick(); espera(400)
+        val m = momento(System.currentTimeMillis(), 1, 18, 30); val v = "v.mp4"; foto(4).let { File(f.almacen.fotos, it).copyTo(File(f.almacen.fotos, "$v.webp"), true) }
+        f.programar("mia", "hoy sí salió el sol", listOf(foto(1), foto(2)), m); f.programar("mia", "", listOf(v), m + 3 * 86_400_000L); nav.ir(Ruta.DePersonaje("mia")); foto("28b-programadas"); regla.onAllNodes(alTocar("Opciones de la publicación programada")).onFirst().performClick(); foto("28c-programada-menu")
+        regla.onNodeWithText("Publicar ahora").performClick(); espera(900); check(f.vida.publicaciones.first().let { it.de == "mia" && it.fotos.size == 2 }); regla.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(2); foto("28d-publicada")
+    }
+    @Test fun programarOscuro() { quieto(); abrir(Tema.OSCURO, listOf(Ruta.Pestanas, Ruta.Programar("zoe"))); foto("28e-programar-oscuro") }
+    @Test @Config(qualifiers = "es-w320dp-h568dp-xhdpi") fun programarChico() { RuntimeEnvironment.setFontScale(1.5f); quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Programar("mia"))); foto("28f-programar-chico") }
     @Test fun estudio() { quieto(); abrir(Tema.OSCURO, listOf(Ruta.Pestanas, Ruta.Estudio("zoe"))); foto("26-estudio"); regla.onNodeWithContentDescription("Rostro 10").performScrollTo().performClick(); regla.onNodeWithText("Color").performScrollTo().performClick(); espera(400); regla.onNodeWithContentDescription("Color 2").performScrollTo().performClick(); foto("27-estudio-color"); regla.onNodeWithText("Aplicar").performClick(); foto("28-estudio-listo", 2_200); check(f.apariencia("zoe") == Apariencia(retrato = 9, acento = 2)) { f.apariencia("zoe") } }
     @Test fun perfil() { quieto(); abrir(Tema.OSCURO, tab = 4, antes = { f.cambiar { v -> v.copy(publicaciones = v.publicaciones.map { if (it.de == YO) it.copy(a = System.currentTimeMillis() - 9 * 3_600_000) else it }) } }); foto("29-perfil"); nav.ir(Ruta.Estadisticas); foto("30-estadisticas", 2_600) }
     @Test fun logros() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Logros)); foto("31-logros"); capas.dialogo("x") { c -> Logro(Social.HITOS[0], c::cerrar) {} }; foto("32-celebracion", 2_400) }
@@ -78,6 +88,14 @@ class Capturas {
     @Test fun publicar() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Publicar(texto = "Hoy aprendí a hacer pan"))); foto("48-publicar") }
     @Test fun comentarios() { quieto(); abrir(Tema.OSCURO); espera(900); capas.comentarios(f.vida.publicaciones.first { it.de == YO }.id); foto("49-comentarios"); }
     @Test fun visor() { quieto(); abrir(Tema.OSCURO, antes = ::conFotos); nav.ir(Ruta.Charla("luna")); espera(900); nav.ir(Ruta.Visor(f.chat("luna").mensajes.last().fotos, 0, "fotos")); foto("50-visor"); }
+    /** Un solo detector por foto: tocar abre, dos toques es me gusta, mantener da opciones. */
+    @Test fun tocarFotos() {
+        quieto(); abrir(Tema.OSCURO, listOf(Ruta.Pestanas, Ruta.DePersonaje("mia"))); f.programar("mia", "", listOf(foto(1)), System.currentTimeMillis() + 60_000); f.adelantar(f.vida.programadas[0].id); espera(900); val p = f.vida.publicaciones.first()
+        val laFoto = regla.onAllNodesWithContentDescription("Foto 1 de 1").onFirst(); laFoto.performScrollTo(); espera(400)
+        laFoto.performTouchInput { doubleClick() }; espera(1_200); check(f.vida.publicaciones.first { it.id == p.id }.meGusta); check(nav.actual is Ruta.DePersonaje) { nav.actual }
+        laFoto.performTouchInput { click() }; espera(900); check((nav.actual as Ruta.Visor).fotos == p.fotos)
+    }
+    @Test fun mantenerFotoDelChat() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Charla("luna")), 3, antes = ::conFotos); espera(1_500); regla.onAllNodes(alTocar("Ver 6 fotos")).onLast().performTouchInput { longClick() }; espera(900); check(capas.abiertas); check(nav.actual is Ruta.Charla) }
     @Test fun recortar() { quieto(); abrir(Tema.OSCURO, listOf(Ruta.Pestanas, Ruta.Estudio("zoe"))); capas.recortar(f, foto(2), true) {}; foto("51-recortar") }
     @Test fun avisos() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Avisos)); foto("52-avisos") }
     @Test fun ayuda() { quieto(); abrir(Tema.CLARO); capas.ayuda(); foto("53-ayuda") }

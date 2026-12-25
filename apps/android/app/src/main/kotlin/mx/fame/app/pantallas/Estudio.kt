@@ -79,11 +79,6 @@ import mx.fame.app.nucleo.Fame
 fun Estudio(slug: String) {
     val f = LocalFame.current; val nav = LocalNav.current; val capas = LocalCapas.current; val taller = LocalTaller.current; val p = f.motor.personaje(slug)
     val guardada = f.apariencia(slug); var a by remember { mutableStateOf(guardada) }; var tab by remember { mutableIntStateOf(0) }
-    fun conPermiso(hacer: () -> Unit) = capas.dialogo("Antes de subir una foto") { c ->
-        Icono(Ico.CAMARA, tam = 34.dp); Texto("Usa una foto con permiso", Modifier.padding(top = 14.dp), Letra.titulo, centro = true)
-        Texto("Si sale una persona real, tiene que ser tuya o tener su autorización. La foto se queda en este teléfono.", Modifier.padding(top = 6.dp, bottom = 22.dp), Letra.cuerpo, color.suave, centro = true)
-        Boton("Tengo permiso", Modifier.fillMaxWidth()) { c.cerrar(); hacer() }; Boton("Cancelar", Modifier.padding(top = 8.dp).fillMaxWidth(), Tono.SUAVE) { c.cerrar() }
-    }
     val eligeFoto = elegirFotos(1) { n -> capas.recortar(f, n.first(), true) { r -> a = a.copy(foto = r, retrato = null, galeria = (listOf(r) + a.galeria).distinct().take(30)) } }
     val eligePortada = elegirFotos(1) { n -> capas.recortar(f, n.first(), false) { r -> a = a.copy(portada = r) } }
     val eligeGaleria = elegirFotos(10) { n -> a = a.copy(galeria = (a.galeria + n).distinct().take(30)) }
@@ -97,14 +92,14 @@ fun Estudio(slug: String) {
             AnimatedContent(tab, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) }, label = "") { t ->
                 when (t) {
                     0 -> Rejilla(4) {
-                        Celda(false, "Subir foto", { conPermiso(eligeFoto) }) { Column(Modifier.fillMaxSize().background(color.hundida), Arrangement.Center, Alignment.CenterHorizontally) { Icono(Ico.CAMARA, tam = 26.dp); Texto("Foto", Modifier.padding(top = 3.dp), Letra.micro) } }
+                        Celda(false, "Subir foto", { capas.conPermiso(eligeFoto) }) { Column(Modifier.fillMaxSize().background(color.hundida), Arrangement.Center, Alignment.CenterHorizontally) { Icono(Ico.CAMARA, tam = 26.dp); Texto("Foto", Modifier.padding(top = 3.dp), Letra.micro) } }
                         a.foto?.let { n -> Celda(true, "Foto actual", {}) { Foto(n, Modifier.fillMaxSize(), 200) } }
                         Retratos.catalogo.indices.sortedBy { if (it == Retratos.de(slug)) -1 else it }.forEach { i -> Celda(a.foto == null && (a.retrato ?: Retratos.de(slug)) == i, "Rostro ${i + 1}", { a = a.copy(foto = null, retrato = i.takeIf { it != Retratos.de(slug) }) }) { Retrato(i, Modifier.fillMaxSize(), 200) } }
                         repeat((4 - (Retratos.catalogo.size + 1 + (if (a.foto != null) 1 else 0)) % 4) % 4) { Spacer(Modifier.weight(1f)) }
                     }
                     1 -> Rejilla(2) {
                         repeat(6) { i -> Celda(a.portada == null && a.estilo == i, "Estilo ${i + 1}", { a = a.copy(portada = null, estilo = i) }, 1.7f) { Portada(null, i, slug.hashCode() and 0xFF, a.acento, Modifier.fillMaxSize()) } }
-                        Celda(a.portada != null, "Subir portada", { conPermiso(eligePortada) }, 1.7f) { a.portada?.let { Foto(it, Modifier.fillMaxSize(), 400) } ?: Column(Modifier.fillMaxSize().background(color.hundida), Arrangement.Center, Alignment.CenterHorizontally) { Icono(Ico.FOTO, tam = 26.dp); Texto("Tu foto", Modifier.padding(top = 3.dp), Letra.micro) } }
+                        Celda(a.portada != null, "Subir portada", { capas.conPermiso(eligePortada) }, 1.7f) { a.portada?.let { Foto(it, Modifier.fillMaxSize(), 400) } ?: Column(Modifier.fillMaxSize().background(color.hundida), Arrangement.Center, Alignment.CenterHorizontally) { Icono(Ico.FOTO, tam = 26.dp); Texto("Tu foto", Modifier.padding(top = 3.dp), Letra.micro) } }
                         Spacer(Modifier.weight(1f))
                     }
                     2 -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -112,7 +107,7 @@ fun Estudio(slug: String) {
                         Rejilla(4) { Acentos.forEachIndexed { i, c -> Celda(a.acento == i, if (i == 0) "Sin color" else "Color $i", { a = a.copy(acento = i) }) { if (i == 0) Box(Modifier.fillMaxSize().background(color.hundida), Alignment.Center) { Texto("Sin color", estilo = Letra.micro) } else Graffiti(Aerosol(androidx.compose.ui.graphics.lerp(c, Color.White, .2f), androidx.compose.ui.graphics.lerp(c, Color.Black, .55f), 60f, .1f, .95f, .5f, .22f, i), Modifier.fillMaxSize()) } } }
                     }
                     else -> Rejilla(3) {
-                        Celda(false, "Agregar fotos", { conPermiso(eligeGaleria) }) { Box(Modifier.fillMaxSize().background(color.hundida), Alignment.Center) { Icono(Ico.MAS, tam = 28.dp) } }
+                        Celda(false, "Agregar fotos", { capas.conPermiso(eligeGaleria) }) { Box(Modifier.fillMaxSize().background(color.hundida), Alignment.Center) { Icono(Ico.MAS, tam = 28.dp) } }
                         a.galeria.forEach { n -> Celda(false, "Foto de la galería", { capas.menu("Foto") { c -> OpcionMenu(Ico.PERFIL, "Usar como foto de perfil", turno = 0) { c.cerrar(); capas.recortar(f, n, true) { r -> a = a.copy(foto = r, retrato = null) } }; OpcionMenu(Ico.FOTO, "Usar como portada", turno = 1) { c.cerrar(); capas.recortar(f, n, false) { r -> a = a.copy(portada = r) } }; OpcionMenu(Ico.BASURA, "Quitar de la galería", turno = 2, peligro = true) { c.cerrar(); a = a.copy(galeria = a.galeria - n) } } }) { Foto(n, Modifier.fillMaxSize(), 300) } }
                         repeat((3 - (a.galeria.size + 1) % 3) % 3) { Spacer(Modifier.weight(1f)) }
                     }

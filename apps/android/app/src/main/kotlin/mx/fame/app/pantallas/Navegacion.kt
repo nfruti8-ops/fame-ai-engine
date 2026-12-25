@@ -86,6 +86,7 @@ sealed interface Ruta {
     data class DePersonaje(val slug: String) : Ruta
     data class Estudio(val slug: String) : Ruta
     data class Recuerdos(val slug: String) : Ruta
+    data class Programar(val slug: String) : Ruta
     data class Historia(val de: String) : Ruta
     data class Visor(val fotos: List<String>, val i: Int, val origen: String) : Ruta
     data class Llamada(val slug: String) : Ruta
@@ -209,7 +210,7 @@ private fun Pantallas(nav: Nav) {
                     if (m.quieto) fadeIn(tween(110)) togetherWith fadeOut(tween(90))
                     else when (t) {
                         is Ruta.Visor, is Ruta.Historia -> fadeIn(tween(220)) togetherWith fadeOut(tween(200))
-                        is Ruta.Publicar, is Ruta.CrearGrupo, is Ruta.Llamada -> if (nav.atras) fadeIn(tween(200)) togetherWith slideOutVertically(m.entra(320)) { it } + fadeOut(tween(260)) else slideInVertically(m.resorte(.9f, 330f)) { it } togetherWith fadeOut(tween(240)) + scaleOut(tween(300), .96f)
+                        is Ruta.Publicar, is Ruta.Programar, is Ruta.CrearGrupo, is Ruta.Llamada -> if (nav.atras) fadeIn(tween(200)) togetherWith slideOutVertically(m.entra(320)) { it } + fadeOut(tween(260)) else slideInVertically(m.resorte(.9f, 330f)) { it } togetherWith fadeOut(tween(240)) + scaleOut(tween(300), .96f)
                         else -> if (nav.atras) slideInHorizontally(m.resorte(1f, 380f)) { -it / 5 } + fadeIn(tween(180)) togetherWith slideOutHorizontally(m.resorte(1f, 380f)) { it } + fadeOut(tween(260))
                         else slideInHorizontally(m.resorte(.95f, 380f)) { it } + fadeIn(tween(160)) togetherWith slideOutHorizontally(m.resorte(1f, 380f)) { -it / 5 } + fadeOut(tween(220))
                     }.apply { targetContentZIndex = if (nav.atras) -nav.pila.size.toFloat() else nav.pila.size.toFloat() }
@@ -231,6 +232,7 @@ private fun Pantalla(r: Ruta) = when (r) {
     is Ruta.DePersonaje -> PerfilDePersonaje(r.slug)
     is Ruta.Estudio -> Estudio(r.slug)
     is Ruta.Recuerdos -> Recuerdos(r.slug)
+    is Ruta.Programar -> Programar(r.slug)
     is Ruta.Historia -> Historias(r.de)
     is Ruta.Visor -> Visor(r)
     is Ruta.Llamada -> Llamada(r.slug)

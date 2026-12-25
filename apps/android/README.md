@@ -1,6 +1,6 @@
 # FAME para Android
 
-La app: chats, grupos, feed, historias, perfiles, estudio de personajes, teclado propio y logros. Android 9 o posterior, unos 4 MB. Kotlin y Compose (solo `foundation`, sin Material). La IA sigue en [`apps/nube`](../nube/README.md), sin cambios: mismo protocolo, mismas rutas.
+La app: chats, grupos, feed, historias, perfiles, estudio de personajes, teclado propio y logros. Android 9 o posterior, unos 4 MB. Kotlin y Compose (solo `foundation`, sin Material). La IA está en [`apps/nube`](../nube/README.md).
 
 Sustituye a [`apps/android-prueba`](../android-prueba/README.md): mismo identificador y misma firma, así que se instala encima e importa sus conversaciones una sola vez.
 
@@ -46,6 +46,18 @@ Español e inglés, Ñ, acentos al mantener, números, símbolos, emojis, borrad
 
 El estudio cambia rostro, foto, portada y color. Todo eso vive en `Apariencia`, aparte de la ficha: no se envía al servidor ni cambia nombre, recuerdos o forma de ser (`EstadoTest` lo comprueba). Usar la foto de una persona real requiere su permiso; la app lo recuerda.
 
+## Pareja, mensajes que empieza ella y notificaciones
+
+Lía es la pareja de quien usa la app: la llama por el nombre de su perfil y es celosa en broma, sin prohibir ni vigilar (`fame/safety/content.py` rechaza esas frases). Si alguien menciona ser menor de edad, deja de tratarse como pareja.
+
+Escribe primero si llevan más de 90 minutos sin hablar, entre las 9:00 y las 22:59, y nunca más de dos veces seguidas sin respuesta. Android despierta la app más o menos cada 15 minutos (`Ronda`, en `SegundoPlano.kt`) y el mensaje lo escribe el modelo: con el servidor apagado no llega nada. Se apaga en Ajustes → Notificaciones.
+
+## Publicaciones programadas
+
+En el perfil de cada personaje: hasta 6 fotos o videos (300 MB cada uno), texto, día y hora. Salen con la app cerrada y también después de reiniciar el teléfono. Android puede retrasarlas unos minutos para ahorrar batería. No necesitan servidor.
+
+Permisos: internet y estado de la red, notificaciones, vibración y arranque del teléfono. No usa Firebase.
+
 ## Qué es real y qué es simulado
 
 - **Real**: cada mensaje, comentario y publicación de un personaje lo escribe el modelo. «Escribiendo» aparece solo mientras el servidor genera. Si no hay servidor, el mensaje queda pendiente; nada se inventa.
@@ -58,10 +70,9 @@ Todo se guarda en el teléfono: un archivo por conversación, escrito completo a
 ## Lo que falta
 
 - Llamadas, notas de voz y audio: no hay motor de voz. La pantalla de llamada lo dice.
-- Video, archivos, GIF y stickers.
+- Videos en el chat, archivos, GIF y stickers. Los videos solo van en publicaciones programadas.
 - Que los personajes vean las fotos: el modelo que corre es solo de texto.
 - Contactos, solicitudes y eventos.
-- Avisos con la app cerrada por Android: necesitan un servicio de notificaciones.
 - Cuentas y copia de seguridad.
 
 ## Pruebas
@@ -72,12 +83,13 @@ Todo se guarda en el teléfono: un archivo por conversación, escrito completo a
 |---|---|
 | Reglas de seguridad iguales a las de Python y JavaScript | 3336 frases, 0 distintas |
 | Intercambio cifrado con el servidor; una llave equivocada se rechaza | pasa |
-| Estado: reinicio, archivo dañado, crisis, sin servidor, apariencia, recuerdos aparte, importación, borrado (`EstadoTest`) | 8 de 8 |
-| Pantallas en claro y oscuro, letra al doble y teléfono de 320 dp (`Capturas`) | 36 pruebas, 67 imágenes revisadas a ojo |
+| Estado: reinicio, archivo dañado, crisis, sin servidor, apariencia, recuerdos aparte, importación, borrado (`EstadoTest`) | 10 de 10 |
+| Pantallas en claro y oscuro, letra al doble y teléfono de 320 dp (`Capturas`) | 41 pruebas; las pantallas nuevas y cambiadas, revisadas a ojo |
 | Emulador con Android 11: instalar encima de la 0.4, conservar el chat, escribir con el teclado propio, recibir respuesta real, cerrar de golpe y volver | pasa |
+| Emulador, 1.1 encima de la 1.0: programar un video, cerrar la app y recibirlo a su hora (24 s después) con su aviso; Lía escribe primero con la app cerrada; con el servidor apagado no llega nada; el video se reproduce; una programada vuelve a ponerse con la señal de arranque | pasa |
 
 `pruebas/recorrido.py` repite el recorrido del emulador.
 
 **Rendimiento**: sin medir en un teléfono. El emulador corre sin aceleración y no sirve de referencia. En Ajustes → Rendimiento, el medidor muestra los tiempos por cuadro que reporta Android, y la calidad baja sola si más del 22 % de los cuadros llega tarde. La APK pesa 3.7 MB.
 
-**Sin probar**: teléfono real, vibración, sonido en bocina, lector de pantalla y uso con muchas personas a la vez.
+**Sin probar**: un reinicio completo del teléfono, teléfono real, vibración, sonido en bocina, lector de pantalla y uso con muchas personas a la vez.

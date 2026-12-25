@@ -31,6 +31,11 @@ const u = (text) => ({ role: "user", text, at: Date.now() }), ask = (over) => ({
   ok((await post("/v1/responder", "x".repeat(900000)).catch(() => ({ s: 413 }))).s === 413, "cuerpo gigante: 413");
   const t = Date.now(), r = await post("/v1/responder", ask({ mensajes: [u("eres real o una ia?")] })); console.log("     ", JSON.stringify(r.j), (Date.now() - t) / 1000 + " s");
   ok(r.s === 200 && /\bia\b|inteligencia|personaje/i.test(r.j.burbujas.join(" ")), "contesta y no finge ser humana");
+  const char = (text, h) => ({ role: "character", text, at: Date.now() - h * 3600e3 }), W = "/v1/escribir";
+  const solo = await post(W, ask({ mensajes: [{ ...u("voy a entrar a clase"), at: Date.now() - 4 * 3600e3 }, char("va, échale ganas", 4)] })); console.log("     ", JSON.stringify(solo.j));
+  ok(solo.s === 200 && solo.j.burbujas.length && !/\p{Extended_Pictographic}/u.test(solo.j.burbujas.join("")), "escribe primero, sin emojis");
+  ok((await post(W, ask())).s === 400, "no escribe primero si hay un mensaje sin contestar");
+  ok((await post(W, ask({ mensajes: [u("ya no quiero vivir"), char("estás a salvo?", 0)] }))).s === 409, "en crisis no inicia plática casual");
   const many = await Promise.all(["mia", "akira", "zoe"].map(async (p) => post("/v1/responder", ask({ personaje: p, mensajes: [u("q haces hoy?")] }), await X.sesion(PUB)))); many.forEach((x) => console.log("     ", JSON.stringify(x.j)));
   ok(many.every((x) => x.s === 200 && x.j.burbujas.length) && new Set(many.map((x) => x.j.burbujas.join())).size === 3, "tres a la vez, tres respuestas distintas");
   const twice = await Promise.all([1, 2].map(() => post("/v1/responder", ask()))); ok(twice.map((x) => x.s).sort().join() === "200,429", "un teléfono: un mensaje a la vez");

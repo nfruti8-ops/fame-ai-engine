@@ -55,6 +55,8 @@ class NucleoTest {
         println("LUNA $r")
         assertTrue(empezo && r.isNotEmpty() && r.all { it.isNotBlank() })
         assertEquals(url, guardada!!.url)
+        val t = System.currentTimeMillis(); val solo = s.responder("mia", "Leo", emptyList(), listOf(Servidor.Turno("user", "voy a entrar a clase", t - 9_000_000), Servidor.Turno("character", "va, échale ganas", t - 8_990_000)), primero = true)
+        println("LUNA (Lía escribe primero) $solo"); assertTrue(solo.isNotEmpty())
         // Con otra llave el servidor no abre el mensaje.
         val otra = Sesion(guardada!!.copy(x = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 9 })))
         val c = URL("$url/v1/estado").openConnection() as java.net.HttpURLConnection

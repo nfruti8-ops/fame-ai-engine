@@ -270,7 +270,7 @@ private fun Burbuja(c: Chat, x: Mensaje, nuevo: Boolean, primera: Boolean, ultim
         if (c.esGrupo && !mio) Box(Modifier.padding(end = 8.dp).size(30.dp)) { if (ultima) Avatar(x.de, 30.dp) }
         Column(Modifier.widthIn(max = 304.dp).graphicsLayer { translationX = dx.value; val z = v.value; alpha = z.coerceIn(0f, 1f); if (!m.quieto) { scaleX = .72f + .28f * z; scaleY = scaleX; translationY = (1 - z) * 26.dp.toPx() }; transformOrigin = TransformOrigin(if (mio) 1f else 0f, 1f) }, horizontalAlignment = if (mio) Alignment.End else Alignment.Start) {
             if (c.esGrupo && !mio && primera) Texto(f.nombre(x.de), Modifier.padding(start = 12.dp, bottom = 3.dp), Letra.nota, if (acento == Color.Unspecified) color.suave else acento)
-            if (x.fotos.isNotEmpty()) PilaDeFotos(x, toques)
+            if (x.fotos.isNotEmpty()) PilaDeFotos(x, elegido == null, alTocar, alMantener)
             if (x.texto.isNotEmpty() || x.responde != null) {
                 val soloEmoji = x.responde == null && x.texto.length <= 12 && x.texto.none { it.isLetterOrDigit() || it in "!?.,:;()'\"-" } && x.texto.any { it.code > 0x2190 }
                 if (soloEmoji) Texto(x.texto, Modifier.then(toques).padding(4.dp), Letra.titular.copy(fontSize = 44.sp, lineHeight = 52.sp))
@@ -296,16 +296,17 @@ private fun Burbuja(c: Chat, x: Mensaje, nuevo: Boolean, primera: Boolean, ultim
 
 /** Varias fotos: tarjetas en abanico. Al tocarlas viajan al visor. */
 @Composable
-private fun PilaDeFotos(x: Mensaje, toques: Modifier) {
+private fun PilaDeFotos(x: Mensaje, abre: Boolean, alTocar: () -> Unit, alMantener: () -> Unit) {
     val nav = LocalNav.current; val n = x.fotos.size
-    if (n == 1) { Foto(x.fotos[0], Modifier.padding(vertical = 2.dp).viaja("${x.id}-${x.fotos[0]}", RoundedCornerShape(22.dp)).size(216.dp, 270.dp).clip(RoundedCornerShape(22.dp)).then(toques).pulsable(.98f, que = "Ver foto") { nav.ir(Ruta.Visor(x.fotos, 0, x.id)) }, 640, que = "Foto"); return }
+    fun tocar(i: Int) { if (abre) nav.ir(Ruta.Visor(x.fotos, i, x.id)) else alTocar() }
+    if (n == 1) { Foto(x.fotos[0], Modifier.padding(vertical = 2.dp).viaja("${x.id}-${x.fotos[0]}", RoundedCornerShape(22.dp)).size(216.dp, 270.dp).clip(RoundedCornerShape(22.dp)).pulsable(.98f, que = "Ver foto", alMantener = alMantener) { tocar(0) }, 640, que = "Foto"); return }
     val v = remember { Animatable(0f) }; val m = motor; LaunchedEffect(Unit) { v.animateTo(1f, m.resorte(.6f, 160f)) }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.padding(vertical = 14.dp).size(284.dp, 200.dp), Alignment.Center) {
             val k = minOf(n, 3)
             for (i in k - 1 downTo 0) {
                 val lado = when { i == 0 -> 0f; i == 1 -> 1f; else -> -1f }
-                Foto(x.fotos[i], Modifier.graphicsLayer { rotationZ = lado * 11f * v.value - (if (i == 0) 3f * v.value else 0f); translationX = lado * 52.dp.toPx() * v.value; translationY = (if (i == 0) 0f else 7.dp.toPx()) * v.value }.viaja("${x.id}-${x.fotos[i]}", RoundedCornerShape(24.dp)).size(144.dp, 184.dp).flota(RoundedCornerShape(24.dp), 12.dp).border(3.dp, color.fondo, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).then(toques).pulsable(.96f, que = "Ver $n fotos") { nav.ir(Ruta.Visor(x.fotos, i, x.id)) }, 480)
+                Foto(x.fotos[i], Modifier.graphicsLayer { rotationZ = lado * 11f * v.value - (if (i == 0) 3f * v.value else 0f); translationX = lado * 52.dp.toPx() * v.value; translationY = (if (i == 0) 0f else 7.dp.toPx()) * v.value }.viaja("${x.id}-${x.fotos[i]}", RoundedCornerShape(24.dp)).size(144.dp, 184.dp).flota(RoundedCornerShape(24.dp), 12.dp).border(3.dp, color.fondo, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).pulsable(.96f, que = "Ver $n fotos", alMantener = alMantener) { tocar(i) }, 480)
             }
         }
         if (n > 3) Texto("+${n - 3} fotos", Modifier.background(color.hundida, CircleShape).padding(12.dp, 5.dp), Letra.nota)

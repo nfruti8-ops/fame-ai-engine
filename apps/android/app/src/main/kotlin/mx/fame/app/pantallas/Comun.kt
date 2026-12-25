@@ -48,12 +48,19 @@ fun horaODia(t: Long, ahora: Long) = if (mismoDia(t, ahora)) hora(t) else dia(t,
 @Composable
 fun ahoraVivo(): Long { val t by produceState(System.currentTimeMillis()) { while (true) { delay(30_000); value = System.currentTimeMillis() } }; return t }
 
+/** Antes de la primera foto de un personaje. */
+fun Capas.conPermiso(hacer: () -> Unit) = dialogo("Antes de subir una foto") { c ->
+    Icono(Ico.CAMARA, tam = 34.dp); Texto("Usa una foto con permiso", Modifier.padding(top = 14.dp), Letra.titulo, centro = true)
+    Texto("Si sale una persona real, tiene que ser tuya o tener su autorización. La foto se queda en este teléfono.", Modifier.padding(top = 6.dp, bottom = 22.dp), Letra.cuerpo, color.suave, centro = true)
+    Boton("Tengo permiso", Modifier.fillMaxWidth()) { c.cerrar(); hacer() }; Boton("Cancelar", Modifier.padding(top = 8.dp).fillMaxWidth(), Tono.SUAVE) { c.cerrar() }
+}
+
 /** Selector de fotos del sistema: la app solo recibe las que la persona elige, sin permiso de galería. */
 @Composable
-fun elegirFotos(maximo: Int, alTener: (List<String>) -> Unit): () -> Unit {
+fun elegirFotos(maximo: Int, videos: Boolean = false, alTener: (List<String>) -> Unit): () -> Unit {
     val ctx = LocalContext.current; val f = LocalFame.current; val s = rememberCoroutineScope(); val capas = LocalCapas.current
-    fun traer(l: List<android.net.Uri>) { if (l.isNotEmpty()) s.launch { val r = withContext(Dispatchers.IO) { l.mapNotNull { Fotos.importar(ctx, f.almacen.fotos, it) } }; if (r.size < l.size) capas.avisar(Ico.FOTO, "Hubo una foto que no se pudo abrir"); if (r.isNotEmpty()) alTener(r) } }
-    val pide = PickVisualMediaRequest(PickVisualMedia.ImageOnly)
+    fun traer(l: List<android.net.Uri>) { if (l.isNotEmpty()) s.launch { val r = withContext(Dispatchers.IO) { l.mapNotNull { if (ctx.contentResolver.getType(it)?.startsWith("video") == true) Fotos.importarVideo(ctx, f.almacen.fotos, it) else Fotos.importar(ctx, f.almacen.fotos, it) } }; if (r.size < l.size) capas.avisar(Ico.FOTO, if (videos) "Algo no se pudo abrir. Los videos pueden pesar hasta 300 MB" else "Hubo una foto que no se pudo abrir"); if (r.isNotEmpty()) alTener(r) } }
+    val pide = PickVisualMediaRequest(if (videos) PickVisualMedia.ImageAndVideo else PickVisualMedia.ImageOnly)
     if (maximo == 1) { val l = rememberLauncherForActivityResult(PickVisualMedia()) { traer(listOfNotNull(it)) }; return { l.launch(pide) } }
     val l = rememberLauncherForActivityResult(remember(maximo) { PickMultipleVisualMedia(maximo) }) { traer(it.take(maximo)) }
     return { l.launch(pide) }

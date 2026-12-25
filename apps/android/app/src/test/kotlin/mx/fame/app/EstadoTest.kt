@@ -84,6 +84,40 @@ class EstadoTest {
         assertEquals(Estado.ENVIANDO, f.chat("mia").mensajes.single().estado) // quedó sin respuesta: se contesta al abrir
     }
 
+    @Test fun `lo programado sale a su hora y no antes`() = con { abrir ->
+        val f = abrir(); val t = System.currentTimeMillis(); var alarmas = 0; f.alProgramar = { alarmas++ }
+        f.programar("mia", "tarde de lluvia", listOf("a.webp"), t + 60_000); f.programar("mia", "", listOf("b.mp4"), t + 120_000); f.programar("zoe", "", listOf("c.webp"), t + 3_600_000)
+        assertEquals(3, alarmas); assertTrue(f.publicarDebidas(t + 59_000).isEmpty()); assertTrue(f.vida.publicaciones.isEmpty())
+        assertTrue(f.fotosEnUso().containsAll(listOf("a.webp", "b.mp4", "b.mp4.webp"))) // limpiar fotos no se lleva lo que falta por salir
+        f.almacen.yaMismo()
+        val d = abrir(); assertEquals(3, d.vida.programadas.size)
+        // el teléfono estuvo apagado: salen las dos, cada una con su hora
+        val l = d.publicarDebidas(t + 500_000); assertEquals(listOf(t + 60_000, t + 120_000), l.map { it.a }); assertEquals(listOf("subió una foto", "subió un video"), l.map(d::queSubio))
+        assertEquals("zoe", d.vida.programadas.single().de); assertEquals(2, d.vida.avisos.count { it.tipo == "publicacion" }); assertTrue(d.publicarDebidas(t + 500_000).isEmpty())
+        d.desprogramar(d.vida.programadas.single().id); assertTrue(d.vida.programadas.isEmpty())
+        assertEquals(Fame.Publicado.Ayuda, d.programar("mia", "ya no quiero vivir", listOf("a.webp"), t))
+    }
+
+    @Test fun `solo tu pareja escribe primero y sin insistir`() = con { abrir ->
+        val f = abrir(); val p = f.motor.personaje("mia"); assertEquals("Lía", p.name); assertEquals(listOf("mia"), f.personajes.filter { it.pareja }.map { it.slug })
+        val zona = java.util.TimeZone.getTimeZone(p.timezone); val antes = java.util.TimeZone.getDefault(); java.util.TimeZone.setDefault(zona)
+        try {
+            fun a(h: Int) = java.util.Calendar.getInstance(zona).apply { set(2026, 11, 22, h, 0, 0) }.timeInMillis // martes
+            val hora = 3_600_000L; val t = a(16); f.cambiar { it.copy(adulto = true) }
+            fun con(vararg m: Pair<String, Long>, texto: String = "hola") = f.cambiarChat("mia") { it.copy(mensajes = m.mapIndexed { i, (de, x) -> Mensaje("$i", de, texto, x) }) }
+            assertFalse(f.leTocaEscribir(p, t)) // nunca han hablado
+            con(YO to t - 3 * hora, "mia" to t - 3 * hora + 9); assertTrue(f.leTocaEscribir(p, t))
+            assertFalse(f.leTocaEscribir(p, t - 2 * hora)); assertFalse(f.leTocaEscribir(p, a(27))) // hace poco; de madrugada
+            con("mia" to t - 4 * hora, YO to t - 3 * hora); assertFalse(f.leTocaEscribir(p, t)) // le toca contestar, no empezar
+            con(YO to t - 9 * hora, "mia" to t - 9 * hora, "mia" to t - 6 * hora); assertTrue(f.leTocaEscribir(p, t))
+            con(YO to t - 9 * hora, "mia" to t - 9 * hora, "mia" to t - 6 * hora, "mia" to t - 3 * hora); assertFalse(f.leTocaEscribir(p, t)) // ya van dos sin respuesta
+            con(YO to t - 3 * hora, "mia" to t - 3 * hora, texto = "ya no quiero vivir"); assertFalse(f.leTocaEscribir(p, t))
+            con(YO to t - 3 * hora, "mia" to t - 3 * hora); f.ajustar { it.copy(escribePrimero = false) }; assertFalse(f.leTocaEscribir(p, t)); f.ajustar { it.copy(escribePrimero = true) }
+            f.cambiarChat("mia") { it.copy(silenciado = true) }; assertFalse(f.leTocaEscribir(p, t)); f.cambiarChat("mia") { it.copy(silenciado = false) }
+            f.cambiar { it.copy(escribeEn = 1) }; assertFalse(f.escribirPrimero(t)); assertEquals(2, f.chat("mia").mensajes.size) // sin servidor no se inventa nada
+        } finally { java.util.TimeZone.setDefault(antes) }
+    }
+
     @Test fun `borrar todo no deja rastro`() = con { abrir ->
         val f = abrir(); f.enviar("mia", "hola"); f.publicar("algo", emptyList(), false); File(f.almacen.fotos, "a.jpg").writeText("x"); f.almacen.yaMismo()
         f.borrarTodo(); f.almacen.yaMismo()

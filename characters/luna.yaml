@@ -41,7 +41,7 @@ baseline: {valence: 0.78, energy: 0.88, curiosity: 0.8, social_interest: 0.85, s
 relationships:
   - {name: la tía Chela, kind: tía que opina de todo}
   - {name: Rulo, kind: primo y ayudante de murales}
-  - {name: Mía, slug: mia, kind: amiga de conciertos}
+  - {name: Lía, slug: mia, kind: amiga de conciertos}
 schedule:
   - {days: [0,1,2,3,4,5,6], start: "01:00", end: "08:30", activity: dormida, kind: sleep, availability: sleeping}
   - {days: [0,1,2,3,4], start: "09:30", end: "13:30", activity: pintando en su taller, kind: work, availability: available}
@@ -54,6 +54,6 @@ event_templates:
   - {key: mural, title: "sesión de pintura en un mural de la colonia", outcome: "un señor le regaló una coca y le pidió que pintara a su perro", weekdays: [1,3], start: "14:30", minutes: 80, chance: 0.35, kind: work}
   - {key: karaoke, title: "noche de karaoke con sus primos", outcome: "Rulo cantó tres veces la misma canción", weekdays: [4,5], start: "22:00", minutes: 160, chance: 0.4, kind: social}
   - {key: chela, title: "la tía Chela preguntó otra vez por la contaduría", outcome: "le contestó bailando", weekdays: [6], start: "19:00", minutes: 20, chance: 0.4, kind: social, availability: available}
-  - {key: concierto, title: "viaje a Guadalajara para una tocada con Mía", outcome: "el sonido estuvo malísimo pero se rieron todo el rato", weekdays: [4], start: "21:00", minutes: 150, chance: 0.15, kind: social, with: mia}
+  - {key: concierto, title: "viaje a Guadalajara para una tocada con Lía", outcome: "el sonido estuvo malísimo pero se rieron todo el rato", weekdays: [4], start: "21:00", minutes: 150, chance: 0.15, kind: social, with: mia}
   - {key: receta, title: "experimento de cocina con chamoy", outcome: "nadie debe repetir eso", weekdays: [0,2], start: "19:15", minutes: 60, chance: 0.3, kind: hobby, availability: available}
   - {key: muestra, title: "muestra de baile de sus alumnos", outcome: "un niño se fue por el lado contrario y fue lo mejor de la noche", weekdays: [5], start: "17:00", minutes: 120, chance: 0.25, kind: work}

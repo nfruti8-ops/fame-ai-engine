@@ -8,6 +8,8 @@ import kotlinx.serialization.Serializable
 data class Personaje(
     val slug: String, val name: String, val age: Int, val city: String, val occupation: String, val bio: String, val timezone: String,
     val schedule: List<Bloque>,
+    /** Es tu pareja desde el principio y a veces te escribe primero. */
+    val pareja: Boolean = false,
 )
 
 @Serializable
@@ -84,6 +86,10 @@ data class Publicacion(
     val potencial: Int = 0,
 )
 
+/** Algo que la persona preparó para que salga en el perfil de un personaje a cierta hora. Un video va en `fotos` como «.mp4», con su portada al lado. */
+@Serializable
+data class Programada(val id: String, val de: String, val texto: String, val fotos: List<String>, val a: Long)
+
 @Serializable
 data class Perfil(val nombre: String = "", val usuario: String = "", val bio: String = "", val foto: String? = null, val portada: String? = null, val desde: Long = 0)
 
@@ -122,6 +128,8 @@ data class Ajustes(
     val tecladoIngles: Boolean = false,
     val sugerencias: Boolean = true,
     val notificaciones: Boolean = true,
+    /** Que tu pareja te escriba sin que le hables antes. */
+    val escribePrimero: Boolean = true,
     val textoGrande: Float = 1f,
     val altoContraste: Boolean = false,
     val enterEnvia: Boolean = false,
@@ -136,6 +144,9 @@ data class Vida(
     val ajustes: Ajustes = Ajustes(),
     val apariencias: Map<String, Apariencia> = emptyMap(),
     val publicaciones: List<Publicacion> = emptyList(),
+    val programadas: List<Programada> = emptyList(),
+    /** Desde cuándo le toca escribir primero; 0 si aún no se decide. */
+    val escribeEn: Long = 0,
     val avisos: List<Aviso> = emptyList(),
     /** Hito → cuándo pasó. */
     val logros: Map<String, Long> = emptyMap(),

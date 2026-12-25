@@ -24,7 +24,7 @@ const ok = (c, m) => { if (!c) throw new Error("FALLO: " + m); console.log("ok  
     github = URL_;
   }
   ok(!/servidor|clave|llave|https?:|API|modelo/i.test(await p.locator("body").innerText()), "nada técnico a la vista");
-  await p.getByText("Mía, 22").click();
+  await p.getByText("Lía, 22").click();
   const say = async (t) => { const n = await p.locator(".b.character:not(.escribiendo)").count(); await p.getByPlaceholder("Escríbele a").fill(t); await p.keyboard.press("Enter"); await p.waitForFunction((n) => document.querySelectorAll(".b.character:not(.escribiendo)").length > n && !document.querySelector(".escribiendo"), n, { timeout: 90000 }); return p.locator(".b.character").last().innerText(); };
   ok(await say("holaa, tengo una tortuga"), "responde");
   const r = await say("te acuerdas q animal tengo?"); console.log("    ", r);
@@ -38,7 +38,7 @@ const ok = (c, m) => { if (!c) throw new Error("FALLO: " + m); console.log("ok  
   console.log("    ", await p.locator(".ayuda + .b.character").innerText()); await p.screenshot({ path: out + "/apk-chat.png" });
   await p.getByLabel("Ajustes del chat").click(); ok(await p.locator("li").count() === 1, "recuerdo listado"); await p.getByText("Olvidar").click(); ok(await p.locator("li").count() === 0, "olvidar recuerdo");
   await p.reload(); await p.getByText("¿Con quién").waitFor();
-  await p.getByText("Mía, 22").click(); ok(await p.locator(".b.user").count() === 4, "el chat sigue ahí al reabrir");
+  await p.getByText("Lía, 22").click(); ok(await p.locator(".b.user").count() === 4, "el chat sigue ahí al reabrir");
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "sin desbordes"); if (NATIVE) { await p.getByPlaceholder("Escríbele a").click(); ok(await p.evaluate(() => window.teclados > 0), "tocar el campo pide el teclado"); }
   ok(!errors.filter((e) => !/40[014]|50[23]/.test(e)).length, "sin errores " + errors.join());
   await b.close();

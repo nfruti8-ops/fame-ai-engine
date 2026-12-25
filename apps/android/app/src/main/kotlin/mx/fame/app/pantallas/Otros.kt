@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 import mx.fame.app.diseno.*
+import mx.fame.app.nucleo.Fame.Companion.esVideo
 import mx.fame.app.nucleo.Social
 
 /** Visor: la foto llega desde donde estaba; se acerca con dos dedos o doble toque y se cierra arrastrando. */
@@ -73,7 +74,7 @@ fun Visor(r: Ruta.Visor) {
                     .then(if (acercado) Modifier else Modifier.pointerInput(Unit) { detectVerticalDragGestures(onDragEnd = { if (abs(baja.value) > size.height * .13f) nav.volver() else s.launch { baja.animateTo(0f, spring(.7f, 400f)) } }) { _, d -> s.launch { baja.snapTo(baja.value + d) } } })
                     .graphicsLayer { translationY = baja.value; val k = 1 - (abs(baja.value) / size.height) * .35f; scaleX = k; scaleY = k },
                 Alignment.Center,
-            ) { Foto(r.fotos[i], Modifier.viaja("${r.origen}-${r.fotos[i]}", RoundedCornerShape(0.dp)).fillMaxSize().graphicsLayer { scaleX = z; scaleY = z; translationX = x; translationY = y }, 1400, ContentScale.Fit, "Foto ${i + 1} de ${r.fotos.size}") }
+            ) { if (r.fotos[i].esVideo) Video(r.fotos[i], pag.currentPage == i, Modifier.fillMaxSize()) else Foto(r.fotos[i], Modifier.viaja("${r.origen}-${r.fotos[i]}", RoundedCornerShape(0.dp)).fillMaxSize().graphicsLayer { scaleX = z; scaleY = z; translationX = x; translationY = y }, 1400, ContentScale.Fit, "Foto ${i + 1} de ${r.fotos.size}") }
         }
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(14.dp, 7.dp), verticalAlignment = Alignment.CenterVertically) { BotonRedondo(Ico.CERRAR, "Cerrar", fondo = Color.White.copy(alpha = .16f), tinte = Color.White) { nav.volver() }; Spacer(Modifier.weight(1f)); if (r.fotos.size > 1) Texto("${pag.currentPage + 1} de ${r.fotos.size}", estilo = Letra.cifras(Letra.menorFuerte), color = Color.White) }
     }
@@ -102,11 +103,11 @@ fun Avisos() {
     DisposableEffect(Unit) { f.cambiar { v -> v.copy(avisos = v.avisos.map { it.copy(visto = true) }) }; onDispose {} }
     Column(Modifier.fillMaxSize()) {
         Barra("Notificaciones", final = { if (f.vida.avisos.isNotEmpty()) BotonRedondo(Ico.BASURA, "Borrar todas") { f.cambiar { it.copy(avisos = emptyList()) } } }) { nav.volver() }
-        if (f.vida.avisos.isEmpty()) Vacio(Ico.CAMPANA, "Todo en calma", "Aquí llegan los comentarios y tus logros.")
+        if (f.vida.avisos.isEmpty()) Vacio(Ico.CAMPANA, "Todo en calma", "Aquí llegan los comentarios, las publicaciones que programas y tus logros.")
         LazyColumn(contentPadding = PaddingValues(20.dp, 6.dp, 20.dp, 40.dp)) {
             itemsIndexed(f.vida.avisos, { _, x -> x.id }) { i, x ->
                 if (i == 0 || !mismoDia(f.vida.avisos[i - 1].a, x.a)) Texto(dia(x.a, ahora), Modifier.padding(top = 14.dp, bottom = 4.dp), Letra.menorFuerte, color.suave)
-                Row(Modifier.animateItem().aparece(i).fillMaxWidth().pulsable(.98f) { if (x.tipo == "logro") nav.ir(Ruta.Logros) else if (x.ref != null && f.vida.publicaciones.any { it.id == x.ref }) capas.comentarios(x.ref) }.padding(vertical = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Row(Modifier.animateItem().aparece(i).fillMaxWidth().pulsable(.98f) { if (x.tipo == "logro") nav.ir(Ruta.Logros) else if (x.tipo == "publicacion" && x.de != null) nav.ir(Ruta.DePersonaje(x.de)) else if (x.ref != null && f.vida.publicaciones.any { it.id == x.ref }) capas.comentarios(x.ref) }.padding(vertical = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                     if (x.de != null) Avatar(x.de, 48.dp) else Box(Modifier.size(48.dp).clip(CircleShape), Alignment.Center) { Graffiti(Mezcla.portada(0, 4), Modifier.fillMaxSize()); Icono(Ico.TROFEO, tam = 23.dp, tinte = Color.White, activo = true) }
                     Column(Modifier.weight(1f)) { Texto(if (x.tipo == "logro") "Logro: ${x.texto}" else x.texto, estilo = Letra.menor, lineas = 3); Texto(hora(x.a), estilo = Letra.cifras(Letra.nota), color = color.tenue) }
                     if (x.id in nuevos) Box(Modifier.size(9.dp).background(Senal.azul, CircleShape))

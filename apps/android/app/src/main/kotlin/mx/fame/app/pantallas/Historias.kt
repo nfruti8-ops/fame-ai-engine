@@ -47,6 +47,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import mx.fame.app.diseno.*
+import mx.fame.app.nucleo.Fame.Companion.esVideo
 import mx.fame.app.nucleo.Publicacion
 import mx.fame.app.nucleo.YO
 
@@ -73,7 +74,8 @@ fun Historias(inicial: String) {
                 .pointerInput(de, partes.size) { detectTapGestures(onPress = { pausa = true; tryAwaitRelease(); pausa = false }, onLongPress = {}, onTap = { taller.vibrar(Toque.LIGERO); avanzar(if (it.x < size.width * .3f) -1 else 1) }) }
                 .pointerInput(Unit) { detectVerticalDragGestures(onDragEnd = { if (baja.value > size.height * .17f) nav.volver() else s.launch { baja.animateTo(0f, spring(.75f, 400f)) } }) { _, d -> s.launch { baja.snapTo((baja.value + d).coerceAtLeast(0f)) } } },
         ) {
-            if (x != null && x.fotos.isNotEmpty()) Foto(x.fotos[0], Modifier.fillMaxSize(), 1080)
+            if (x != null && x.fotos.firstOrNull()?.esVideo == true) Video(x.fotos[0], !pausa && !capas.abiertas, Modifier.fillMaxSize(), tactil = false)
+            else if (x != null && x.fotos.isNotEmpty()) Foto(x.fotos[0], Modifier.fillMaxSize(), 1080)
             else if (x == null) { Cara(de, Modifier.fillMaxSize().graphicsLayer { val e = 1.05f + p.value * .07f; scaleX = e; scaleY = e }, 720); Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .3f), .45f to Color.Transparent, 1f to Color.Black))) }
             else { val h = x.id.hashCode() and 0xFF; Graffiti(Mezcla.portada(listOf(0, 1, 5, 3)[h % 4], h, Acentos.getOrElse(if (de == YO) 0 else f.apariencia(de).acento) { Color.Unspecified }), Modifier.fillMaxSize(), deriva = true); Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .3f))) }
         }

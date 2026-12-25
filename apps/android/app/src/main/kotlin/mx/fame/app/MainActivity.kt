@@ -2,9 +2,6 @@ package mx.fame.app
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -29,6 +26,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mx.fame.app.diseno.*
@@ -45,17 +47,15 @@ class MainActivity : ComponentActivity() {
     private val f get() = (application as App).fame
     private val nav = Nav()
     private lateinit var taller: Taller
-    private var visible = false
     private val pideAvisos = registerForActivityResult(RequestPermission()) { si -> if (!si) f.ajustar { it.copy(notificaciones = false) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         taller = Taller(this) { f.vida.ajustes }
         if (!f.vida.importado) importarAnterior()
-        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("mensajes", "Mensajes", NotificationManager.IMPORTANCE_DEFAULT))
-        f.alLlegar = ::llego
         abrirDe(intent)
         val fluidez = Fluidez(window) { f.vida.ajustes }
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { f.publicarDebidas(); f.escribirPrimero(); delay(20_000) } } }
         setContent {
             val sistema = isSystemInDarkTheme(); val a = f.vida.ajustes
             val oscuro = when (a.tema) { Tema.SISTEMA -> sistema; Tema.CLARO -> false; Tema.OSCURO -> true }
@@ -71,18 +71,13 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); abrirDe(intent) }
-    private fun abrirDe(i: Intent) { i.getStringExtra("chat")?.let { id -> i.removeExtra("chat"); if (id in f.chats) { nav.aTab(3); nav.ir(Ruta.Charla(id)) } } }
-    override fun onStart() { super.onStart(); visible = true; f.ahora = System.currentTimeMillis(); (nav.actual as? Ruta.Charla)?.let { f.abrir(it.id) } }
-    override fun onStop() { super.onStop(); visible = false; f.abierto = null; f.almacen.yaMismo() }
+    private fun abrirDe(i: Intent) { i.getStringExtra("chat")?.let { id -> i.removeExtra("chat"); if (id in f.chats) { nav.aTab(3); nav.ir(Ruta.Charla(id)) } }; i.getStringExtra("perfil")?.let { s -> i.removeExtra("perfil"); if (f.motor.existe(s)) nav.ir(Ruta.DePersonaje(s)) } }
+    override fun onStart() { super.onStart(); (application as App).enPantalla = ::llego; f.ahora = System.currentTimeMillis(); (nav.actual as? Ruta.Charla)?.let { f.abrir(it.id) } }
+    override fun onStop() { super.onStop(); (application as App).enPantalla = null; f.abierto = null; f.almacen.yaMismo(); if (f.sinContestar().isNotEmpty()) Ronda.pronto(this) }
     override fun onDestroy() { super.onDestroy(); taller.soltar() }
 
-    private fun llego(c: Chat, m: Mensaje) {
-        if (visible) { if (!c.silenciado) { taller.sonar(if (f.abierto == c.id) Sonido.RECIBIR else Sonido.AVISO); taller.vibrar(if (f.abierto == c.id) Toque.LIGERO else Toque.ALERTA) }; return }
-        if (c.silenciado || !f.vida.ajustes.notificaciones) return
-        val nm = getSystemService(NotificationManager::class.java)
-        val p = PendingIntent.getActivity(this, c.id.hashCode(), Intent(this, MainActivity::class.java).putExtra("chat", c.id).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        nm.notify(c.id.hashCode(), android.app.Notification.Builder(this, "mensajes").setSmallIcon(R.drawable.icono_frente).setContentTitle(if (c.esGrupo) "${f.nombre(m.de)} en ${c.nombre}" else f.nombre(m.de)).setContentText(m.texto).setAutoCancel(true).setContentIntent(p).setWhen(m.a).setShowWhen(true).build())
-    }
+    /** Con la app a la vista basta un sonido; si no, lo cuenta [Notis]. */
+    private fun llego(c: Chat, m: Mensaje) { if (!c.silenciado) { val aqui = f.abierto == c.id; taller.sonar(if (aqui) Sonido.RECIBIR else Sonido.AVISO); taller.vibrar(if (aqui) Toque.LIGERO else Toque.ALERTA) } }
 
     /** La versión 0.4 guardaba los chats en el navegador interno. Se leen una vez, sin red, y se copian. */
     @SuppressLint("SetJavaScriptEnabled")

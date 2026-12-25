@@ -31,6 +31,9 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     var ahora by mutableLongStateOf(System.currentTimeMillis())
     var abierto: String? = null
     var alLlegar: (Chat, Mensaje) -> Unit = { _, _ -> }
+    /** Cambió lo programado: hay que mover la alarma. */
+    var alProgramar: () -> Unit = {}
+    var alAbrir: (String) -> Unit = {}
     private val trabajos = HashMap<String, Job>()
 
     val personajes get() = motor.personajes
@@ -38,7 +41,10 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     @kotlinx.serialization.Serializable private data class Primera(val de: String, val texto: String)
     init {
         // El feed nace con publicaciones que el mismo motor escribió antes; no llevan hora ni cifras.
-        if (vida.publicaciones.isEmpty() && primeras != null) runCatching { Motor.JSON.decodeFromString<List<Primera>>(primeras) }.getOrNull()?.let { l -> vida = vida.copy(publicaciones = l.mapIndexed { i, x -> Publicacion("0-$i", x.de, x.texto, 0) }) }
+        if (primeras != null) runCatching { Motor.JSON.decodeFromString<List<Primera>>(primeras) }.getOrNull()?.let { l ->
+            val todas = l.mapIndexed { i, x -> Publicacion("0-$i", x.de, x.texto, 0) }
+            vida = vida.copy(publicaciones = if (vida.publicaciones.isEmpty()) todas else vida.publicaciones.map { p -> todas.find { it.id == p.id && it.de == p.de }?.let { p.copy(texto = it.texto) } ?: p })
+        }
     }
     private fun nuevoId() = UUID.randomUUID().toString().take(13)
 
@@ -52,7 +58,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     fun titulo(c: Chat) = c.nombre ?: motor.personaje(c.id).name
 
     // ---------------------------------------------------------------- conversaciones
-    fun abrir(id: String) { abierto = id; if (chat(id).sinLeer > 0) cambiarChat(id) { it.copy(sinLeer = 0) }; if (pendientes(chat(id)).isNotEmpty() && fallos[id] == null) contestar(id) }
+    fun abrir(id: String) { abierto = id; alAbrir(id); if (chat(id).sinLeer > 0) cambiarChat(id) { it.copy(sinLeer = 0) }; if (pendientes(chat(id)).isNotEmpty() && fallos[id] == null) contestar(id) }
     fun cerrar(id: String) { if (abierto == id) abierto = null }
 
     /** Devuelve false si el contenido no está permitido (y no se envía). */
@@ -136,6 +142,40 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         }.also { j -> j.invokeOnCompletion { alcance.launch { if (chats[id] != null && fallos[id] == null && pendientes(chat(id)).isNotEmpty()) contestar(id) } } }
     }
 
+    fun sinContestar() = chats.values.filter { pendientes(it).isNotEmpty() }.map { it.id }
+
+    /** Desde segundo plano: intenta otra vez lo que quedó sin respuesta y espera a que termine. */
+    suspend fun ponerseAlDia() { sinContestar().forEach { reintentar(it) }; trabajos.values.toList().forEach { it.join() } }
+
+    /** Le toca escribir primero solo si ya platican, es de día, está despierta, hubo un rato de silencio y no dejó ya dos mensajes sin respuesta. */
+    fun leTocaEscribir(p: Personaje, t: Long): Boolean {
+        val c = chats[p.slug] ?: return false
+        val u = c.ultimo ?: return false
+        if (!p.pareja || !vida.adulto || !vida.ajustes.escribePrimero || c.silenciado || trabajos[p.slug]?.isActive == true) return false
+        if (c.mensajes.none { it.mio } || u.mio || t - u.a < SILENCIO || motor.bloque(p, t)?.kind == "sleep") return false
+        if (java.util.Calendar.getInstance().apply { timeInMillis = t }[java.util.Calendar.HOUR_OF_DAY] !in 9..22) return false
+        if (c.mensajes.any { it.mio && t - it.a < 86_400_000 && motor.crisis(it.texto) }) return false
+        val solos = c.mensajes.takeLastWhile { !it.mio }.filter { !it.esAviso }
+        return solos.zipWithNext().count { (a, b) -> b.a - a.a > SILENCIO / 2 } < 2 // su respuesta y dos veces más; después espera
+    }
+
+    /** Un mensaje que el modelo escribe de verdad. Si el servidor descansa no llega nada y se intenta más tarde. */
+    suspend fun escribirPrimero(t: Long = System.currentTimeMillis()): Boolean {
+        val p = personajes.firstOrNull { leTocaEscribir(it, t) } ?: return false
+        if (vida.escribeEn == 0L) cambiar { it.copy(escribeEn = t + Random.nextLong(0, 90) * 60_000) }
+        if (t < vida.escribeEn) return false
+        val antes = chat(p.slug)
+        val j = alcance.launch {
+            val l = try { servidor.responder(p.slug, vida.perfil.nombre, antes.recuerdos, turnos(antes, p.slug), primero = true) } catch (e: Fallo) { return@launch }
+            if (chat(p.slug).mensajes.size != antes.mensajes.size) return@launch // le escribiste mientras tanto: contesta a eso
+            cambiar { it.copy(escribeEn = System.currentTimeMillis() + Random.nextLong(150, 330) * 60_000) }
+            for (x in l) { val m = Mensaje(nuevoId(), p.slug, x, System.currentTimeMillis()); cambiarChat(p.slug) { it.copy(mensajes = it.mensajes + m, sinLeer = if (abierto != p.slug) it.sinLeer + 1 else 0) }; alLlegar(chat(p.slug), m) }
+        }
+        trabajos[p.slug] = j; j.join()
+        if (pendientes(chat(p.slug)).isNotEmpty()) contestar(p.slug)
+        return chat(p.slug).mensajes.size > antes.mensajes.size
+    }
+
     private fun marcar(id: String, e: Estado) = cambiarChat(id) { c -> c.copy(mensajes = c.mensajes.map { if (it.mio && it.estado < e) it.copy(estado = e) else it }) }
 
     fun editarMensaje(id: String, m: String, f: (Mensaje) -> Mensaje) = cambiarChat(id) { c -> c.copy(mensajes = c.mensajes.map { if (it.id == m) f(it) else it }) }
@@ -192,6 +232,35 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         return Publicado.Si(id)
     }
 
+    // ---------------------------------------------------------------- publicaciones programadas en el perfil de un personaje
+    fun programadas(slug: String) = vida.programadas.filter { it.de == slug }.sortedBy { it.a }
+
+    fun programar(slug: String, texto: String, fotos: List<String>, a: Long): Publicado {
+        val r = motor.revisar(texto)
+        if (r.bloqueado || "sexual" in r.marcas) return Publicado.No
+        if ("crisis" in r.marcas) return Publicado.Ayuda
+        val id = nuevoId()
+        cambiar { it.copy(programadas = it.programadas + Programada(id, slug, texto.trim(), fotos, a)) }
+        alProgramar()
+        return Publicado.Si(id)
+    }
+    fun desprogramar(id: String) { cambiar { v -> v.copy(programadas = v.programadas.filter { it.id != id }) }; alProgramar() }
+
+    fun adelantar(id: String) { val t = System.currentTimeMillis(); cambiar { v -> v.copy(programadas = v.programadas.map { if (it.id == id) it.copy(a = t) else it }) }; publicarDebidas(t) }
+
+    /** Publica lo que ya llegó a su hora, con esa hora, aunque el teléfono estuviera apagado. */
+    fun publicarDebidas(t: Long = System.currentTimeMillis()): List<Publicacion> {
+        val listas = vida.programadas.filter { it.a <= t }.sortedBy { it.a }
+        if (listas.isEmpty()) return emptyList()
+        val nuevas = listas.map { Publicacion(it.id, it.de, it.texto, it.a, it.fotos, potencial = Social.potencial(it.id, Social.seguidoresDe(it.de, vida, t) / 9, it.fotos.size, it.texto)) }
+        cambiar { v -> v.copy(programadas = v.programadas - listas.toSet(), publicaciones = (nuevas.reversed() + v.publicaciones).take(400)) }
+        nuevas.forEach { avisar("publicacion", "${nombre(it.de)} ${queSubio(it)}", it.de, it.id) }
+        ahora = t
+        alProgramar()
+        return nuevas
+    }
+    fun queSubio(p: Publicacion) = when { p.fotos.isEmpty() -> "publicó algo nuevo"; p.fotos.all { it.esVideo } -> if (p.fotos.size == 1) "subió un video" else "subió ${p.fotos.size} videos"; p.fotos.none { it.esVideo } -> if (p.fotos.size == 1) "subió una foto" else "subió ${p.fotos.size} fotos"; else -> "subió fotos y videos" }
+
     /** Comentario real del personaje. Si el servidor descansa, simplemente no comenta nadie. */
     private suspend fun comentar(id: String, slug: String) {
         val p = vida.publicaciones.find { it.id == id } ?: return
@@ -217,7 +286,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         val p = vida.publicaciones.find { it.id == id } ?: return true
         if (p.de != YO) alcance.launch {
             contestando = id
-            val hilo = listOf(Servidor.Turno("character", p.texto, p.a)) + vida.publicaciones.first { it.id == id }.comentarios.map { Servidor.Turno(if (it.de == p.de) "character" else "user", it.texto, it.a) }
+            val hilo = listOf(Servidor.Turno("character", p.texto.ifEmpty { "(${queSubio(p)} a mi perfil)".replace("subió", "subí") }, p.a)) + vida.publicaciones.first { it.id == id }.comentarios.map { Servidor.Turno(if (it.de == p.de) "character" else "user", it.texto, it.a) }
             try { anotar(id, p.de, servidor.responder(p.de, vida.perfil.nombre, emptyList(), hilo).joinToString(" ")) } catch (_: Fallo) {} finally { contestando = null }
         }
         return true
@@ -247,7 +316,9 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     fun vestir(slug: String, f: (Apariencia) -> Apariencia) = cambiar { it.copy(apariencias = it.apariencias + (slug to f(it.apariencias[slug] ?: Apariencia()))) }
     fun restaurar(slug: String) = cambiar { it.copy(apariencias = it.apariencias - slug) }
 
-    fun fotosEnUso(): Set<String> = buildSet {
+    fun fotosEnUso(): Set<String> = enUso().flatMapTo(HashSet()) { if (it.esVideo) listOf(it, it.portada) else listOf(it) }
+    private fun enUso(): Set<String> = buildSet {
+        vida.programadas.forEach { addAll(it.fotos) }
         chats.values.forEach { c -> c.foto?.let(::add); c.mensajes.forEach { addAll(it.fotos) } }
         vida.publicaciones.forEach { addAll(it.fotos) }; vida.apariencias.values.forEach { a -> a.foto?.let(::add); a.portada?.let(::add); addAll(a.galeria) }
         vida.perfil.foto?.let(::add); vida.perfil.portada?.let(::add)
@@ -276,6 +347,9 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     @kotlinx.serialization.Serializable private data class ChatViejo(val messages: List<MensajeViejo> = emptyList(), val memories: List<Recuerdo> = emptyList())
 
     companion object {
+        const val SILENCIO = 90 * 60_000L
+        val String.esVideo get() = endsWith(".mp4")
+        val String.portada get() = "$this.webp"
         const val PIDE_PUBLICACION = "Escribe el texto de tu próxima publicación en FAME: una o dos frases sobre algo concreto de tu día de hoy, para todos tus seguidores. Solo el texto, sin saludarme ni preguntarme nada."
     }
 }
