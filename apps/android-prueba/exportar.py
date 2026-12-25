@@ -94,5 +94,6 @@ nativa = {
     "minor_words": data["minor_words"], "sensitive": [r for _, r in data["sensitive"]],
 }  # fmt: skip
 nativo = raiz.parent / "android" / "app" / "src" / "main" / "assets" / "fame.json"
-nativo.write_text(json.dumps(nativa, ensure_ascii=False) + "\n", encoding="utf-8")
-print(nativo, len(nativo.read_bytes()) // 1024, "KB")
+if nativo.parent.exists():
+    nativo.write_text(json.dumps(nativa, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(nativo, len(nativo.read_bytes()) // 1024, "KB")
