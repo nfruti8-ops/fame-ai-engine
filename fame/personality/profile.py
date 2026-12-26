@@ -35,6 +35,9 @@ class Romance(Strict):
     open: bool
     min_trust: float = Field(ge=0.3, le=1)
     style: str
+    # Solo los usa el servidor de prueba (apps/nube): ya son pareja desde el principio. El motor completo sigue pidiendo edad verificada y confianza.
+    partner: bool = False
+    jealousy: str = ""
 
 
 class Example(Strict):

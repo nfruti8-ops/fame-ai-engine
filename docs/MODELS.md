@@ -5,6 +5,7 @@
 | Uso | Modelo | Licencia | Estado |
 |---|---|---|---|
 | **Principal (CPU)** | Gemma 4 E4B, cuantizado QAT Q4_0 (5.2 GB) | Apache 2.0 | integrado y probado de punta a punta |
+| **Visión** | la pieza oficial del mismo modelo, `gemma-4-E4B-it-mmproj.gguf` (1 GB) | Apache 2.0 | integrada en `apps/nube`; el Test Studio no la usa |
 | **Alternativo (GPU)** | Gemma 4 12B | Apache 2.0 | probado solo en CPU y pocas veces; muy lento sin GPU |
 
 El motor habla con cualquier servidor propio con protocolo OpenAI (llama.cpp, vLLM): cambiar de modelo es cambiar `FAME_LLM_BASE_URL` y `FAME_LLM_MODEL`.

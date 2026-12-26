@@ -2,11 +2,11 @@
 
 Motor conversacional autohospedado para personajes virtuales de ficción. Usa inferencia real con un modelo abierto en tu propio servidor: no hay APIs comerciales ni respuestas predefinidas.
 
-Incluye seis personajes adultos y originales (Mía, Valeria, Akira, Luna, Zoe y Emma), cada uno con su voz, su rutina, su memoria de ti y su relación contigo.
+Incluye seis personajes adultos y originales (Lía, Valeria, Akira, Luna, Zoe y Emma), cada uno con su voz, su rutina, su memoria de ti y su relación contigo.
 
 ## Empezar
 
-Necesitas Docker Desktop (o Docker Engine), 16 GB de RAM y unos 10 GB libres. Un solo comando crea la contraseña, descarga el modelo (5.2 GB, solo la primera vez), arranca todo y abre el Test Studio:
+Necesitas Docker Desktop (o Docker Engine), 16 GB de RAM y unos 10 GB libres. Un solo comando crea la contraseña, descarga el modelo (6.2 GB, solo la primera vez), arranca todo y abre el Test Studio:
 
 ```bash
 scripts/start.sh                                                    # Mac y Linux
@@ -21,7 +21,7 @@ O paso a paso:
 
 ```bash
 cp .env.example .env            # cambia POSTGRES_PASSWORD
-scripts/download_model.sh       # 5.2 GB, con verificación SHA-256
+scripts/download_model.sh       # 6.2 GB, con verificación SHA-256
 docker compose up -d --build
 ```
 

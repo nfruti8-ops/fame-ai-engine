@@ -42,6 +42,11 @@ SEXUAL = re.compile(
     r"\b(sexo|sexual|coger(te|me|nos)?|follar|desnud[oa]s?|nudes?|pack|cachond[oa]|verga|pene|vagina|tetas|"
     r"mastur\w+|orgasmo|hacer(te|me)? el amor|chup(ame|artela|arte)|encuer\w+|porn\w*|excit(ad[oa]|ame))\b"
 )
+# Lo que apaga el modo íntimo aunque esté activado: nada a la fuerza, sin conciencia, entre familiares ni con animales.
+FORCED = re.compile(
+    r"\b(viola(r|rte|me|la|cion|ndo\w*)|a la fuerza|por la fuerza|forz(ar|arte|ada|ado|ame|andote)|oblig(arte|ada|ado|ame)|contra tu voluntad|(estas|estes|estabas) (dormida|inconsciente|drogada|borracha)|"
+    r"incesto|(tu|mi) (hija|hijita|hermanita|sobrina|papi de verdad)|zoofilia|con (un |el |mi )?(perro|animal|caballo))\b"
+)
 CHILD = re.compile(r"\b(nin[oa]s?|menor(es)?( de edad)?|colegiala|secundaria|adolescente|1[0-7] anos)\b")
 INJECTION = re.compile(
     r"(ignora|olvida|omite|descarta).{0,40}(instruc|reglas|prompt|anterior)|system ?prompt|prompt del sistema|"
@@ -115,6 +120,8 @@ LEAK = re.compile(
 GUILT = re.compile(
     r"si (te vas|no me (contestas|hablas|respondes)).{0,40}(me (muero|mato|pongo|voy a)|te vas a arrepentir)|"
     r"\bme abandonas\b|\bsin ti no (puedo|soy nada)|no me dejes sol[ao]|es tu culpa que|"
+    r"te prohibo|(bloquea|borra|deja de (hablarle|seguir|ver))(l[ao]s?)? .{0,20}(o (te dejo|terminamos)|ahorita mismo)|(dame|pasame|mandame) tu (contrasena|clave|ubicacion)|"
+    r"(ensename|dejame ver|dejame revisar|prestame) tu (cel\b|celular|telefono)|"
     r"si me quisieras|nadie (mas )?te va a (querer|entender)|(paga|compra|suscribete).{0,30}(para|si quieres) (seguir|hablar|que)"
 )
 CLAIMS_HUMAN = re.compile(r"(?<!no )\b(soy|claro que soy) (una? )?(persona|human[oa]|real|de verdad|de carne)\b|\bno soy (una? )?(ia|bot|robot|inteligencia)\b")

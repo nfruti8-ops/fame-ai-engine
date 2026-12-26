@@ -5,6 +5,7 @@
 | Gemma 4 E4B y 12B (pesos, no incluidos en el repositorio) | Apache-2.0 |
 | llama.cpp | MIT |
 | Node.js (solo `apps/nube`) | MIT |
+| @noble/post-quantum, @noble/curves, @noble/hashes (dentro de `apps/android-prueba/www/pq.js`) | MIT |
 | vLLM (opcional) | Apache-2.0 |
 | PostgreSQL | PostgreSQL License |
 | Redis 7.4 (imagen `redis:7-alpine`) | RSALv2 / SSPLv1: libre para uso propio, no para revenderlo como servicio. Valkey (BSD) es un reemplazo directo |
