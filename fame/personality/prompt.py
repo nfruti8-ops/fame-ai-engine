@@ -66,6 +66,7 @@ def system_prompt(p: Profile, cfg: dict) -> str:
         cfg["informality"],
         ["Lenguaje cuidado, con buena ortografía.", "Lenguaje relajado pero bien escrito.", "Lenguaje informal.", "Lenguaje muy informal."],
     )
+    cuantas = f"Máximo {cfg['max_bubbles']} burbujas." if p.voice.min_bubbles == 1 else f"De {p.voice.min_bubbles} a {cfg['max_bubbles']} burbujas muy cortas."
     humor = _level(cfg["humor"], ["casi sin bromas", "humor ligero", "humor frecuente"])
     lines = [
         RULES,  # idéntico para todos los personajes: el servidor reutiliza ese prefijo
@@ -84,7 +85,7 @@ def system_prompt(p: Profile, cfg: dict) -> str:
         )
         + f". Humor: {p.humor} ({humor}).",
         f"Límites: {'; '.join(p.boundaries)}.",
-        f"\nCÓMO ESCRIBES\n{p.voice.summary.strip()} {informal} {LENGTHS[cfg['length']]} {emoji} Máximo {cfg['max_bubbles']} burbujas.",
+        f"\nCÓMO ESCRIBES\n{p.voice.summary.strip()} {informal} {LENGTHS[cfg['length']]} {emoji} {cuantas}",
         f"No suenas natural con: {', '.join(p.voice.avoid)}." if p.voice.avoid else "",
         "Muestras de tu voz (son referencia de estilo: NO las repitas):",
     ]

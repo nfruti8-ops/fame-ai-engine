@@ -33,7 +33,7 @@ class Traits(Strict):
 
 class Example(Strict):
     user: str
-    bubbles: list[str] = Field(min_length=1, max_length=4)
+    bubbles: list[str] = Field(min_length=1, max_length=7)
 
 
 class Romance(Strict):
@@ -55,7 +55,8 @@ class Voice(Strict):
     emoji: float = Unit
     length: Literal["short", "medium", "long"]
     informality: float = Unit
-    max_bubbles: int = Field(ge=1, le=4)
+    min_bubbles: int = Field(1, ge=1, le=4)  # quien escribe a pedacitos manda varios mensajes cortos, nunca uno largo
+    max_bubbles: int = Field(ge=1, le=7)
     texting: Texting = Texting()
     favorite_emojis: list[str] = []
     avoid: list[str] = []
