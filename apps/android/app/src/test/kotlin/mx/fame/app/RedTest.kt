@@ -41,7 +41,7 @@ class RedTest {
     @Test fun `lo que me toca llega una sola vez y con nombre`() = con { f ->
         val l = Motor.JSON.decodeFromJsonElement(Novedades.serializer(), muestra("novedades")).avisos; assertTrue(l.isNotEmpty())
         assertEquals(l.size, f.recibir(l).size); assertEquals(0, f.recibir(l).size); assertEquals(l.size, f.vida.avisos.count { it.tipo == "red" })
-        val de = l.first { it.de?.ia == true }.de!!; assertEquals(de.nombre, f.nombre(de.slug)); assertTrue(f.vida.avisos.all { it.ref!!.startsWith("red:") || it.ref!!.startsWith("grupo:") || it.texto.contains("seguirte") })
+        val de = l.first { it.de?.ia == true }.de!!; assertEquals(de.nombre, f.nombre(de.slug)); assertTrue(f.vida.avisos.all { it.ref?.let { r -> r.startsWith("red:") || r.startsWith("grupo:") } ?: (it.de != null) })
     }
 
     @Test fun `alguien de la red puede chatear como cualquier personaje`() = con { f ->

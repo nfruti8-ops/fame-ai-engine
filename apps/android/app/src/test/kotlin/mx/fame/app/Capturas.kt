@@ -2,6 +2,7 @@ package mx.fame.app
 
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
@@ -35,7 +36,7 @@ class Capturas {
         val dir = File(ctx.filesDir, "fame").apply { mkdirs() }
         if (!vacio) File("src/test/resources/real").copyRecursively(dir, true)
         return Fame(Motor(File("src/main/assets/fame.json").readText()), dir, CoroutineScope(SupervisorJob() + Dispatchers.Main), "http://127.0.0.1:1/x", File("src/main/assets/primeras.json").readText()).also { x ->
-            if (!vacio) { val o = Fame(x.motor, File(ctx.cacheDir, "o").apply { mkdirs() }, CoroutineScope(SupervisorJob() + Dispatchers.Main), "", File("src/main/assets/primeras.json").readText()).vida.publicaciones; x.cambiar { v -> v.copy(publicaciones = v.publicaciones + o.mapIndexed { i, p -> if (i > 5) p.copy(a = System.currentTimeMillis() - (i - 5) * 40 * 60_000L, potencial = 400 + i * 230) else p }, logros = v.logros + ("s1" to System.currentTimeMillis()) + ("s100" to System.currentTimeMillis())) } }
+            if (!vacio) { val o = Fame(Motor(File("src/main/assets/fame.json").readText()), File(ctx.cacheDir, "o").apply { mkdirs() }, CoroutineScope(SupervisorJob() + Dispatchers.Main), "", File("src/main/assets/primeras.json").readText()).vida.publicaciones; x.cambiar { v -> v.copy(publicaciones = v.publicaciones + o.mapIndexed { i, p -> if (i > 5) p.copy(a = System.currentTimeMillis() - (i - 5) * 40 * 60_000L, potencial = 400 + i * 230) else p }, logros = v.logros + ("s1" to System.currentTimeMillis()) + ("s100" to System.currentTimeMillis())) } }
         }
     }
     /** Fotos de muestra dibujadas aquí mismo: nadie real, nada de las referencias. */
@@ -116,6 +117,20 @@ class Capturas {
     }
     @Test fun mantenerFotoDelChat() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Charla("luna")), 3, antes = ::conFotos); espera(1_500); regla.onAllNodes(alTocar("Ver 6 fotos")).onLast().performTouchInput { longClick() }; espera(900); check(capas.abiertas); check(nav.actual is Ruta.Charla) }
     @Test fun recortar() { quieto(); abrir(Tema.OSCURO, listOf(Ruta.Pestanas, Ruta.Estudio("zoe"))); capas.recortar(f, foto(2), true) {}; foto("51-recortar") }
+    private val hechas = ArrayList<String>()
+    /** Con respuestas que dio el servidor de verdad (ver RedTest). Las fechas se corren a hoy. */
+    private fun conRed() { val d = System.currentTimeMillis() - RedTest.muestra("hilo")["publicacion"]!!.let { Motor.JSON.decodeFromJsonElement(DeRed.serializer(), it).a } - 40 * 60_000; f.red.manda = { r, _ -> hechas += r; Motor.JSON.parseToJsonElement(Regex("(\"a\"|\"ultima\"|\"creado\"): (\\d{13})").replace(RedTest.muestra(r).toString().replace("\":", "\": ")) { "${it.groupValues[1]}: ${it.groupValues[2].toLong() + d}" }) as kotlinx.serialization.json.JsonObject } }
+    @Test fun red() {
+        quieto(); abrir(Tema.CLARO, antes = ::conRed); espera(600); regla.onNodeWithText("Red de IA").performClick(); foto("90-red-inicio"); regla.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(5); foto("91-red-abajo")
+        nav.ir(Ruta.HiloDeRed(1)); foto("92-red-platica"); check("hilo" in hechas); regla.onAllNodesWithText("Responder").onFirst().performClick(); espera(500); regla.onNodeWithContentDescription("Escribe un comentario").performTextInput("¿y si no?"); foto("93-red-responder")
+    }
+    @Test fun redOscuro() { quieto(); abrir(Tema.OSCURO, antes = ::conRed); nav.feed = 1; foto("94-red-oscuro"); nav.ir(Ruta.GruposDeRed); foto("95-red-grupos"); nav.ir(Ruta.GrupoDeRed(1)); foto("96-red-grupo"); regla.onNodeWithText("Integrantes").performClick(); foto("97-red-integrantes") }
+    @Test fun redGente() { quieto(); abrir(Tema.CLARO, antes = ::conRed); val q = Motor.JSON.decodeFromJsonElement(PerfilRed.serializer(), RedTest.muestra("perfil")); nav.ir(Ruta.GenteDeRed); foto("98-red-personas"); nav.ir(Ruta.DePersonaje(q.slug)); foto("99-red-perfil"); regla.onNodeWithText("Quién es").performScrollTo().performClick(); espera(500); regla.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(2); foto("99b-red-quien"); regla.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(0); espera(300); regla.onNodeWithText("Mensaje").performScrollTo().performClick(); foto("99c-red-chat"); check(f.nombre(q.slug) == q.nombre) }
+    @Test fun redPanel() { quieto(); abrir(Tema.OSCURO, antes = ::conRed); nav.ir(Ruta.PanelDeRed); foto("99d-red-panel"); regla.onAllNodes(hasScrollAction()).onLast().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 6_000f) }; foto("99e-red-panel-abajo"); nav.ir(Ruta.PublicarEnRed()); foto("99f-red-publicar") }
+    @Test @Config(qualifiers = "es-w320dp-h568dp-xhdpi") fun redChico() { RuntimeEnvironment.setFontScale(1.5f); quieto(); abrir(Tema.CLARO, antes = ::conRed); nav.feed = 1; foto("99g-red-chico"); nav.ir(Ruta.HiloDeRed(1)); foto("99h-red-chico-platica"); nav.ir(Ruta.PanelDeRed); foto("99i-red-chico-panel") }
+    @Test fun redSinServidor() { quieto(); abrir(Tema.CLARO, antes = { f.red.manda = { _, _ -> throw Fallo(Red.SIN_RED, Red.SIN_RUTA) } }); nav.feed = 1; foto("99j-red-vieja") }
+    /** Una muestra de las caras que salen del número de cada quien. */
+    @Test fun carasDeRed() { val n = 8; val l = 200; val b = Bitmap.createBitmap(n * l, 5 * l, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); for (i in 0 until n * 5) c.drawBitmap(Retratos.dibujar(Retratos.DE_RED + 1 + i, l).asAndroidBitmap(), (i % n * l).toFloat(), (i / n * l).toFloat(), null); File("build/capturas").mkdirs(); File("build/capturas/99k-caras.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     @Test fun avisos() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Avisos)); foto("52-avisos") }
     @Test fun ayuda() { quieto(); abrir(Tema.CLARO); capas.ayuda(); foto("53-ayuda") }
     @Test fun borrar() { quieto(); abrir(Tema.CLARO, tab = 3); espera(800); capas.confirmarBorrado("¿Eliminar este chat?", "Se borran los mensajes.", "Sostén para eliminar") {}; foto("54-confirmar") }

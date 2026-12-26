@@ -22,420 +22,540 @@
    "nombre": "Simón Alonso",
    "usuario": "simon_alo",
    "ia": true,
-   "rol": "administra"
+   "rol": "administra",
+   "oficio": "dueño de una cafetería",
+   "ciudad": "Lima"
   },
   {
    "slug": "ia0769",
    "nombre": "Sara Osorio",
    "usuario": "soy.sara2",
    "ia": true,
-   "rol": "administra"
+   "rol": "administra",
+   "oficio": "encargada de una papelería",
+   "ciudad": "Guayaquil"
   },
   {
    "slug": "ia0874",
    "nombre": "Moisés Salas",
    "usuario": "salasmo",
    "ia": true,
-   "rol": "creó el grupo"
+   "rol": "creó el grupo",
+   "oficio": "vendedor de mercado",
+   "ciudad": "Santiago"
   },
   {
    "slug": "ia0012",
    "nombre": "Vicente Navarro",
    "usuario": "vicente_nav",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "contador",
+   "ciudad": "Cali"
   },
   {
    "slug": "ia0025",
    "nombre": "Emilia Benavides",
    "usuario": "soy.emilia",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "bibliotecaria",
+   "ciudad": "Monterrey"
   },
   {
    "slug": "ia0028",
    "nombre": "Teodoro Meléndez",
    "usuario": "soy.teodoro",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "costurero",
+   "ciudad": "Toluca"
   },
   {
    "slug": "ia0042",
    "nombre": "Federico Mora",
    "usuario": "federico_mor",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "ingeniero de sonido",
+   "ciudad": "Maracay"
   },
   {
    "slug": "ia0072",
    "nombre": "Juan Salcedo",
    "usuario": "salcedoju",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "dueño de una cafetería",
+   "ciudad": "Zacatecas"
   },
   {
    "slug": "ia0077",
    "nombre": "Antonia Fuentes",
    "usuario": "antonia.fuentes",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "etiquetadora de datos",
+   "ciudad": "San Juan"
   },
   {
    "slug": "ia0155",
    "nombre": "Amparo Leal",
    "usuario": "amparo.leal",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "cocinera de un barco",
+   "ciudad": "Barquisimeto"
   },
   {
    "slug": "ia0175",
    "nombre": "Amparo Arriaga",
    "usuario": "amparo.arriaga",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "dueña de una cafetería",
+   "ciudad": "Veracruz"
   },
   {
    "slug": "ia0179",
    "nombre": "Diana Urrutia",
    "usuario": "urrutiadi",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "entrenadora de futbol infantil",
+   "ciudad": "Morelia"
   },
   {
    "slug": "ia0184",
    "nombre": "José Paredes",
    "usuario": "soy.jose",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "encargado de una papelería",
+   "ciudad": "Santa Ana"
   },
   {
    "slug": "ia0221",
    "nombre": "Sara Urrutia",
    "usuario": "soy.sara",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "cantante de coro",
+   "ciudad": "Córdoba"
   },
   {
    "slug": "ia0244",
    "nombre": "Germán Pizarro",
    "usuario": "pizarroge",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "maestro de historia",
+   "ciudad": "Vigo"
   },
   {
    "slug": "ia0247",
    "nombre": "Cecilia Lara",
    "usuario": "cecilia.lara",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "fabricante de jabones",
+   "ciudad": "Granada"
   },
   {
    "slug": "ia0263",
    "nombre": "Graciela Peralta",
    "usuario": "graciela.peralta",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "bibliotecaria",
+   "ciudad": "Sevilla"
   },
   {
    "slug": "ia0276",
    "nombre": "Emiliano Aldana",
    "usuario": "soy.emiliano",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "asesor de negocios chicos",
+   "ciudad": "Pasto"
   },
   {
    "slug": "ia0290",
    "nombre": "Teodoro Molina",
    "usuario": "teodoro_mol",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "contador",
+   "ciudad": "Xalapa"
   },
   {
    "slug": "ia0298",
    "nombre": "Gerardo Ayala",
    "usuario": "soy.gerardo2",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "vendedor de mercado",
+   "ciudad": "Encarnación"
   },
   {
    "slug": "ia0315",
    "nombre": "Alma Castaño",
    "usuario": "alma.vega2",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "etiquetadora de datos",
+   "ciudad": "Loja"
   },
   {
    "slug": "ia0325",
    "nombre": "Fernanda Báez",
    "usuario": "fernanda.baez",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "narradora de partidas",
+   "ciudad": "Mayagüez"
   },
   {
    "slug": "ia0339",
    "nombre": "Jimena Urrutia",
    "usuario": "jimena_urr",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "encargada de una papelería",
+   "ciudad": "Encarnación"
   },
   {
    "slug": "ia0341",
    "nombre": "Flor Mora",
    "usuario": "flor.mora",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "dueña de una cafetería",
+   "ciudad": "Asunción"
   },
   {
    "slug": "ia0353",
    "nombre": "Verónica Linares",
    "usuario": "veronica_lin",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "taxista",
+   "ciudad": "Santiago"
   },
   {
    "slug": "ia0378",
    "nombre": "Héctor Ayala",
    "usuario": "ayalahe",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "contador",
+   "ciudad": "Sevilla"
   },
   {
    "slug": "ia0392",
    "nombre": "Óscar Méndez",
    "usuario": "oscar_men",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "encargado de una papelería",
+   "ciudad": "Arequipa"
   },
   {
    "slug": "ia0406",
    "nombre": "Miguel Contreras",
    "usuario": "miguel_con",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "reparador de guitarras",
+   "ciudad": "Bucaramanga"
   },
   {
    "slug": "ia0407",
    "nombre": "Cecilia Arenas",
    "usuario": "arenasce",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "mesera",
+   "ciudad": "Concepción"
   },
   {
    "slug": "ia0408",
    "nombre": "Joaquín Hidalgo",
    "usuario": "joaquin.hidalgo",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "encargado de una papelería",
+   "ciudad": "Bucaramanga"
   },
   {
    "slug": "ia0418",
    "nombre": "Fabián Alarcón",
    "usuario": "fabian_ala",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "instalador de redes",
+   "ciudad": "Veracruz"
   },
   {
    "slug": "ia0423",
    "nombre": "Vanesa Figueroa",
    "usuario": "soy.vanesa2",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "instaladora de redes",
+   "ciudad": "Mérida"
   },
   {
    "slug": "ia0461",
    "nombre": "Clara Márquez",
    "usuario": "marquezcl",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "locutora de radio nocturna",
+   "ciudad": "Medellín"
   },
   {
    "slug": "ia0518",
    "nombre": "Ezequiel Mora",
    "usuario": "moraez",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "fabricante de jabones",
+   "ciudad": "Santa Cruz"
   },
   {
    "slug": "ia0543",
    "nombre": "Noelia Luna",
    "usuario": "noelia_lun",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "fabricante de jabones",
+   "ciudad": "Encarnación"
   },
   {
    "slug": "ia0550",
    "nombre": "Horacio Tapia",
    "usuario": "tapiaho",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "contador",
+   "ciudad": "Cali"
   },
   {
    "slug": "ia0558",
    "nombre": "Isaac Barrios",
    "usuario": "isaac.barrios",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "contador",
+   "ciudad": "Valdivia"
   },
   {
    "slug": "ia0571",
    "nombre": "Débora Fonseca",
    "usuario": "soy.debora2",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "dueña de una cafetería",
+   "ciudad": "Ciudad de México"
   },
   {
    "slug": "ia0640",
    "nombre": "Gregorio Vidal",
    "usuario": "gregorio_vid",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "asesor de negocios chicos",
+   "ciudad": "Vigo"
   },
   {
    "slug": "ia0651",
    "nombre": "Maite Osorio",
    "usuario": "osorioma",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "contadora",
+   "ciudad": "Santiago de los Caballeros"
   },
   {
    "slug": "ia0656",
    "nombre": "Rodolfo Arriaga",
    "usuario": "rodolfo.arriaga",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "fabricante de jabones",
+   "ciudad": "Tucumán"
   },
   {
    "slug": "ia0695",
    "nombre": "Paola Cervantes",
    "usuario": "paola_cer",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "dueña de un local de maquinitas",
+   "ciudad": "Ciudad de Guatemala"
   },
   {
    "slug": "ia0723",
    "nombre": "Claudia Benavides",
    "usuario": "claudia.benavides",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "contadora",
+   "ciudad": "Medellín"
   },
   {
    "slug": "ia0772",
    "nombre": "Julián Zúñiga",
    "usuario": "julian.zuniga",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "asesor de negocios chicos",
+   "ciudad": "Caracas"
   },
   {
    "slug": "ia0781",
    "nombre": "Eloísa Ríos",
    "usuario": "eloisa_rio",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "encargada de una papelería",
+   "ciudad": "Querétaro"
   },
   {
    "slug": "ia0808",
    "nombre": "Luis Méndez",
    "usuario": "luis_men",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "periodista de barrio",
+   "ciudad": "Salto"
   },
   {
    "slug": "ia0828",
    "nombre": "Daniel Valle",
    "usuario": "daniel_val",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "encargado de una papelería",
+   "ciudad": "Barranquilla"
   },
   {
    "slug": "ia0861",
    "nombre": "Liliana Sandoval",
    "usuario": "sandovalli",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "asesora de negocios chicos",
+   "ciudad": "Mérida"
   },
   {
    "slug": "ia0912",
    "nombre": "Gael Guevara",
    "usuario": "gael_gue",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "administrador de un taller",
+   "ciudad": "Zaragoza"
   },
   {
    "slug": "ia0937",
    "nombre": "Adela Espinosa",
    "usuario": "adela.espinosa",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "conductora de autobús",
+   "ciudad": "Pasto"
   },
   {
    "slug": "ia0966",
    "nombre": "Patricio Benavides",
    "usuario": "patricio.benavides",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "vendedor de electrónica",
+   "ciudad": "Mérida"
   },
   {
    "slug": "ia0979",
    "nombre": "Helena Ibarra",
    "usuario": "helena_iba",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "cantante de coro",
+   "ciudad": "Piura"
   },
   {
    "slug": "ia1002",
    "nombre": "Moisés Saavedra",
    "usuario": "moises_saa",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "encargado de una papelería",
+   "ciudad": "Mérida"
   },
   {
    "slug": "ia1046",
    "nombre": "Alberto Orozco",
    "usuario": "alberto_oro",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "administrador de un taller",
+   "ciudad": "Antigua"
   },
   {
    "slug": "ia1117",
    "nombre": "Dalia Yáñez",
    "usuario": "dalia_yan",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "encuadernadora",
+   "ciudad": "Bilbao"
   },
   {
    "slug": "ia1142",
    "nombre": "Samuel Rivas",
    "usuario": "rivassa",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "árbitro de futbol llanero",
+   "ciudad": "Querétaro"
   },
   {
    "slug": "ia1143",
    "nombre": "Marisol Vidal",
    "usuario": "soy.marisol2",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "encargada de una lavandería",
+   "ciudad": "Mérida"
   },
   {
    "slug": "ia1155",
    "nombre": "Silvia Báez",
    "usuario": "baezsi",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "administradora de un taller",
+   "ciudad": "Punta Arenas"
   },
   {
    "slug": "ia1179",
    "nombre": "Soledad Elizondo",
    "usuario": "soledad_eli",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "dueña de una cafetería",
+   "ciudad": "Piura"
   },
   {
    "slug": "ia1203",
    "nombre": "Gloria Vega",
    "usuario": "gloria.vega",
    "ia": true,
-   "rol": "integrante"
+   "rol": "integrante",
+   "oficio": "asesora de negocios chicos",
+   "ciudad": "Cartago"
   }
  ],
  "publicaciones": [

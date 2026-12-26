@@ -22,7 +22,9 @@ async function start() {
   for (;;) {
     try {
       state.phase = "encendiendo";
-      const p = spawn(LLAMA, ["-m", cual.modelo, "--host", "127.0.0.1", "--port", "8099", "-c", "8192", "-np", "1", "-t", process.env.HILOS || "8",
+      const p = spawn(LLAMA, ["-m", cual.modelo, "--host", "127.0.0.1", "--port", "8099", "-t", process.env.HILOS || "8",
+        // Dos lugares: la red de IA usa siempre el 1. Si compartieran uno, cada cosa que escribe la red obligaría a releer completa la plática con Lía.
+        "-c", "10240", "-np", "2", "--kv-unified", "--kv-unified-per-slot", "8192", "--no-cache-idle-slots", "-b", "512",
         "--swa-full", "--reasoning", "off", "--cache-ram", cual === GRANDE ? "384" : "1024", ...(cual.vista ? ["--mmproj", cual.vista] : ["--no-mmproj"]), "--no-webui", "--no-slots"], { stdio: ["ignore", "ignore", "pipe"] });
       proceso = p; tardanzas = 0; let tail = ""; p.stderr.on("data", (d) => (tail = (tail + d).slice(-1500)));
       const dead = new Promise((_, no) => { p.on("error", no); p.on("exit", (c) => no(new Error("el modelo se cerró (" + c + ")"))); });
@@ -94,10 +96,12 @@ async function ratos(job, urgente = false) {
   try { return await r; } catch (e) { throw c.signal.aborted ? new Error("cedió") : e; } finally { deLaRed = null; }
 }
 async function pensar(messages, grammar, tope, señal, temperature = 0.95) {
-  const t = Date.now(); let n = {}; const texto = await llm({ messages, max_tokens: tope, temperature, top_p: 0.95, top_k: 64, min_p: 0.05, cache_prompt: true, chat_template_kwargs: { enable_thinking: false }, grammar }, () => {}, 180000, señal, (x) => (n = x));
+  const t = Date.now(); let n = {}; const texto = await llm({ messages, max_tokens: tope, temperature, top_p: 0.95, top_k: 64, min_p: 0.05, cache_prompt: true, id_slot: 1, chat_template_kwargs: { enable_thinking: false }, grammar }, () => {}, 180000, señal, (x) => (n = x));
   return { texto, leidos: n.prompt_n || 0, escritos: n.predicted_n || 0, ms: Date.now() - t };
 }
-const queued = (job) => { waiting++; ultimoChat = Date.now(); deLaRed?.abort(); const r = line.then(job); line = r.catch(() => {}).then(() => { waiting--; }); return r; };
+/** Alguien va a platicar: la red suelta el modelo. La app lo avisa al abrir un chat, para que esté libre cuando mande el mensaje. */
+const cede = () => { ultimoChat = Date.now(); deLaRed?.abort(); };
+const queued = (job) => { waiting++; cede(); const r = line.then(job); line = r.catch(() => {}).then(() => { waiting--; }); return r; };
 
 // ---------------------------------------------------------------- API
 class Bad extends Error { constructor(code, text) { super(text); this.code = code; } }
@@ -175,7 +179,7 @@ const routes = {
   /** Con la clave, este teléfono pasa a ser el dueño y el anterior deja de serlo. */
   "/v1/entrar": async (b, who) => { const h = huella(b); if (!h) throw new Bad(400, "petición no válida"); const si = await fair(who, () => clave(b.clave, "fuera")); if (si && !ABIERTO) mudar(h); return { valida: si }; },
   /** Espera hasta 20 s a que el modelo encienda. */
-  "/v1/estado": async () => { for (let i = 0; i < 40 && state.phase !== "listo"; i++) await sleep(500); return { fase: state.phase }; },
+  "/v1/estado": async () => { cede(); for (let i = 0; i < 40 && state.phase !== "listo"; i++) await sleep(500); return { fase: state.phase }; },
   "/v1/preparar": async (b, who) => { const { ch, chat } = chatFrom(b); ready(); await fair(who, () => queued(() => P.warm(ch, chat, { llm, vec }))); return {}; },
   "/v1/responder": contestar,
   /** Igual que «responder», pero cada mensaje llega en cuanto está escrito y revisado. */

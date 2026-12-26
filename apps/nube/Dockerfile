@@ -5,5 +5,5 @@ COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY servidor.cjs platica.cjs red.cjs poblacion.cjs puerta.cjs datos.js acceso.json /fame/
 COPY www /fame/www
 USER 65534:65534
-ENV NODE_ENV=production
+ENV NODE_ENV=production NODE_OPTIONS=--disable-warning=ExperimentalWarning
 ENTRYPOINT ["node", "/fame/servidor.cjs"]

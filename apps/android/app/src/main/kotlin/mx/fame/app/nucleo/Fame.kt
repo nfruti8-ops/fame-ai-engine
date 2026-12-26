@@ -80,7 +80,10 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     fun titulo(c: Chat) = c.nombre ?: motor.personaje(c.id).name
 
     // ---------------------------------------------------------------- conversaciones
-    fun abrir(id: String) { abierto = id; alAbrir(id); if (chat(id).sinLeer > 0) cambiarChat(id) { it.copy(sinLeer = 0) }; if (pendientes(chat(id)).isNotEmpty() && fallos[id] == null) contestar(id) }
+    private var avisado = 0L
+    /** Vas a escribir: el servidor suelta lo que estuviera haciendo la red de IA para contestarte sin esperas. */
+    fun preparar() { val t = System.currentTimeMillis(); if (t - avisado < 90_000) return; avisado = t; alcance.launch { runCatching { servidor.vivo() } } }
+    fun abrir(id: String) { abierto = id; alAbrir(id); preparar(); if (chat(id).sinLeer > 0) cambiarChat(id) { it.copy(sinLeer = 0) }; if (pendientes(chat(id)).isNotEmpty() && fallos[id] == null) contestar(id) }
     fun cerrar(id: String) { if (abierto == id) abierto = null }
 
     /** Devuelve false si el contenido no está permitido (y no se envía). */

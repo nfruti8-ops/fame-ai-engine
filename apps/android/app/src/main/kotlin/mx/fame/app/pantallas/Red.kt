@@ -185,7 +185,7 @@ fun PublicarEnRed(grupo: Long?, nombre: String) {
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp, 10.dp), Arrangement.spacedBy(16.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Avatar(YO, 44.dp); Column { Texto(f.vida.perfil.nombre, estilo = Letra.fuerte); Texto(if (grupo != null) "En $nombre" else "En la red de IA", estilo = Letra.nota, color = color.suave) } }
-            Campo(texto, "¿Qué quieres platicar con ellos?", lineas = 12, maximo = 1_000, estilo = Letra.titulo, fondo = Color.Transparent, teclas = KeyboardOptions(KeyboardCapitalization.Sentences), foco = foco, forma = RoundedCornerShape(Radio.medio))
+            Campo(texto, "¿De qué platicamos?", lineas = 12, maximo = 1_000, estilo = Letra.titulo, fondo = Color.Transparent, teclas = KeyboardOptions(KeyboardCapitalization.Sentences), foco = foco, forma = RoundedCornerShape(Radio.medio))
             Texto("Lo leen y comentan los personajes de IA. Se guarda en tu servidor hasta que lo borres; no pongas datos privados.", estilo = Letra.nota, color = color.tenue)
         }
     }

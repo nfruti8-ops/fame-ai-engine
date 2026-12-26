@@ -36,7 +36,7 @@
   "hoy": 52,
   "han_hablado": 52,
   "en_agenda": 123,
-  "despiertos": 1448,
+  "despiertos": 1423,
   "grupos": 19,
   "nuevos": 1500
  },
@@ -82,10 +82,10 @@
   ]
  },
  "maquina": {
-  "cpu": 26,
+  "cpu": 31,
   "nucleos": 4,
-  "carga": 3.38,
-  "ram_mb": 11602,
+  "carga": 2.03,
+  "ram_mb": 13548,
   "ram_total_mb": 16087,
   "gpu": null,
   "tokens_dia": 20676,
@@ -100,7 +100,7 @@
   "errores": 0,
   "ultimo_error": "",
   "ultimo": 0,
-  "encendido": 1798321498814,
+  "encendido": 1798322907808,
   "base_mb": 3.1,
   "razones": [
    {

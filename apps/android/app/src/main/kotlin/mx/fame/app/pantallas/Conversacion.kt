@@ -131,7 +131,7 @@ fun Conversacion(id: String) {
     val foco = remember { FocusRequester() }; val enfoque = LocalFocusManager.current; val lista = rememberLazyListState()
     val abri = remember { System.currentTimeMillis() }
     DisposableEffect(id) { f.abrir(id); onDispose { f.cerrar(id) } }
-    LaunchedEffect(Unit) { snapshotFlow { texto.text.toString() }.collectLatest { kotlinx.coroutines.delay(400); if (edita == null && f.chats[id] != null && f.chat(id).borrador != it) f.cambiarChat(id) { x -> x.copy(borrador = it) } } }
+    LaunchedEffect(Unit) { snapshotFlow { texto.text.toString() }.collectLatest { if (it.isNotEmpty()) f.preparar(); kotlinx.coroutines.delay(400); if (edita == null && f.chats[id] != null && f.chat(id).borrador != it) f.cambiarChat(id) { x -> x.copy(borrador = it) } } }
     BackHandler(teclado || elegidos.isNotEmpty() || busca) { when { teclado -> { teclado = false; enfoque.clearFocus() }; elegidos.isNotEmpty() -> elegidos.clear(); else -> busca = false } }
     LaunchedEffect(c.mensajes.size) { if (c.mensajes.lastOrNull()?.mio == true || lista.firstVisibleItemIndex < 3) lista.animateScrollToItem(0) }
 
