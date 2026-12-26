@@ -2,7 +2,8 @@
 
 | Componente | Licencia |
 |---|---|
-| Gemma 4 E4B y 12B (pesos, no incluidos en el repositorio) | Apache-2.0 |
+| Gemma 4 E4B, 26B-A4B y 12B (pesos, no incluidos en el repositorio) | Apache-2.0 |
+| multilingual-e5-small (pesos, no incluidos en el repositorio) | MIT |
 | llama.cpp | MIT |
 | Node.js (solo `apps/nube`) | MIT |
 | @noble/post-quantum, @noble/curves, @noble/hashes (dentro de `apps/android-prueba/www/pq.js`) | MIT |

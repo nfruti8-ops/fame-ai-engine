@@ -9,7 +9,7 @@ enum class Clase(val clave: String, val titulo: String) {
     companion object { fun de(r: Recuerdo) = entries.find { it.clave == r.tipo } ?: Memoria.clasificar(r) }
 }
 
-/** Ordena, junta y corrige recuerdos con reglas. Busca por palabras y raíces, no por significado: este servidor no tiene un modelo de vectores. */
+/** Ordena, junta y corrige recuerdos con reglas. En la app se busca por palabras; por significado busca el servidor, al contestar. */
 object Memoria {
     const val TOPE = 300
     private val GUSTO = Regex("\\b(me (encanta|fascina|choca|gusta|gustan|encantan)|(?<!te )(odio|adoro|amo)|favorit[oa]s?|prefiero)\\b")

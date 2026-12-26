@@ -163,27 +163,30 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
                 if (turno.isEmpty()) marcar(id, Estado.LEIDO)
                 else mios.flatMap { it.fotos }.let { l -> if (l.any { it !in vida.miradas }) { mirando[id] = true; try { mios.forEach { mirar(it.fotos) } } finally { mirando.remove(id) } } }
                 for (slug in turno) {
-                    var burbujas: List<String>
                     var vueltas = 0
-                    var c: Chat
-                    var antes: Int
-                    do { // si escribe más mientras el personaje piensa, se contesta a todo junto
-                        c = chat(id)
-                        antes = c.mensajes.count { it.mio }
+                    do { // si escribe más antes de que llegue el primer mensaje, se contesta a todo junto
+                        val c = chat(id)
+                        val van = pendientes(c).map { it.id }.toSet()
+                        val antes = c.mensajes.count { it.mio }
+                        var salieron = 0; var ultima = 0L
+                        fun cambio() = !c.esGrupo && salieron == 0 && vueltas < 2 && chat(id).mensajes.count { it.mio } != antes
                         if (vueltas > 0) pendientes(c).forEach { mirar(it.fotos) }
-                        burbujas = servidor.responder(slug, vida.perfil.nombre, c.recuerdos, turnos(c, slug), x = contexto(c)) {
-                            conectando.remove(id); marcar(id, Estado.ENVIADO); escribiendo[id] = slug
-                        }
-                    } while (!c.esGrupo && chat(id).mensajes.count { it.mio } != antes && ++vueltas < 3)
-                    marcar(id, Estado.LEIDO)
-                    for ((i, t) in burbujas.withIndex()) {
-                        if (i > 0) { escribiendo[id] = slug; delay(minOf(2_200L, 450L + t.length * 30)) }
+                        val r = servidor.responder(slug, vida.perfil.nombre, c.recuerdos, turnos(c, slug), x = contexto(c), alBurbuja = { t ->
+                            if (!cambio()) {
+                                if (salieron++ == 0) marcar(id, Estado.LEIDO, van)
+                                else { escribiendo[id] = slug; delay((minOf(2_200L, 450L + t.length * 30) - (System.currentTimeMillis() - ultima)).coerceAtLeast(0)) }
+                                ultima = System.currentTimeMillis(); escribiendo.remove(id)
+                                val m = Mensaje(nuevoId(), slug, t, System.currentTimeMillis())
+                                val lejos = abierto != id
+                                cambiarChat(id) { it.copy(mensajes = it.mensajes + m, sinLeer = if (lejos) it.sinLeer + 1 else 0) }
+                                alLlegar(chat(id), m); escribiendo[id] = slug // puede venir otro
+                            }
+                        }) { conectando.remove(id); marcar(id, Estado.ENVIADO); escribiendo[id] = slug }
                         escribiendo.remove(id)
-                        val m = Mensaje(nuevoId(), slug, t, System.currentTimeMillis())
-                        val lejos = abierto != id
-                        cambiarChat(id) { it.copy(mensajes = it.mensajes + m, sinLeer = if (lejos) it.sinLeer + 1 else 0) }
-                        alLlegar(chat(id), m)
-                    }
+                        val otraVez = cambio()
+                        if (!otraVez && !c.esGrupo) quedar(id, r)
+                        vueltas++
+                    } while (otraVez)
                 }
             } catch (e: CancellationException) { throw e } catch (e: Fallo) {
                 fallos[id] = e.message!!; if (e.codigo == 403) ajeno = true
@@ -192,6 +195,9 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
             resumirSiHaceFalta(id)
         }.also { j -> j.invokeOnCompletion { alcance.launch { if (chats[id] != null && fallos[id] == null && pendientes(chat(id)).isNotEmpty()) contestar(id) } } }
     }
+
+    /** Lo que sintió y si lo íntimo quedó en pausa, para el siguiente mensaje. */
+    private fun quedar(id: String, r: Servidor.Respuesta) = cambiarChat(id) { it.copy(siente = r.siente?.let { e -> Sentir(e, System.currentTimeMillis()) } ?: it.siente, pausa = r.pausa ?: it.pausa) }
 
     /** Para la conversación por voz: espera a que termine de contestar y devuelve lo nuevo. */
     suspend fun esperarRespuesta(id: String, desde: Int): List<Mensaje> { trabajos[id]?.join(); return chat(id).mensajes.drop(desde).filter { !it.mio } }
@@ -227,7 +233,8 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
             if (chat(p.slug).mensajes.size != antes.mensajes.size) return@launch // le escribiste mientras tanto: contesta a eso
             cambiar { it.copy(escribeEn = System.currentTimeMillis() + Random.nextLong(150, 330) * 60_000, iniciativas = (it.iniciativas + System.currentTimeMillis()).takeLast(40)) }
             if (plan != null) cambiarChat(p.slug) { c -> c.copy(recuerdos = c.recuerdos.map { if (it.text == plan.text && it.at == plan.at) it.copy(seguido = true) else it }) }
-            for (x in l) { val m = Mensaje(nuevoId(), p.slug, x, System.currentTimeMillis()); cambiarChat(p.slug) { it.copy(mensajes = it.mensajes + m, sinLeer = if (abierto != p.slug) it.sinLeer + 1 else 0) }; alLlegar(chat(p.slug), m) }
+            quedar(p.slug, l)
+            for (x in l.burbujas) { val m = Mensaje(nuevoId(), p.slug, x, System.currentTimeMillis()); cambiarChat(p.slug) { it.copy(mensajes = it.mensajes + m, sinLeer = if (abierto != p.slug) it.sinLeer + 1 else 0) }; alLlegar(chat(p.slug), m) }
         }
         trabajos[p.slug] = j; j.join()
         if (pendientes(chat(p.slug)).isNotEmpty()) contestar(p.slug)
@@ -238,12 +245,13 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     fun esPareja(id: String) = !chat(id).esGrupo && motor.existe(id) && motor.personaje(id).pareja
     fun enHorario(i: Iniciativa, hora: Int) = if (i.desde == i.hasta) true else if (i.desde < i.hasta) hora in i.desde until i.hasta else hora >= i.desde || hora < i.hasta
 
-    /** Lo que el servidor necesita saber para que conteste con su ánimo y a tu gusto. En grupos y con otros personajes solo van los temas a evitar. */
+    /** Lo que el servidor necesita saber para que conteste con su ánimo y a tu gusto. En grupos solo van los temas a evitar. */
     fun contexto(c: Chat, motivo: String? = null, plan: String = "", t: Long = System.currentTimeMillis()): Servidor.Contexto {
         val k = vida.ajustes.trato
-        if (!esPareja(c.id)) return Servidor.Contexto(evitar = k.evitar, motivo = motivo, plan = plan)
+        val clave = if (vida.adulto && !c.esGrupo) vida.clave else ""
+        if (!esPareja(c.id)) return Servidor.Contexto(evitar = k.evitar, clave = clave, motivo = motivo, plan = plan, siente = if (c.esGrupo) null else c.siente, pausa = c.pausa)
         val animo = Rasgo.entries.associate { it.clave to if (k.animoActivo || it == Rasgo.CELOS && k.celos == 0) Emociones.nivel(c.animo ?: Animo(), it, k.celos, t) else 1 }.filterValues { it != 1 }
-        return Servidor.Contexto(animo, mapOf("coqueteo" to k.coqueteo, "romance" to k.romance, "sensual" to k.sensual, "lenguaje" to k.lenguaje).filterValues { it != 1 }, k.evitar, if (vida.adulto) vida.clave else "", propuestas[c.id]?.que?.clave, motivo, plan)
+        return Servidor.Contexto(animo, mapOf("coqueteo" to k.coqueteo, "romance" to k.romance, "sensual" to k.sensual, "lenguaje" to k.lenguaje).filterValues { it != 1 }, k.evitar, clave, propuestas[c.id]?.que?.clave, motivo, plan, c.siente, c.pausa)
     }
 
     /** De qué te va a escribir. Un plan tuyo que ya llegó va antes que todo lo demás. */
@@ -332,7 +340,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     fun quitarRecordatorio(id: String) { cambiar { v -> v.copy(recordatorios = v.recordatorios.filter { it.id != id }) }; alProgramar() }
     fun proximaAlarma() = (vida.programadas.map { it.a } + vida.recordatorios.map { it.a }).minOrNull()
 
-    private fun marcar(id: String, e: Estado) = cambiarChat(id) { c -> c.copy(mensajes = c.mensajes.map { if (it.mio && it.estado < e) it.copy(estado = e) else it }) }
+    private fun marcar(id: String, e: Estado, solo: Set<String>? = null) = cambiarChat(id) { c -> c.copy(mensajes = c.mensajes.map { if (it.mio && it.estado < e && (solo == null || it.id in solo)) it.copy(estado = e) else it }) }
 
     fun editarMensaje(id: String, m: String, f: (Mensaje) -> Mensaje) = cambiarChat(id) { c -> c.copy(mensajes = c.mensajes.map { if (it.id == m) f(it) else it }) }
     fun borrarMensajes(id: String, ids: Set<String>) = cambiarChat(id) { c -> c.copy(mensajes = c.mensajes.filter { it.id !in ids }, mensajeFijado = c.mensajeFijado?.takeIf { it !in ids }) }
@@ -360,7 +368,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         alcance.launch {
             try {
                 val previas = vida.publicaciones.filter { it.de == slug }.take(3).joinToString(" ") { "«${it.texto.take(90)}»" }
-                val t = servidor.responder(slug, "", emptyList(), listOf(Servidor.Turno("user", PIDE_PUBLICACION + if (previas.isEmpty()) "" else " No repitas lo que ya publicaste: $previas", System.currentTimeMillis())))
+                val t = servidor.responder(slug, "", emptyList(), listOf(Servidor.Turno("user", PIDE_PUBLICACION + if (previas.isEmpty()) "" else " No repitas lo que ya publicaste: $previas", System.currentTimeMillis()))).burbujas
                 val id = nuevoId()
                 val p = Publicacion(id, slug, t.joinToString(" "), System.currentTimeMillis(), potencial = Social.potencial(id, Social.seguidoresDe(slug, vida, ahora) / 9, 0, t.first()))
                 cambiar { it.copy(publicaciones = (listOf(p) + it.publicaciones).take(400)) }
@@ -430,7 +438,8 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
             val l = try { mirar(p.fotos); servidor.responder(x.slug, vida.perfil.nombre, antes.recuerdos, turnos(antes, x.slug), primero = true, x = contexto(antes, "viral", (p.texto.take(140) + (visto(p.fotos)?.let { " (se ve ${it.seVe})" } ?: "")).trim())) } catch (e: Fallo) { cambiar { it.copy(fanEn = System.currentTimeMillis() + 5 * 60_000) }; return@launch }
             if (chat(x.slug).mensajes.size != antes.mensajes.size) return@launch
             val a = System.currentTimeMillis(); cambiar { v -> v.copy(fanEn = a + Random.nextLong(3, 13) * 60_000, fans = (v.fans + ("${p.id}:${x.slug}" to a)).entries.sortedByDescending { it.value }.take(200).associate { it.key to it.value }) }
-            for (b in l) { val m = Mensaje(nuevoId(), x.slug, b, System.currentTimeMillis()); cambiarChat(x.slug) { it.copy(mensajes = it.mensajes + m, sinLeer = if (abierto != x.slug) it.sinLeer + 1 else 0) }; alLlegar(chat(x.slug), m) }
+            quedar(x.slug, l)
+            for (b in l.burbujas) { val m = Mensaje(nuevoId(), x.slug, b, System.currentTimeMillis()); cambiarChat(x.slug) { it.copy(mensajes = it.mensajes + m, sinLeer = if (abierto != x.slug) it.sinLeer + 1 else 0) }; alLlegar(chat(x.slug), m) }
         }
         trabajos[x.slug] = j; j.join()
         if (pendientes(chat(x.slug)).isNotEmpty()) contestar(x.slug)
@@ -475,7 +484,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
             val sin = if (p.fotos.isEmpty() || vio != null) "" else " (${queSubio(p).removePrefix("subió ")}, sin que puedas ver qué hay)"
             val que = (if (p.texto.isEmpty()) "" else ": «${p.texto.take(400)}»") + sin
             val otros = p.comentarios.filter { it.de != YO }.takeLast(3).joinToString(" ") { "«${it.texto.take(70)}»" }
-            val t = servidor.responder(slug, vida.perfil.nombre, emptyList(), listOf(Servidor.Turno("user", "${vida.perfil.nombre} publicó en FAME$que. ${if (vida.ajustes.viral) "La publicación se hizo viral. " else ""}Escribe tu comentario público en su publicación: una sola frase corta.${if (otros.isEmpty()) "" else " Ya le comentaron $otros: di algo distinto."}", System.currentTimeMillis(), vio)))
+            val t = servidor.responder(slug, vida.perfil.nombre, emptyList(), listOf(Servidor.Turno("user", "${vida.perfil.nombre} publicó en FAME$que. ${if (vida.ajustes.viral) "La publicación se hizo viral. " else ""}Escribe tu comentario público en su publicación: una sola frase corta.${if (otros.isEmpty()) "" else " Ya le comentaron $otros: di algo distinto."}", System.currentTimeMillis(), vio))).burbujas
             anotar(id, slug, t.joinToString(" ")); return true
         } catch (e: Fallo) { return e.codigo in setOf(400, 404, 409, 422, 502) }
     }
@@ -498,7 +507,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
             contestando = id
             try { mirar(p.fotos) } catch (_: Fallo) {}
             val hilo = listOf(Servidor.Turno("character", (p.texto + if (p.fotos.isEmpty()) "" else " (${queSubio(p)} a mi perfil${visto(p.fotos)?.let { v -> "; se ve " + v.seVe } ?: ""})".replace("subió", "subí")).trim().take(700), p.a)) + vida.publicaciones.first { it.id == id }.comentarios.map { Servidor.Turno(if (it.de == p.de) "character" else "user", it.texto, it.a) }
-            try { anotar(id, p.de, servidor.responder(p.de, vida.perfil.nombre, emptyList(), hilo).joinToString(" ")) } catch (_: Fallo) {} finally { contestando = null }
+            try { anotar(id, p.de, servidor.responder(p.de, vida.perfil.nombre, emptyList(), hilo).burbujas.joinToString(" ")) } catch (_: Fallo) {} finally { contestando = null }
         }
         return true
     }

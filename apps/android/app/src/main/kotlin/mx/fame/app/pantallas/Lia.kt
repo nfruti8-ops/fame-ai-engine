@@ -75,14 +75,14 @@ private fun PantallaTrato() {
             Nivel("Coqueteo", k.coqueteo, tres) { v -> pon { it.copy(coqueteo = v) } }
             Nivel("Romance", k.romance, tres) { v -> pon { it.copy(romance = v) } }
             Nivel("Groserías", k.lenguaje, listOf(0 to "Ninguna", 1 to "Normal", 2 to "Con confianza")) { v -> pon { it.copy(lenguaje = v) } }
-            RenglonInterruptor("Atrevida", k.sensual == 2, "Insinuaciones y doble sentido, sin nada explícito", Ico.CHISPA) { v -> pon { it.copy(sensual = if (v) 2 else 1) } }
+            RenglonInterruptor("Atrevida", k.sensual == 2, "Más insinuaciones y doble sentido", Ico.CHISPA) { v -> pon { it.copy(sensual = if (v) 2 else 1) } }
         }
         Nota("Sus celos son en juego: nunca te controla, amenaza ni te hace sentir culpa.")
         Grupo("Modo íntimo") {
             val si = f.vida.clave.isNotEmpty()
-            RenglonInterruptor("Conversación sexual explícita", si, if (si) "Activado. Tócalo para apagarlo" else "Solo mayores de edad y con tu clave", Ico.CANDADO) { v -> if (v) capas.pedirClave() else { f.apagarIntimo(); capas.avisar(Ico.CANDADO, "Modo íntimo apagado") } }
+            RenglonInterruptor("Conversación íntima", si, if (si) "Activado. Tócalo para apagarlo" else "Solo mayores de edad y con tu clave", Ico.CANDADO) { v -> if (v) capas.pedirClave() else { f.apagarIntimo(); capas.avisar(Ico.CANDADO, "Modo íntimo apagado") } }
         }
-        Nota("Solo en el chat con ${p.name} y solo con palabras, sin imágenes. Se apaga si alguien dice ser menor de edad, y nunca acepta menores ni nada a la fuerza. Mientras está activado, la pantalla bloqueada no muestra lo que te escribe.")
+        Nota("En los chats con cada personaje, a su manera, solo con palabras y sin describir nada gráfico. Si dices que no quieres seguir, para en ese momento. Se apaga si alguien dice ser menor de edad, y nunca acepta menores ni nada a la fuerza. Mientras está activado, la pantalla bloqueada no muestra lo que te escribe.")
         Grupo("Temas que no quieres tocar") {
             k.evitar.forEach { x -> Renglon(x, icono = Ico.CAMPANA_NO) { BotonRedondo(Ico.CERRAR, "Quitar $x", tam = 36.dp, fondo = color.hundida) { pon { it.copy(evitar = it.evitar - x) } } } }
             if (k.evitar.size < 8) { val e = rememberTextFieldState(); fun sumar() { val x = e.text.trim().toString(); if (x.isNotEmpty() && x !in k.evitar) pon { it.copy(evitar = it.evitar + x) }; e.edit { replace(0, length, "") } }
@@ -109,7 +109,7 @@ fun Capas.pedirEntrada() = hoja("Tu servidor") { c ->
 /** La clave viaja cifrada y la revisa el servidor; la app no sabe cuál es la buena. */
 fun Capas.pedirClave() = hoja("Modo íntimo") { c ->
     val f = LocalFame.current; val s = rememberCoroutineScope(); val clave = rememberTextFieldState(); var mayor by remember { mutableStateOf(false) }; var ocupado by remember { mutableStateOf(false) }; var falla by remember { mutableStateOf<String?>(null) }
-    CuerpoHoja("Modo íntimo", "Conversaciones sexuales explícitas, solo entre personas adultas.") {
+    CuerpoHoja("Modo íntimo", "Conversaciones íntimas, solo entre personas adultas.") {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Campo(clave, "Tu clave", icono = Ico.CANDADO, maximo = 60, fondo = color.hundida, teclas = KeyboardOptions(KeyboardCapitalization.Characters, autoCorrectEnabled = false))
             Grupo { RenglonInterruptor("Tengo 18 años o más", mayor) { mayor = it } }

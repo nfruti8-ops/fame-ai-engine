@@ -91,7 +91,7 @@ class Capturas {
     @Test fun liaCore() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.DeLia("core")), antes = ::conLia); foto("70-lia-core"); nav.ir(Ruta.DeLia("trato")); foto("71-lia-trato"); nav.ir(Ruta.DeLia("animo")); foto("72-lia-animo"); nav.ir(Ruta.DeLia("iniciativa")); foto("73-lia-iniciativa") }
     @Test fun liaCoreOscuro() { quieto(); abrir(Tema.OSCURO, listOf(Ruta.Pestanas, Ruta.DeLia("tareas")), antes = ::conLia); foto("74-lia-tareas"); nav.ir(Ruta.DeInforme("i")); foto("75-lia-informe"); nav.ir(Ruta.Recuerdos("mia")); foto("76-lia-recuerdos"); nav.ir(Ruta.DeLia("voz")); foto("77-lia-voz") }
     @Test fun liaClave() {
-        quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.DeLia("trato")), antes = ::conLia); espera(900); regla.onNodeWithContentDescription("Conversación sexual explícita").performScrollTo().performClick(); espera(900); regla.onNodeWithContentDescription("Tu clave").performTextInput("algo"); espera(300); foto("78-lia-clave")
+        quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.DeLia("trato")), antes = ::conLia); espera(900); regla.onNodeWithContentDescription("Conversación íntima").performScrollTo().performClick(); espera(900); regla.onNodeWithContentDescription("Tu clave").performTextInput("algo"); espera(300); foto("78-lia-clave")
         regla.onNodeWithText("Activar").performClick(); espera(600); check(f.vida.clave.isEmpty()) // falta decir que es mayor de edad
     }
     @Test fun liaTarea() {

@@ -387,5 +387,7 @@
     return (j.puntos || []).filter((p) => { const m = sosten(p); return m.length && cifras(p).every((n) => nums.has(n)) && m.filter((w) => raices.has(w)).length >= m.length * 0.5 && !SENSITIVE.some(([, r]) => has(r, fold(p))); });
   }
 
-  G.Motor = { mirar, investigar, resumir, respaldado, limpiar, MOTIVOS: Object.keys(MOTIVOS), asksAboutSelf, reply, open, warm, inspectInput, isCrisis, remember, build, parsePlan, life, fold, missesToldFact, inspectOutput, stylize, characters: D.characters, card: D.crisis_card };
+  /** Piezas que comparte el motor de plática del servidor (apps/nube/platica.cjs). */
+  const util = { D, R, has, first, norm, words, terms, expand, neutralize, minor, tidy, life, local, hints, GLOSSARY, EMOJI, MOTIVOS, puedeIntimo, askedLately, ANIMO, TRATO, elegidas, fold };
+  G.Motor = { util, mirar, investigar, resumir, respaldado, limpiar, MOTIVOS: Object.keys(MOTIVOS), asksAboutSelf, reply, open, warm, inspectInput, isCrisis, remember, build, parsePlan, life, fold, missesToldFact, inspectOutput, stylize, characters: D.characters, card: D.crisis_card };
 })(globalThis);

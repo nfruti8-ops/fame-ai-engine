@@ -66,6 +66,9 @@ data class Recuerdo(
 )
 
 @Serializable
+data class Sentir(val e: String, val a: Long)
+
+@Serializable
 data class Chat(
     val id: String,
     val miembros: List<String>,
@@ -84,6 +87,10 @@ data class Chat(
     val soloSiMenciono: Boolean = false,
     /** Cómo se siente, si es tu pareja. */
     val animo: Animo? = null,
+    /** Qué sintió el personaje con lo último que le dijiste, según el propio modelo. Se le devuelve para que su ánimo tenga continuidad. */
+    val siente: Sentir? = null,
+    /** Pediste parar lo íntimo: no lo retoma hasta que tú lo hagas. */
+    val pausa: Boolean = false,
     /** Hasta qué fecha ya se resumió la plática. */
     val resumidoHasta: Long = 0,
 ) {

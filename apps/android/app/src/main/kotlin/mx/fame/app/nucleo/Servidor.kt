@@ -9,8 +9,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -24,7 +26,7 @@ import mx.fame.app.lia.Informe
 
 class Fallo(message: String, val codigo: Int = 0) : Exception(message)
 
-/** Cliente del servidor que ya existe (`apps/nube`). Rutas: estado, entrar, responder, escribir, clave, investigar y resumir. */
+/** Cliente del servidor que ya existe (`apps/nube`). Rutas: estado, entrar, charla, responder, escribir, clave, investigar y resumir. */
 class Servidor(private val donde: String, private val guardada: () -> Conexion?, private val guardar: (Conexion) -> Unit, private val pase: () -> String = { "" }) {
     private var enlace: Pair<String, Sesion>? = null
     private val conectar = Mutex()
@@ -66,12 +68,39 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
     } catch (e: IOException) { null } catch (e: java.security.GeneralSecurityException) { null } catch (e: IllegalArgumentException) { null }
 
     private suspend fun pedir(ruta: String, cuerpo: JsonObject): JsonObject {
-        val t = JsonObject(cuerpo + ("pase" to kotlinx.serialization.json.JsonPrimitive(pase()))).toString()
+        val t = JsonObject(cuerpo + ("pase" to JsonPrimitive(pase()))).toString()
         // Si falla, el servidor pudo cambiar de dirección o de llave: la busca otra vez.
         val j = intentar(ruta, t) ?: run { enlace = null; intentar(ruta, t) } ?: run { enlace = null; throw Fallo(DESCANSAN) }
+        return abrir(j)
+    }
+    private fun abrir(j: JsonObject): JsonObject {
         val estado = j.getValue("estado").jsonPrimitive.int
         if (estado == 200) return j.getValue("cuerpo").jsonObject
         throw Fallo(if (estado == 502) "No pude contestar esta vez." else j["cuerpo"]?.jsonObject?.get("error")?.jsonPrimitive?.content ?: "Algo falló.", estado)
+    }
+
+    private var sinCharla = false // el servidor aún no tiene la ruta que entrega mensaje por mensaje
+    /**
+     * Cada mensaje llega en cuanto está escrito, en su propio renglón cifrado y atado a su lugar: ni se pueden cambiar de orden ni cortar sin que se note.
+     * null si la conexión falló antes del primero; si falla después, lanza: no se vuelve a pedir lo que ya se vio.
+     */
+    private suspend fun charlar(cuerpo: JsonObject, alBurbuja: suspend (String) -> Unit): JsonObject? {
+        val ruta = "/v1/charla"; var n = 0
+        val t = JsonObject(cuerpo + ("pase" to JsonPrimitive(pase()))).toString()
+        try {
+            val (url, ses) = enlace(); val p = withContext(Dispatchers.IO) { ses.pedir(t, ruta) }
+            val c = withContext(Dispatchers.IO) { (URL(url + ruta).openConnection() as HttpURLConnection).apply { connectTimeout = 15_000; readTimeout = 280_000; instanceFollowRedirects = false; requestMethod = "POST"; doOutput = true; setRequestProperty("Content-Type", "text/plain"); outputStream.use { it.write(p.datos.toByteArray()) } } }
+            try {
+                val estado = withContext(Dispatchers.IO) { c.responseCode }
+                if (estado == 404) { sinCharla = true; return null }; if (estado != 200) return null
+                val r = c.inputStream.bufferedReader()
+                while (true) {
+                    val l = withContext(Dispatchers.IO) { r.readLine() } ?: throw IOException("incompleto")
+                    val j = Motor.JSON.parseToJsonElement(ses.leer(l, ruta, "${p.id}|$n")).jsonObject; n++
+                    j["burbuja"]?.let { alBurbuja(it.jsonPrimitive.content) } ?: return j
+                }
+            } finally { withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { c.disconnect() } }
+        } catch (e: IOException) { if (n > 0) throw Fallo(DESCANSAN); return null } catch (e: java.security.GeneralSecurityException) { if (n > 0) throw Fallo(DESCANSAN); return null } catch (e: IllegalArgumentException) { if (n > 0) throw Fallo(DESCANSAN); return null }
     }
 
     private suspend fun despertar() {
@@ -88,7 +117,10 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
     class Turno(val rol: String, val texto: String, val a: Long, val vio: Mirada? = null)
 
     /** Cómo anda el personaje y cómo quieres que te trate. El servidor revisa cada valor. */
-    class Contexto(val animo: Map<String, Int> = emptyMap(), val trato: Map<String, Int> = emptyMap(), val evitar: List<String> = emptyList(), val clave: String = "", val tarea: String? = null, val motivo: String? = null, val plan: String = "")
+    class Contexto(val animo: Map<String, Int> = emptyMap(), val trato: Map<String, Int> = emptyMap(), val evitar: List<String> = emptyList(), val clave: String = "", val tarea: String? = null, val motivo: String? = null, val plan: String = "", val siente: Sentir? = null, val pausa: Boolean = false)
+
+    /** Lo que dijo y cómo quedó: qué sintió y si lo íntimo está en pausa (null si el servidor todavía es el anterior). */
+    class Respuesta(val burbujas: List<String>, val siente: String? = null, val pausa: Boolean? = null)
 
     /** Despierta al servidor, pregunta y, si justo se estaba encendiendo, espera y vuelve a preguntar. */
     private suspend fun conServidor(ruta: String, cuerpo: JsonObject, alEmpezar: () -> Unit = {}): JsonObject = turno.withLock {
@@ -113,7 +145,7 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
     private fun kotlinx.serialization.json.JsonObjectBuilder.mensajes(l: List<Turno>) = putJsonArray("mensajes") { l.forEach { addJsonObject { put("role", it.rol); put("text", it.texto); put("at", it.a); it.vio?.let { v -> put("visto", v.seVe.take(1_500)); if (v.menores) put("menores", true); if (v.sexual) put("sexual", true) } } } }
 
     /** Respuesta real del modelo. Lanza [Fallo] si no la hay: la app nunca inventa una. */
-    suspend fun responder(slug: String, nombre: String, recuerdos: List<Recuerdo>, mensajes: List<Turno>, primero: Boolean = false, x: Contexto = Contexto(), alEmpezar: () -> Unit = {}): List<String> {
+    suspend fun responder(slug: String, nombre: String, recuerdos: List<Recuerdo>, mensajes: List<Turno>, primero: Boolean = false, x: Contexto = Contexto(), alBurbuja: (suspend (String) -> Unit)? = null, alEmpezar: () -> Unit = {}): Respuesta {
         val cuerpo = buildJsonObject {
             put("personaje", slug); put("nombre", nombre.take(40))
             putJsonArray("recuerdos") { recuerdos.takeLast(200).forEach { addJsonObject { put("text", it.text); put("at", it.at); put("stable", it.stable); if (it.tipo == "resumen") put("tipo", "resumen") } } }
@@ -122,9 +154,18 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
             if (x.trato.isNotEmpty()) putJsonObject("trato") { x.trato.forEach { (k, v) -> put(k, v) } }
             if (x.evitar.isNotEmpty()) putJsonArray("evitar") { x.evitar.take(8).forEach { add(it.take(40)) } }
             if (x.clave.isNotEmpty()) put("clave", x.clave)
+            x.siente?.let { putJsonObject("siente") { put("e", it.e); put("a", it.a) } }; if (x.pausa) put("pausa", true)
             x.tarea?.let { put("tarea", it) }; x.motivo?.let { put("motivo", it); put("plan", x.plan.take(300)) }
         }
-        return conServidor(if (primero) "/v1/escribir" else "/v1/responder", cuerpo, alEmpezar).getValue("burbujas").jsonArray.map { it.jsonPrimitive.content }
+        fun leer(j: JsonObject) = Respuesta(j.getValue("burbujas").jsonArray.map { it.jsonPrimitive.content }, j["siente"]?.jsonPrimitive?.content, j["pausa"]?.jsonPrimitive?.booleanOrNull)
+        if (alBurbuja != null && !primero && !sinCharla) {
+            val j = turno.withLock {
+                despertar(); alEmpezar()
+                charlar(cuerpo, alBurbuja) ?: if (sinCharla) null else { enlace = null; charlar(cuerpo, alBurbuja) } ?: if (sinCharla) null else { enlace = null; throw Fallo(DESCANSAN) }
+            }
+            if (j != null) return leer(abrir(j))
+        }
+        return leer(conServidor(if (primero) "/v1/escribir" else "/v1/responder", cuerpo, alEmpezar)).also { r -> if (alBurbuja != null) r.burbujas.forEach { alBurbuja(it) } }
     }
 
     companion object {

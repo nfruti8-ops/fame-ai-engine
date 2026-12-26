@@ -67,11 +67,15 @@ class NucleoTest {
         val s = Servidor("$url/conexion.json", { guardada }, { guardada = it })
         assertTrue(s.vivo())
         var empezo = false
-        val r = s.responder("luna", "Leo", emptyList(), listOf(Servidor.Turno("user", "hola, tengo un gato", System.currentTimeMillis()))) { empezo = true }
+        val r = s.responder("luna", "Leo", emptyList(), listOf(Servidor.Turno("user", "hola, tengo un gato", System.currentTimeMillis()))) { empezo = true }.burbujas
         println("LUNA $r")
         assertTrue(empezo && r.isNotEmpty() && r.all { it.isNotBlank() })
+        // Mensaje por mensaje: lo que fue llegando es lo mismo que dice el final, y trae cómo quedó.
+        val llegaron = mutableListOf<String>()
+        val ch = s.responder("luna", "Leo", emptyList(), listOf(Servidor.Turno("user", "cuéntame algo chistoso que te haya pasado", System.currentTimeMillis())), alBurbuja = { llegaron += it })
+        println("LUNA (por partes) $llegaron ${ch.siente}"); assertTrue(llegaron.isNotEmpty()); assertEquals(ch.burbujas, llegaron); assertTrue(!ch.siente.isNullOrEmpty() && ch.pausa == false)
         assertEquals(url, guardada!!.url)
-        val t = System.currentTimeMillis(); val solo = s.responder("mia", "Leo", emptyList(), listOf(Servidor.Turno("user", "voy a entrar a clase", t - 9_000_000), Servidor.Turno("character", "va, échale ganas", t - 8_990_000)), primero = true)
+        val t = System.currentTimeMillis(); val solo = s.responder("mia", "Leo", emptyList(), listOf(Servidor.Turno("user", "voy a entrar a clase", t - 9_000_000), Servidor.Turno("character", "va, échale ganas", t - 8_990_000)), primero = true).burbujas
         println("LUNA (Lía escribe primero) $solo"); assertTrue(solo.isNotEmpty())
         // Con otra llave el servidor no abre el mensaje.
         val otra = Sesion(guardada!!.copy(x = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 9 })))

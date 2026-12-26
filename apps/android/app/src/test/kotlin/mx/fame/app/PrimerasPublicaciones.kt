@@ -22,7 +22,7 @@ class PrimerasPublicaciones {
         val temas = listOf("", " Que trate de algo que te gusta mucho y termina con una etiqueta (#) de una sola palabra.")
         val out = buildJsonArray {
             for (t in temas) for (p in m.personajes) {
-                val r = s.responder(p.slug, "", emptyList(), listOf(Servidor.Turno("user", Fame.PIDE_PUBLICACION + t, System.currentTimeMillis()))).joinToString(" ")
+                val r = s.responder(p.slug, "", emptyList(), listOf(Servidor.Turno("user", Fame.PIDE_PUBLICACION + t, System.currentTimeMillis()))).burbujas.joinToString(" ")
                 println("LUNA ${p.slug}: $r")
                 add(buildJsonObject { put("de", JsonPrimitive(p.slug)); put("texto", JsonPrimitive(r)) })
             }

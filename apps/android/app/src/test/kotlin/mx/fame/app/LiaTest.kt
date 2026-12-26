@@ -108,7 +108,7 @@ class LiaTest {
 
     @Test fun `el modo intimo se apaga y no sale de su chat`() = con { abrir ->
         val f = abrir(); f.cambiar { it.copy(adulto = true, clave = "PRUEBA") }
-        assertEquals("PRUEBA", f.contexto(f.chat("mia")).clave); assertEquals("", f.contexto(f.chat("zoe")).clave)
+        assertEquals("PRUEBA", f.contexto(f.chat("mia")).clave); assertEquals("PRUEBA", f.contexto(f.chat("zoe")).clave) // cada personaje, a su manera; en grupos no
         val g = f.crearGrupo("G", "", null, listOf("mia", "zoe"), true); assertEquals("", f.contexto(f.chat(g)).clave)
         f.cambiar { it.copy(adulto = false) }; assertEquals("", f.contexto(f.chat("mia")).clave); f.cambiar { it.copy(adulto = true) }
         assertNotNull(f.activarIntimo("OTRA")); assertEquals("PRUEBA", f.vida.clave) // sin servidor no se activa ni se cambia
