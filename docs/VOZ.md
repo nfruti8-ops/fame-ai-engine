@@ -1,5 +1,7 @@
 # Motores de voz
 
+Para conectar una voz a la app: [guía](INTEGRAR-VOZ.md).
+
 **Todavía no hay ninguno integrado.** La voz de Lía ya está preparada en [`apps/voz/lia`](../apps/voz/lia/README.md). La herramienta `scripts/voz/traer.py` los trae desde un enlace y los describe antes de decidir.
 
 ```sh
