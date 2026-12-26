@@ -113,7 +113,15 @@ async function memoria(chat, msgs, start, cut, texto, vec, hora, now) {
       lines.push(`Lo que platicaron ${rato.nombre}: ${van.map(pasaje).join("; ")}.`);
     } else if (!aLaVista) lines.push(`Menciona algo de ${rato.nombre}, y de ${rato.nombre} no tienes ningún mensaje de ustedes: si te pregunta por eso, di que no lo tienes; no lo inventes.`);
   } else if (viejos.length && texto.length > 8) {
-    const de = viejos.filter((m) => m.role === "user" && words(m.text).length >= 3).slice(-500), o = (await parecidos(de.map((m) => m.text), consulta, vec)).filter((x) => x.sim > 0.85 || x.comun > 1).slice(0, 3);
+    const de = viejos.filter((m) => m.role === "user" && words(m.text).length >= 3).slice(-500), t = fold(texto), textos = de.map((m) => m.text);
+    // Si pregunta por algo suyo, van las cinco más parecidas aunque el parecido sea bajo. La gente parte un dato en varios mensajes («operamos a una gata», «se llama Nube»): cada uno se busca junto con el que sigue.
+    const suyo = /\?/.test(texto) && /\b(mi|mis|mio|mia|me|te acuerdas|te dije|te conte|que dije|como se llama|cuando fue|\w+[ai]mos|sabes (como|cual|quien|cuando|que))\b/.test(t);
+    if (suyo) {
+      const suyos = viejos.filter((m) => m.role === "user").slice(-500), sigue = (i, n) => { const l = [suyos[i].text]; for (let k = i + 1; k < i + n && suyos[k] && suyos[k].at - suyos[i].at < 6 * H; k++) l.push(suyos[k].text); return l.join(". "); };
+      const van = []; for (const x of await parecidos(suyos.map((_, i) => sigue(i, 2)), texto, vec)) { if (!van.some((k) => x.i >= k && x.i <= k + 1)) van.push(x.i); if (van.length === 5) break; }
+      lines.push(`Lo que te contó antes y puede tener la respuesta (si no está aquí, no la sabes): ${van.sort((a, b) => a - b).map((k) => `(${hace(now - suyos[k].at)}) «${neutralize(sigue(k, 3)).slice(0, 260)}»`).join("; ")}.`); return lines;
+    }
+    const o = (await parecidos(textos, consulta, vec)).filter((x) => x.sim > 0.85 || x.comun > 1).slice(0, 3);
     if (o.length) lines.push(`De pláticas viejas que se parecen a esto: ${o.map((x) => de[x.i].i).sort((a, b) => a - b).map(pasaje).join("; ")}.`);
   }
   return lines;
@@ -231,8 +239,10 @@ function limpia(crudos, ch, serio) {
   return out;
 }
 
-const cuerpo = (ch, messages, c, extra) => ({ messages, max_tokens: 320, temperature: c.serio ? 0.4 : 1, top_p: 0.95, top_k: 64, min_p: 0.05, cache_prompt: true, stream: false, chat_template_kwargs: { enable_thinking: false }, grammar: gramatica(c.flags.has("crisis") ? 1 : ch.max_bubbles, c.mas, c.sinPreguntar), ...extra });
+const cuerpo = (ch, messages, c, extra) => ({ messages, max_tokens: 320, temperature: c.serio ? 0.4 : 1, top_p: 0.95, top_k: 64, min_p: 0.05, cache_prompt: true, stream: false, chat_template_kwargs: { enable_thinking: false }, grammar: gramatica(c.flags.has("crisis") ? 3 : ch.max_bubbles, c.mas, c.sinPreguntar), ...extra });
 
+/** En una emergencia nunca puede faltar preguntar si está a salvo ni decirle con quién hablar. Solo se agrega si el modelo lo omitió tres veces. */
+const completa = (t, ultimo) => (ultimo ? [t, /a salvo/.test(fold(t)) ? "" : "Estás a salvo ahorita?", has(M.util.R.CRISIS_REPLY_OK, fold(t)) ? "" : "Háblale ya a alguien de confianza o a la Línea de la Vida; la app te está mostrando el número."].filter(Boolean).join(" ") : t);
 /** Contesta. `llm(cuerpo, alTexto?)` y `vec(textos)` llegan de fuera. `alBurbuja` recibe cada mensaje ya revisado en cuanto está. Si el modelo falla, lanza: nunca inventa una respuesta. */
 async function reply(ch, chat, { llm, vec = null, alBurbuja = null }, now = Date.now(), situacion = null) {
   let c = await arma(ch, chat, now, { situacion, vec }), pausa = !!chat.pausa, paro = false, extra = ""; const rejected = [];
@@ -240,7 +250,7 @@ async function reply(ch, chat, { llm, vec = null, alBurbuja = null }, now = Date
     const ultimo = c.messages[c.messages.length - 1], salieron = [], serious = (p) => c.serio || ["tristeza", "preocupación"].includes(p);
     const viste = (t, s) => M.stylize(t, ch, serious(s));
     // En cuanto se cierra una burbuja se revisa junto con las anteriores y sale; si la primera no pasa, se vuelve a escribir todo.
-    const alTexto = alBurbuja && ((crudo) => {
+    const alTexto = alBurbuja && !c.flags.has("crisis") && ((crudo) => {
       const p = parcial(crudo); if (!situacion && c.intimate && p.quiere && ((!paro && NO_ERA(c, p)) || (pausa ? !paro && p.retoma === "sí" : PARA(p)))) throw { cambia: true, w: p }; // no hace falta que termine
       if (!p.messages.length) return;
       const l = limpia(p.messages, ch, serious(p.siento)); if (l.length > salieron.length) { revisa(l, c, ch, chat, i === 2); while (salieron.length < l.length) { const t = viste(l[salieron.length], p.siento); salieron.push(t); alBurbuja(t); } }
@@ -252,7 +262,8 @@ async function reply(ch, chat, { llm, vec = null, alBurbuja = null }, now = Date
       if (w.retoma === "sí" && pausa && !paro && c.intimate && !situacion) { pausa = false; c = await arma(ch, { ...chat, pausa: false }, now, { vec }); extra = ""; rejected.push("retoma"); if (i === 2) i = 1; continue; }
       // Dijo que no quiere seguir: se vuelve a contestar ya fuera de lo íntimo, no solo se confía en el tono.
       if (PARA(w) && c.intimate && !pausa && !situacion) { const dud = c.dudosa; pausa = paro = true; c = await arma(ch, { ...chat, pausa: true, fueNo: dud }, now, { vec }); if (dud) c.sinPreguntar = false; extra = `\n[Acaba de decir que no quiere seguir con lo íntimo. Para ya: dile que está bien, corto y con cariño, sin pedir explicaciones, sin insistir y sin insinuar nada.${dud ? " Esa misma frase se dice cuando alguien la pasa mal: en otro mensaje corto pregúntale si fuera de esto está bien." : ""}]`; rejected.push("para"); if (i === 2) i = 1; continue; }
-      const l = limpia(w.messages, ch, serious(w.siento)); if (!l.length) no("empty");
+      let l = limpia(w.messages, ch, serious(w.siento)); if (!l.length) no("empty");
+      if (c.flags.has("crisis")) l = [completa(l.map((t) => (/[.!?…]$/.test(t) ? t : t + ".")).join(" "), i === 2)]; // en una emergencia va todo junto, para revisarlo entero
       if (l.length > salieron.length) { revisa(l, c, ch, chat, i === 2); for (const t of l.slice(salieron.length)) { const v = viste(t, w.siento); salieron.push(v); alBurbuja?.(v); } }
       if (c.intimate && !situacion && w.iba === "sí" && w.quiere === "cambiar de tema") pausa = true; // ya contestó a lo nuevo; no vuelve a lo íntimo por su cuenta
       return { bubbles: salieron, siento: w.siento, pausa, quiere: w.quiere, lee: w.lee, hago: w.hago, flags: c.flags, rejected, version: VERSION };
