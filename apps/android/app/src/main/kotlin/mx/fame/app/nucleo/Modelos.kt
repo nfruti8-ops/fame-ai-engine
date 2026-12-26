@@ -106,6 +106,10 @@ data class Publicacion(
     val potencial: Int = 0,
 )
 
+/** Lo que el modelo vio en una foto o un video. Se mira una vez y sirve para todos los chats. */
+@Serializable
+data class Mirada(@SerialName("se_ve") val seVe: String = "", val menores: Boolean = false, val sexual: Boolean = false, /** No se permite: nadie la ve ni la comenta. */ val prohibida: Boolean = false)
+
 /** Algo que la persona preparó para que salga en el perfil de un personaje a cierta hora. Un video va en `fotos` como «.mp4», con su portada al lado. */
 @Serializable
 data class Programada(val id: String, val de: String, val texto: String, val fotos: List<String>, val a: Long)
@@ -150,6 +154,8 @@ data class Ajustes(
     val notificaciones: Boolean = true,
     /** Que tu pareja te escriba sin que le hables antes. */
     val escribePrimero: Boolean = true,
+    /** Tus publicaciones se vuelven virales en el universo simulado, y los personajes las comentan y te escriben por ellas. */
+    val viral: Boolean = true,
     val textoGrande: Float = 1f,
     val altoContraste: Boolean = false,
     val enterEnvia: Boolean = false,
@@ -204,6 +210,13 @@ data class Vida(
     val pase: String = "",
     /** Cuándo te ha escrito primero, para no pasarse. */
     val iniciativas: List<Long> = emptyList(),
+    /** Desde cuándo eres viral; 0 si aún no. */
+    val viralDesde: Long = 0,
+    /** Cuándo le toca al siguiente personaje escribirte por una publicación, y a quién ya le tocó: «publicación:slug». */
+    val fanEn: Long = 0,
+    val fans: Map<String, Long> = emptyMap(),
+    /** Foto o video → lo que se ve ahí. */
+    val miradas: Map<String, Mirada> = emptyMap(),
     val recordatorios: List<Recordatorio> = emptyList(),
     val informes: List<Informe> = emptyList(),
     val bitacora: List<Hecho> = emptyList(),

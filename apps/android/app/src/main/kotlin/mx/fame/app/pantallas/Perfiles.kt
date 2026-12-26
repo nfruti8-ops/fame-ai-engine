@@ -237,6 +237,7 @@ fun Estadisticas() {
                 top.forEach { p -> val n = Social.vistas(p, ahora); val b = remember(p.id) { Animatable(0f) }; val m = motor; LaunchedEffect(n) { b.animateTo(n.toFloat() / mx, m.entra(800, 200)) }; val t = color.tinta; val h = color.hundida
                     Column { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) { Texto(p.texto.ifEmpty { "Foto" }, Modifier.weight(1f), Letra.menor, lineas = 1); Texto(Social.corto(n), estilo = Letra.cifras(Letra.menorFuerte)) }; Canvas(Modifier.padding(top = 6.dp).fillMaxWidth().height(6.dp)) { drawRoundRect(h, cornerRadius = CornerRadius(9f)); drawRoundRect(t, size = Size(size.width * b.value, size.height), cornerRadius = CornerRadius(9f)) } } }
             }
+            Grupo { RenglonInterruptor("Modo viral", v.ajustes.viral, "Lo que publicas se vuelve viral, y todos los personajes lo comentan y te escriben", Ico.FUEGO) { f.ponerViral(it) } }
             Texto("FAME simula cuánta gente vería lo que publicas. Las cifras dependen solo de tus publicaciones y del tiempo; no son personas reales.", estilo = Letra.nota, color = color.tenue)
         }
     }

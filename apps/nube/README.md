@@ -18,9 +18,10 @@ Una API pequeña con el modelo adentro para la [APK](../android-prueba/README.md
 | `/v1/entrar` | con la clave, este teléfono pasa a ser el único atendido |
 | `/v1/clave` | dice si la clave del modo íntimo es correcta; 10 errores por hora como máximo |
 | `/v1/investigar` | recibe una pregunta y hasta 6 extractos y devuelve un informe; quita lo que los extractos no respaldan. El servidor no sale a internet: los baja el teléfono |
+| `/v1/ver` | recibe una foto, o hasta 4 momentos de un video, en JPEG y base64, y devuelve `{"se_ve", "menores", "sexual"}`. No guarda nada. Da 501 si falta la pieza de visión y 422 si hay algo sexual con menores |
 | `/v1/resumir` | resume un tramo del chat en hechos cortos |
 
-`/v1/responder` y `/v1/escribir` aceptan además ánimo, trato, temas a evitar y clave.
+Cada mensaje puede traer `visto` (lo que devolvió `/v1/ver`), `menores` y `sexual`: el modelo lo lee como contenido de la foto, no como palabras de la persona. `/v1/responder` y `/v1/escribir` aceptan además ánimo, trato, temas a evitar y clave.
 
 La clave no está en el código: `acceso.json` guarda solo su huella (scrypt). Para cambiarla, `node apps/nube/cambiar_clave.cjs` y reiniciar. Una clave corta se puede adivinar con la huella pública y paciencia; usa una larga si te importa.
 

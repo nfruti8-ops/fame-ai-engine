@@ -43,6 +43,22 @@ class NucleoTest {
         assertEquals(0, Social.nivel(9)); assertEquals(1, Social.nivel(10)); assertEquals(1f, Social.progreso(2_000_000))
     }
 
+    /** Foto en el chat y publicación viral, de punta a punta con el modelo real. */
+    @Test fun `ven la foto, la comentan y te escriben`() = runBlocking {
+        val url = System.getProperty("fame.servidor").orEmpty(); assumeTrue(url.isNotEmpty())
+        val dir = java.nio.file.Files.createTempDirectory("fame").toFile(); val hijo = kotlinx.coroutines.SupervisorJob(); val a = kotlinx.coroutines.CoroutineScope(coroutineContext + hijo)
+        try {
+            val f = Fame(motor, dir, a, "$url/conexion.json"); var miradas = 0
+            f.ojos = { miradas++; listOf(java.util.Base64.getEncoder().encodeToString(File("src/test/resources/cartel.jpg").readBytes())) }
+            f.cambiar { it.copy(adulto = true, perfil = Perfil("Leo", "leo")) }; f.ajustar { it.copy(iniciativa = Iniciativa(0, 0)) }
+            f.enviar("luna", "vamos?", listOf("a.webp")); val r = f.esperarRespuesta("luna", 1); println("LUNA ve la foto: ${r.map { it.texto }}"); assertTrue(r.isNotEmpty() && f.fallos.isEmpty())
+            assertTrue(f.vida.miradas.getValue("a.webp").seVe, "concierto" in f.vida.miradas.getValue("a.webp").seVe.lowercase())
+            f.publicar("quién va?", listOf("a.webp"), false); f.atenderPublicaciones()!!.join(); val p = f.vida.publicaciones.first { it.de == YO }
+            p.comentarios.forEach { println("LUNA comenta ${it.de}: ${it.texto}") }; assertEquals(motor.personajes.map { it.slug }.toSet(), p.comentarios.map { it.de }.toSet()); assertEquals(1, miradas)
+            f.cambiar { it.copy(fanEn = 0) }; val quien = f.fanQueSigue(System.currentTimeMillis()); if (quien != null) { assertTrue(f.escribirFan()); println("LUNA le escriben: ${f.vida.fans.keys} ${f.chats.filterKeys { it != "luna" }.values.map { c -> c.mensajes.map { it.texto } }}") }
+        } finally { hijo.cancel() }
+    }
+
     /** Contra el servidor real (FAME_SERVIDOR=http://127.0.0.1:8085): mismo cifrado y mismo contrato. */
     @Test fun `habla con el servidor real`() = runBlocking {
         val url = System.getProperty("fame.servidor").orEmpty()

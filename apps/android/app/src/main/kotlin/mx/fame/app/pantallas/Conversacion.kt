@@ -105,6 +105,7 @@ import mx.fame.app.nucleo.AVISO
 import mx.fame.app.nucleo.AYUDA
 import mx.fame.app.nucleo.Chat
 import mx.fame.app.nucleo.Estado
+import mx.fame.app.nucleo.Fame
 import mx.fame.app.nucleo.Mensaje
 import mx.fame.app.nucleo.Motor
 import mx.fame.app.nucleo.YO
@@ -144,7 +145,7 @@ fun Conversacion(id: String) {
         taller.sonar(if (ok) Sonido.ENVIAR else Sonido.ERROR); taller.vibrar(if (ok) Toque.MEDIO else Toque.ERROR)
         texto.clearText(); fotos.clear(); responde = null
     }
-    val elegir = elegirFotos(12) { fotos.addAll(it.take(12 - fotos.size)) }
+    val elegir = elegirFotos(12, videos = true) { fotos.addAll(it.take(12 - fotos.size)) }
     val dictar = dictado(texto) { taller.vibrar(Toque.LIGERO) }
     if (a.voz.leerSolo) LeerLoNuevo(c, abri)
     val propias = remember(c.mensajes.size) { c.mensajes.filter { it.mio }.takeLast(200).flatMap { it.texto.split(Regex("[^\\p{L}]+")) }.filter { it.length > 3 }.groupingBy { it }.eachCount().filter { it.value > 1 }.toList().sortedByDescending { it.second }.map { it.first }.take(150) }
@@ -196,7 +197,7 @@ fun Conversacion(id: String) {
         AnimatedVisibility(f.fallos[id] != null || f.conectando[id] == true, enter = expandVertically(m.entra(240)) + fadeIn(), exit = shrinkVertically(tween(200)) + fadeOut()) {
             val e = f.fallos[id]
             Row(Modifier.padding(14.dp, 4.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(color.superficie).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 42.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                if (e == null) { Puntos(); Texto("Conectando con FAME", Modifier.weight(1f), Letra.menor, color.suave) }
+                if (e == null) { Puntos(); Texto(if (f.mirando[id] == true) "Viendo lo que mandaste" else "Conectando con FAME", Modifier.weight(1f), Letra.menor, color.suave) }
                 else { Icono(Ico.LUNA, tam = 19.dp, tinte = color.suave); Texto(e, Modifier.weight(1f), Letra.menor, color.suave); if (f.ajeno) Boton("Entrar", alto = 40.dp) { capas.pedirEntrada() } else Boton("Reintentar", alto = 40.dp) { f.reintentar(id) } }
             }
         }
@@ -212,7 +213,7 @@ fun Conversacion(id: String) {
         }
         if (fotos.isNotEmpty()) Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
             androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(fotos.size, { fotos[it] }) { i -> Box(Modifier.animateItem().size(76.dp).clip(RoundedCornerShape(16.dp))) { Foto(fotos[i], Modifier.fillMaxSize(), 200); BotonRedondo(Ico.CERRAR, "Quitar", Modifier.align(Alignment.TopEnd).padding(4.dp), 26.dp, Color.Black.copy(alpha = .55f), Color.White) { fotos.removeAt(i) } } } }
-            Texto("Los personajes aún no pueden ver fotos: sabrán que la mandaste.", Modifier.padding(top = 6.dp), Letra.nota, color.tenue)
+            Texto(if (f.sinVista) "Tu servidor todavía no sabe ver: sabrán que lo mandaste. Reinícialo para actualizarlo." else "Van a ver lo que mandas" + (if (fotos.size > Fame.MIRA) ", hasta ${Fame.MIRA} por mensaje" else "") + (if (fotos.any { it.endsWith(".mp4") }) ". De un video ven 4 momentos, sin sonido." else "."), Modifier.padding(top = 6.dp), Letra.nota, color.tenue)
         }
         val propio = teclado && !delTelefono
         Redactor(texto, foco, a.enterEnvia, delTelefono, edita != null, fotos.isNotEmpty(), Modifier.then(if (propio) Modifier else Modifier.navigationBarsPadding().imePadding()), dictar = dictar, alMas = { capas.adjuntar(if (f.esPareja(id)) id else null, elegir) }, alEnfocar = { teclado = it }, alEnviar = ::mandar)
@@ -232,7 +233,7 @@ private fun Cabecera(c: Chat, ahora: Long, alMas: () -> Unit) {
             Column {
                 Texto(f.titulo(c), estilo = Letra.subtitulo, lineas = 1)
                 val q = f.escribiendo[c.id]
-                val t = when { q != null -> if (c.esGrupo) "${f.nombre(q)} está escribiendo" else "escribiendo"; f.conectando[c.id] == true -> "conectando"; c.esGrupo -> c.miembros.joinToString { f.nombre(it) }; else -> f.motor.actividad(f.motor.personaje(c.id), ahora) }
+                val t = when { q != null -> if (c.esGrupo) "${f.nombre(q)} está escribiendo" else "escribiendo"; f.mirando[c.id] == true -> "viendo lo que mandaste"; f.conectando[c.id] == true -> "conectando"; c.esGrupo -> c.miembros.joinToString { f.nombre(it) }; else -> f.motor.actividad(f.motor.personaje(c.id), ahora) }
                 AnimatedContent(t, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) }, label = "") { Texto(it, estilo = Letra.nota, color = color.suave, lineas = 1) }
             }
         }
@@ -313,7 +314,7 @@ private fun PilaDeFotos(x: Mensaje, abre: Boolean, alTocar: () -> Unit, alManten
                 Foto(x.fotos[i], Modifier.graphicsLayer { rotationZ = lado * 11f * v.value - (if (i == 0) 3f * v.value else 0f); translationX = lado * 52.dp.toPx() * v.value; translationY = (if (i == 0) 0f else 7.dp.toPx()) * v.value }.viaja("${x.id}-${x.fotos[i]}", RoundedCornerShape(24.dp)).size(144.dp, 184.dp).flota(RoundedCornerShape(24.dp), 12.dp).border(3.dp, color.fondo, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).pulsable(.96f, que = "Ver $n fotos", alMantener = alMantener) { tocar(i) }, 480)
             }
         }
-        if (n > 3) Texto("+${n - 3} fotos", Modifier.background(color.hundida, CircleShape).padding(12.dp, 5.dp), Letra.nota)
+        if (n > 3) Texto("+${n - 3} más", Modifier.background(color.hundida, CircleShape).padding(12.dp, 5.dp), Letra.nota)
     }
 }
 
@@ -370,6 +371,7 @@ fun Capas.menuMensaje(id: String, x: Mensaje, alResponder: () -> Unit, alEditar:
     if (x.mio && x.texto.isNotEmpty()) OpcionMenu(Ico.LAPIZ, "Editar", turno = 2) { v.cerrar(); alEditar() }
     if (x.texto.isNotEmpty()) OpcionMenu(Ico.COPIAR, "Copiar", turno = 2) { v.cerrar(); copiar(ctx, x.texto); avisar(Ico.COPIAR, "Mensaje copiado") }
     if (x.texto.isNotEmpty() && f.habla != null) OpcionMenu(Ico.SONIDO, "Escuchar", turno = 3) { v.cerrar(); leer(f, x.texto) }
+    f.visto(x.fotos)?.let { vio -> OpcionMenu(Ico.OJO, "Qué vieron", "La descripción puede tener errores", 3) { v.cerrar(); dialogo("Qué vieron") { c -> Texto("Qué vieron", estilo = Letra.titulo, centro = true); Texto(vio.seVe.replaceFirstChar { it.uppercase() }, Modifier.padding(top = 8.dp, bottom = 20.dp), color = color.suave); Boton("Cerrar", Modifier.fillMaxWidth(), Tono.SUAVE) { c.cerrar() } } } }
     OpcionMenu(Ico.REENVIAR, "Reenviar", turno = 3) { v.cerrar(); elegirPersonaje("Reenviar a", grupos = true) { d -> taller.sonar(Sonido.ENVIAR); f.enviar(d, if (x.mio) x.texto else "${f.nombre(x.de)} me escribió: «${x.texto}»", x.fotos); nav.ir(Ruta.Charla(d)) } }
     OpcionMenu(Ico.ESTRELLA, if (x.destacado) "Quitar destacado" else "Destacar", turno = 4) { v.cerrar(); f.editarMensaje(id, x.id) { it.copy(destacado = !it.destacado) } }
     val fijo = f.chat(id).mensajeFijado == x.id
@@ -396,7 +398,7 @@ private fun Capas.destacados(id: String) = hoja("Destacados") { _ ->
 }
 
 fun Capas.adjuntar(lia: String?, elegir: () -> Unit) = menu("Adjuntar") { v ->
-    OpcionMenu(Ico.FOTO, "Fotos", "Hasta 12 a la vez", 0) { v.cerrar(); elegir() }
+    OpcionMenu(Ico.FOTO, "Fotos y videos", "Hasta 12 a la vez", 0) { v.cerrar(); elegir() }
     if (lia != null) { OpcionMenu(Ico.BUSCAR, "Investigar", "Busca en internet y te hace un informe con sus fuentes", 1) { v.cerrar(); pedirInvestigar(lia) }; OpcionMenu(Ico.RELOJ, "Recordatorio", "También puedes escribirle «recuérdame…»", 2) { v.cerrar(); pedirRecordatorio(lia) } }
 }
 

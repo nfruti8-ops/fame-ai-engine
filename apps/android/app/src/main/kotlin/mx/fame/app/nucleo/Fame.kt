@@ -41,6 +41,13 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     /** Voz y oído del teléfono. Los pone la app; en las pruebas no hay. */
     var habla: Habla? = null
     var oido: Oido? = null
+    /** Convierte un archivo en lo que se le enseña al modelo: una foto, o cuatro momentos de un video. La pone la app. */
+    var ojos: (suspend (String) -> List<String>)? = null
+    /** Chat → está viendo lo que mandaste. */
+    val mirando = mutableStateMapOf<String, Boolean>()
+    /** El servidor aún no sabe ver. Se vuelve a intentar a los diez minutos. */
+    var sinVista by mutableStateOf(false); private set
+    private var sinVistaDesde = 0L
     var investigador = Investigador()
     /** Chat → lo que pediste y falta confirmar. */
     val propuestas = mutableStateMapOf<String, Propuesta>()
@@ -104,12 +111,32 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
 
     private fun pendientes(c: Chat) = c.mensajes.filter { it.mio && it.estado < Estado.LEIDO }
 
-    /** Lo que se manda al servidor. No recibe imágenes, así que se le dice con palabras que hubo fotos. */
+    /** Mira lo que falte, una sola vez por archivo. Si el servidor no puede ver, se sigue sin eso. */
+    private suspend fun mirar(archivos: List<String>) {
+        val o = ojos ?: return
+        for (a in archivos.take(MIRA)) {
+            if (sinVista && System.currentTimeMillis() - sinVistaDesde < 600_000) return; if (a in vida.miradas) continue
+            val l = o(a); if (l.isEmpty()) continue
+            val m = try { servidor.ver(l, a.esVideo).let { it.copy(seVe = it.seVe.take(330)) } } catch (e: Fallo) { when (e.codigo) { 422 -> Mirada(prohibida = true); 404, 501 -> { sinVista = true; sinVistaDesde = System.currentTimeMillis(); return }; 400, 502 -> continue; else -> throw e } }
+            sinVista = false; cambiar { it.copy(miradas = it.miradas + (a to m)) }
+        }
+    }
+    /** Lo que ya vio de estos archivos, junto; null si no ha visto ninguno. */
+    fun visto(archivos: List<String>): Mirada? {
+        val l = archivos.take(MIRA).mapNotNull { a -> vida.miradas[a]?.takeIf { !it.prohibida }?.let { a to it } }; if (l.isEmpty()) return null
+        val videos = archivos.count { it.esVideo }; val fotos = archivos.size - videos
+        val que = listOfNotNull(when (fotos) { 0 -> null; 1 -> "una foto"; else -> "$fotos fotos" }, when (videos) { 0 -> null; 1 -> "un video, del que viste unos momentos sin sonido"; else -> "$videos videos, de los que viste unos momentos sin sonido" }).joinToString(" y ")
+        val dice = if (l.size == 1) l[0].second.seVe else l.withIndex().joinToString(" ") { (i, x) -> "${i + 1}) ${x.second.seVe}" }
+        return Mirada("$que. $dice" + if (archivos.size > l.size) " (Lo demás no lo viste.)" else "", l.any { it.second.menores }, l.any { it.second.sexual })
+    }
+
+    /** Lo que se manda al servidor: el texto y, si hay fotos o videos, lo que el modelo vio en ellos. */
     fun turnos(c: Chat, para: String): List<Servidor.Turno> = c.mensajes.filter { !it.esAviso }.sortedBy { it.mio && it.estado < Estado.LEIDO }.map { m -> // lo pendiente, al final
         val cita = m.responde?.let { r -> c.mensajes.find { it.id == r } }?.let { "(sobre «${it.texto.take(80)}») " } ?: ""
-        val fotos = when (m.fotos.size) { 0 -> ""; 1 -> "(te mandé una foto, pero no puedes verla) "; else -> "(te mandé ${m.fotos.size} fotos, pero no puedes verlas) " }
+        val vio = if (m.de == para) null else visto(m.fotos)
+        val fotos = if (m.fotos.isEmpty() || vio != null) "" else if (m.fotos.size == 1) "(te mandé ${if (m.fotos[0].esVideo) "un video, pero no puedes verlo" else "una foto, pero no puedes verla"}) " else "(te mandé ${m.fotos.size} fotos o videos, pero no puedes verlos) "
         val texto = when { m.de == para -> m.texto; m.mio && !c.esGrupo -> cita + fotos + m.texto; else -> "${nombre(m.de).ifEmpty { "Alguien" }}: $cita$fotos${m.texto}" }
-        Servidor.Turno(if (m.de == para) "character" else "user", texto.trim().take(1_200), m.a)
+        Servidor.Turno(if (m.de == para) "character" else "user", texto.trim().take(1_200), m.a, vio)
     }
 
     private fun quienes(c: Chat, mios: List<Mensaje>): List<String> {
@@ -134,6 +161,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
                 val turno = quienes(chat(id), mios)
                 conectando[id] = true
                 if (turno.isEmpty()) marcar(id, Estado.LEIDO)
+                else mios.flatMap { it.fotos }.let { l -> if (l.any { it !in vida.miradas }) { mirando[id] = true; try { mios.forEach { mirar(it.fotos) } } finally { mirando.remove(id) } } }
                 for (slug in turno) {
                     var burbujas: List<String>
                     var vueltas = 0
@@ -142,6 +170,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
                     do { // si escribe más mientras el personaje piensa, se contesta a todo junto
                         c = chat(id)
                         antes = c.mensajes.count { it.mio }
+                        if (vueltas > 0) pendientes(c).forEach { mirar(it.fotos) }
                         burbujas = servidor.responder(slug, vida.perfil.nombre, c.recuerdos, turnos(c, slug), x = contexto(c)) {
                             conectando.remove(id); marcar(id, Estado.ENVIADO); escribiendo[id] = slug
                         }
@@ -158,7 +187,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
                 }
             } catch (e: CancellationException) { throw e } catch (e: Fallo) {
                 fallos[id] = e.message!!; if (e.codigo == 403) ajeno = true
-            } finally { conectando.remove(id); escribiendo.remove(id) }
+            } finally { conectando.remove(id); escribiendo.remove(id); mirando.remove(id) }
             revisarHitos()
             resumirSiHaceFalta(id)
         }.also { j -> j.invokeOnCompletion { alcance.launch { if (chats[id] != null && fallos[id] == null && pendientes(chat(id)).isNotEmpty()) contestar(id) } } }
@@ -353,10 +382,59 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         if ("crisis" in r.marcas) return Publicado.Ayuda
         val id = nuevoId()
         val t = System.currentTimeMillis()
-        cambiar { v -> v.copy(publicaciones = listOf(Publicacion(id, YO, texto.trim(), t, fotos, historia, potencial = if (historia) 0 else Social.potencial(id, Social.seguidores(v, t), fotos.size, texto))) + v.publicaciones) }
+        cambiar { v -> v.copy(publicaciones = listOf(Publicacion(id, YO, texto.trim(), t, fotos, historia, potencial = if (historia) 0 else Social.potencial(id, Social.seguidores(v, t), fotos.size, texto, v.ajustes.viral))) + v.publicaciones, fanEn = if (historia) v.fanEn else t + 60_000) }
+        if (vida.ajustes.viral) hacerseViral(t)
         revisarHitos()
-        if (!historia) alcance.launch { personajes.map { it.slug }.shuffled().take(2).forEach { comentar(id, it) } }
+        if (!historia) { if (vida.ajustes.viral) atenderPublicaciones(t) else alcance.launch { personajes.map { it.slug }.shuffled().take(2).forEach { comentar(id, it) } } }
         return Publicado.Si(id)
+    }
+
+    // ---------------------------------------------------------------- modo viral: cifras simuladas; los comentarios y mensajes los escribe el modelo
+    fun ponerViral(si: Boolean) { ajustar { it.copy(viral = si) }; if (si) hacerseViral() }
+    fun hacerseViral(t: Long = System.currentTimeMillis()) {
+        if (!vida.adulto || !vida.ajustes.viral || vida.viralDesde != 0L) return
+        cambiar { v -> v.copy(viralDesde = t, publicaciones = v.publicaciones.map { if (it.de == YO && !it.historia) it.copy(potencial = maxOf(it.potencial, Social.potencial(it.id, 0, it.fotos.size, it.texto, true))) else it }) }
+    }
+    private fun reciente(t: Long) = vida.publicaciones.filter { it.de == YO && !it.historia && t - it.a < 2 * 86_400_000L && visto(it.fotos)?.sexual != true && it.fotos.none { f -> vida.miradas[f]?.prohibida == true } }
+
+    private var atencion: Job? = null
+    private var intentoAtender = 0L
+    private val noPudo = HashSet<String>()
+    /** Cada personaje comenta tus publicaciones de estos dos días. Lo que no salió porque el servidor descansaba se intenta después. */
+    fun atenderPublicaciones(t: Long = System.currentTimeMillis()): Job? {
+        if (!vida.ajustes.viral || !vida.adulto || ajeno) return null
+        if (atencion?.isActive == true) return atencion
+        if (t - intentoAtender < 60_000 && vida.publicaciones.none { it.de == YO && it.a > intentoAtender }) return null
+        intentoAtender = t
+        fun faltan() = reciente(t).flatMap { p -> personajes.map { it.slug }.filter { s -> p.comentarios.none { it.de == s } && "${p.id}:$s" !in noPudo }.shuffled().map { p.id to it } }
+        if (faltan().isEmpty()) return null
+        return alcance.launch {
+            while (true) { val (id, s) = faltan().firstOrNull() ?: break; if (!comentar(id, s)) break; if (vida.publicaciones.none { it.id == id && it.comentarios.any { c -> c.de == s } }) noPudo += "$id:$s" }
+        }.also { atencion = it }
+    }
+
+    /** A quién le toca escribirte por tu última publicación: una vez cada quien, despierto y sin dejarte dos mensajes seguidos. */
+    fun fanQueSigue(t: Long): Pair<Personaje, Publicacion>? {
+        val i = vida.ajustes.iniciativa
+        if (!vida.ajustes.viral || !vida.adulto || ajeno || t < vida.fanEn || t < i.pausa || vida.fans.values.count { t - it < 86_400_000 } >= FANS_AL_DIA) return null
+        if (!enHorario(i, java.util.Calendar.getInstance().apply { timeInMillis = t }[java.util.Calendar.HOUR_OF_DAY])) return null
+        if (chats.values.any { c -> c.mensajes.any { it.mio && t - it.a < 86_400_000 && motor.crisis(it.texto) } }) return null
+        val p = reciente(t).maxByOrNull { it.a } ?: return null
+        return personajes.filter { x -> val c = chat(x.slug); val u = c.ultimo
+            "${p.id}:${x.slug}" !in vida.fans && !c.silenciado && trabajos[x.slug]?.isActive != true && motor.bloque(x, t)?.kind != "sleep" && (u == null || !u.mio && u.a < p.a && c.mensajes.any { it.mio && it.a > (vida.fans.filterKeys { k -> k.endsWith(":${x.slug}") }.values.maxOrNull() ?: 0) })
+        }.randomOrNull()?.let { it to p }
+    }
+    suspend fun escribirFan(t: Long = System.currentTimeMillis()): Boolean {
+        val (x, p) = fanQueSigue(t) ?: return false; val antes = chat(x.slug)
+        val j = alcance.launch {
+            val l = try { mirar(p.fotos); servidor.responder(x.slug, vida.perfil.nombre, antes.recuerdos, turnos(antes, x.slug), primero = true, x = contexto(antes, "viral", (p.texto.take(140) + (visto(p.fotos)?.let { " (se ve ${it.seVe})" } ?: "")).trim())) } catch (e: Fallo) { cambiar { it.copy(fanEn = System.currentTimeMillis() + 5 * 60_000) }; return@launch }
+            if (chat(x.slug).mensajes.size != antes.mensajes.size) return@launch
+            val a = System.currentTimeMillis(); cambiar { v -> v.copy(fanEn = a + Random.nextLong(3, 13) * 60_000, fans = (v.fans + ("${p.id}:${x.slug}" to a)).entries.sortedByDescending { it.value }.take(200).associate { it.key to it.value }) }
+            for (b in l) { val m = Mensaje(nuevoId(), x.slug, b, System.currentTimeMillis()); cambiarChat(x.slug) { it.copy(mensajes = it.mensajes + m, sinLeer = if (abierto != x.slug) it.sinLeer + 1 else 0) }; alLlegar(chat(x.slug), m) }
+        }
+        trabajos[x.slug] = j; j.join()
+        if (pendientes(chat(x.slug)).isNotEmpty()) contestar(x.slug)
+        return chat(x.slug).mensajes.size > antes.mensajes.size
     }
 
     // ---------------------------------------------------------------- publicaciones programadas en el perfil de un personaje
@@ -388,13 +466,18 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     }
     fun queSubio(p: Publicacion) = when { p.fotos.isEmpty() -> "publicó algo nuevo"; p.fotos.all { it.esVideo } -> if (p.fotos.size == 1) "subió un video" else "subió ${p.fotos.size} videos"; p.fotos.none { it.esVideo } -> if (p.fotos.size == 1) "subió una foto" else "subió ${p.fotos.size} fotos"; else -> "subió fotos y videos" }
 
-    /** Comentario real del personaje. Si el servidor descansa, simplemente no comenta nadie. */
-    private suspend fun comentar(id: String, slug: String) {
-        val p = vida.publicaciones.find { it.id == id } ?: return
-        val foto = if (p.fotos.isEmpty()) "" else " (lleva ${if (p.fotos.size == 1) "una foto" else "${p.fotos.size} fotos"} que no puedes ver)"
-        val que = if (p.texto.isEmpty()) "una foto que no puedes ver" else "«${p.texto.take(400)}»$foto"
-        val t = try { servidor.responder(slug, vida.perfil.nombre, emptyList(), listOf(Servidor.Turno("user", "${vida.perfil.nombre} publicó en FAME: $que. Escribe tu comentario público en su publicación: una sola frase corta.", System.currentTimeMillis()))) } catch (e: Fallo) { return }
-        anotar(id, slug, t.joinToString(" "))
+    /** Comentario real del personaje. Devuelve false si el servidor descansa: entonces no comenta nadie. */
+    private suspend fun comentar(id: String, slug: String): Boolean {
+        try {
+            mirar(vida.publicaciones.find { it.id == id }?.fotos ?: return true)
+            val p = vida.publicaciones.find { it.id == id } ?: return true; val vio = visto(p.fotos)
+            if (vio?.sexual == true || p.fotos.any { vida.miradas[it]?.prohibida == true }) return true
+            val sin = if (p.fotos.isEmpty() || vio != null) "" else " (${queSubio(p).removePrefix("subió ")}, sin que puedas ver qué hay)"
+            val que = (if (p.texto.isEmpty()) "" else ": «${p.texto.take(400)}»") + sin
+            val otros = p.comentarios.filter { it.de != YO }.takeLast(3).joinToString(" ") { "«${it.texto.take(70)}»" }
+            val t = servidor.responder(slug, vida.perfil.nombre, emptyList(), listOf(Servidor.Turno("user", "${vida.perfil.nombre} publicó en FAME$que. ${if (vida.ajustes.viral) "La publicación se hizo viral. " else ""}Escribe tu comentario público en su publicación: una sola frase corta.${if (otros.isEmpty()) "" else " Ya le comentaron $otros: di algo distinto."}", System.currentTimeMillis(), vio)))
+            anotar(id, slug, t.joinToString(" ")); return true
+        } catch (e: Fallo) { return e.codigo in setOf(400, 404, 409, 422, 502) }
     }
 
     private fun anotar(id: String, de: String, texto: String) {
@@ -413,7 +496,8 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         val p = vida.publicaciones.find { it.id == id } ?: return true
         if (p.de != YO) alcance.launch {
             contestando = id
-            val hilo = listOf(Servidor.Turno("character", p.texto.ifEmpty { "(${queSubio(p)} a mi perfil)".replace("subió", "subí") }, p.a)) + vida.publicaciones.first { it.id == id }.comentarios.map { Servidor.Turno(if (it.de == p.de) "character" else "user", it.texto, it.a) }
+            try { mirar(p.fotos) } catch (_: Fallo) {}
+            val hilo = listOf(Servidor.Turno("character", (p.texto + if (p.fotos.isEmpty()) "" else " (${queSubio(p)} a mi perfil${visto(p.fotos)?.let { v -> "; se ve " + v.seVe } ?: ""})".replace("subió", "subí")).trim().take(700), p.a)) + vida.publicaciones.first { it.id == id }.comentarios.map { Servidor.Turno(if (it.de == p.de) "character" else "user", it.texto, it.a) }
             try { anotar(id, p.de, servidor.responder(p.de, vida.perfil.nombre, emptyList(), hilo).joinToString(" ")) } catch (_: Fallo) {} finally { contestando = null }
         }
         return true
@@ -481,6 +565,9 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
 
     companion object {
         const val SILENCIO = 90 * 60_000L
+        /** Cuántas fotos de un mismo mensaje se miran, y cuántos te escriben al día por lo que publicas. */
+        const val MIRA = 4
+        const val FANS_AL_DIA = 10
         val String.esVideo get() = endsWith(".mp4")
         val String.portada get() = "$this.webp"
         const val PIDE_PUBLICACION = "Escribe el texto de tu próxima publicación en FAME: una o dos frases sobre algo concreto de tu día de hoy, para todos tus seguidores. Solo el texto, sin saludarme ni preguntarme nada."

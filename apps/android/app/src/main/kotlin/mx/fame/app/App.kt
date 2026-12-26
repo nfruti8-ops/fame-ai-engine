@@ -21,6 +21,8 @@ class App : Application() {
             f.alLlegar = { c, m -> enPantalla?.invoke(c, m) ?: Notis.mensaje(this, f, c) }
             f.alAbrir = { Notis.quitar(this, it) }
             f.alProgramar = { Despertador.poner(this, f) }
+            f.hacerseViral()
+            f.ojos = { n -> kotlinx.coroutines.withContext(Dispatchers.IO) { mx.fame.app.diseno.Fotos.paraVer(f.almacen.fotos, n) } }
             f.habla = mx.fame.app.lia.HablaDelTelefono(this); f.oido = mx.fame.app.lia.OidoDelTelefono(this)
         }
     }

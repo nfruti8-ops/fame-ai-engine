@@ -85,7 +85,7 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
     /** true si el servidor contesta y el modelo está listo. */
     suspend fun vivo() = runCatching { pedir("/v1/estado", buildJsonObject {})["fase"]?.jsonPrimitive?.content == "listo" }.getOrElse { if ((it as? Fallo)?.codigo == 403) throw it; false }
 
-    class Turno(val rol: String, val texto: String, val a: Long)
+    class Turno(val rol: String, val texto: String, val a: Long, val vio: Mirada? = null)
 
     /** Cómo anda el personaje y cómo quieres que te trate. El servidor revisa cada valor. */
     class Contexto(val animo: Map<String, Int> = emptyMap(), val trato: Map<String, Int> = emptyMap(), val evitar: List<String> = emptyList(), val clave: String = "", val tarea: String? = null, val motivo: String? = null, val plan: String = "")
@@ -105,9 +105,12 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
         putJsonArray("fuentes") { fuentes.take(6).forEach { addJsonObject { put("titulo", it.titulo.take(300)); put("sitio", it.sitio.take(100)); put("fecha", it.fecha.take(60)); put("texto", it.texto.take(1_500)) } } }
     }))
 
+    /** Qué se ve en una foto (una imagen) o en un video (varios momentos en orden), en JPEG y base64. */
+    suspend fun ver(imagenes: List<String>, video: Boolean): Mirada = Motor.JSON.decodeFromJsonElement(Mirada.serializer(), conServidor("/v1/ver", buildJsonObject { putJsonArray("imagenes") { imagenes.take(4).forEach { add(it) } }; put("video", video) }))
+
     suspend fun resumir(slug: String, mensajes: List<Turno>): List<String> = conServidor("/v1/resumir", buildJsonObject { put("personaje", slug); mensajes(mensajes.takeLast(60)) })["puntos"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
 
-    private fun kotlinx.serialization.json.JsonObjectBuilder.mensajes(l: List<Turno>) = putJsonArray("mensajes") { l.forEach { addJsonObject { put("role", it.rol); put("text", it.texto); put("at", it.a) } } }
+    private fun kotlinx.serialization.json.JsonObjectBuilder.mensajes(l: List<Turno>) = putJsonArray("mensajes") { l.forEach { addJsonObject { put("role", it.rol); put("text", it.texto); put("at", it.a); it.vio?.let { v -> put("visto", v.seVe.take(1_500)); if (v.menores) put("menores", true); if (v.sexual) put("sexual", true) } } } }
 
     /** Respuesta real del modelo. Lanza [Fallo] si no la hay: la app nunca inventa una. */
     suspend fun responder(slug: String, nombre: String, recuerdos: List<Recuerdo>, mensajes: List<Turno>, primero: Boolean = false, x: Contexto = Contexto(), alEmpezar: () -> Unit = {}): List<String> {

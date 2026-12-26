@@ -290,7 +290,7 @@ fun Publicar(historia: Boolean, inicial: String) {
     var esHistoria by rememberSaveable { mutableStateOf(historia) }
     val foco = remember { FocusRequester() }
     LaunchedEffect(Unit) { foco.requestFocus() }
-    val elegir = elegirFotos(6) { n -> fotos.addAll(n.take(6 - fotos.size)) }
+    val elegir = elegirFotos(6, videos = true) { n -> fotos.addAll(n.take(6 - fotos.size)) }
     val listo = texto.text.isNotBlank() || fotos.isNotEmpty()
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.padding(14.dp, 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -312,7 +312,7 @@ fun Publicar(historia: Boolean, inicial: String) {
             }
         }
         Row(Modifier.padding(14.dp, 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            BotonRedondo(Ico.FOTO, "Agregar fotos", tam = 50.dp, habilitado = fotos.size < 6, alTocar = elegir)
+            BotonRedondo(Ico.FOTO, "Agregar fotos o videos", tam = 50.dp, habilitado = fotos.size < 6, alTocar = elegir)
             Segmentos(listOf(false to "Publicación", true to "Historia"), esHistoria, Modifier.weight(1f)) { esHistoria = it }
         }
     }

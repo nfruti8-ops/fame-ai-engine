@@ -118,6 +118,37 @@ class EstadoTest {
         } finally { java.util.TimeZone.setDefault(antes) }
     }
 
+    @Test fun `lo que se vio en una foto va con el mensaje`() = con { abrir ->
+        val f = abrir(); f.enviar("luna", "mira", listOf("a.webp")); fun ultimo(de: String = "luna") = f.turnos(f.chat(de), de).last()
+        assertTrue("no puedes verla" in ultimo().texto); assertNull(ultimo().vio)
+        f.cambiar { it.copy(miradas = mapOf("a.webp" to Mirada("Un gato."), "b.mp4" to Mirada("Una calle.", menores = true), "c.webp" to Mirada(prohibida = true))) }
+        assertEquals("mira", ultimo().texto); assertEquals("una foto. Un gato.", ultimo().vio!!.seVe); assertFalse(ultimo().vio!!.menores)
+        f.enviar("zoe", "", listOf("a.webp", "b.mp4", "x.webp")); val v = ultimo("zoe").vio!!
+        assertTrue(v.seVe, v.menores && "sin sonido" in v.seVe && "1) Un gato. 2) Una calle." in v.seVe && "no lo viste" in v.seVe); assertNull(f.visto(listOf("c.webp")))
+        f.almacen.yaMismo(); assertEquals(f.vida.miradas, abrir().vida.miradas)
+    }
+
+    @Test fun `el modo viral sube las cifras sin desbordarse`() = con { abrir ->
+        val f = abrir(); f.cambiar { it.copy(adulto = true) }; f.publicar("hola a todos", emptyList(), false); val p = f.vida.publicaciones.first { it.de == YO }; val hora = 3_600_000L
+        assertTrue(p.potencial > 70_000); assertTrue(Social.seguidores(f.vida, p.a + 24 * hora) > 50_000); assertTrue(Social.seguidores(f.vida, p.a) < 100)
+        val lleno = Vida(viralDesde = 1, publicaciones = List(400) { Publicacion("$it", YO, "x", 1, potencial = Social.potencial("$it", 900_000_000, 3, "#uno " + "a".repeat(60), true)) })
+        assertTrue(Social.seguidores(lleno, Long.MAX_VALUE / 4) > 0); assertTrue(lleno.publicaciones.sumOf { Social.vistas(it, Long.MAX_VALUE / 4) } > 0)
+        f.ponerViral(false); f.publicar("ya no", emptyList(), false); assertTrue(f.vida.publicaciones.first { it.de == YO }.potencial < 2_000_000 && f.fanQueSigue(p.a + hora) == null)
+    }
+
+    @Test fun `por lo que publicas te escriben una vez cada quien`() = con { abrir ->
+        val f = abrir(); f.cambiar { it.copy(adulto = true) }; f.ajustar { it.copy(iniciativa = Iniciativa(0, 0)) }; assertNull(f.fanQueSigue(System.currentTimeMillis()))
+        val zona = java.util.TimeZone.getTimeZone("America/Mexico_City"); val t = java.util.Calendar.getInstance(zona).apply { set(2026, 11, 22, 17, 0, 0) }.timeInMillis
+        val p = Publicacion("p", YO, "mi guitarra", t - 600_000, potencial = 9); f.cambiar { it.copy(publicaciones = listOf(p), fanEn = 0) }
+        val vistos = HashSet<String>(); while (true) { val (x, q) = f.fanQueSigue(t) ?: break; assertEquals("p", q.id); assertTrue(vistos.add(x.slug)); f.cambiar { it.copy(fans = it.fans + ("p:${x.slug}" to t)) }; f.cambiarChat(x.slug) { it.copy(mensajes = listOf(Mensaje("1", x.slug, "qué padre", t))) } }
+        assertTrue("$vistos", vistos.size >= 4)
+        val s = vistos.first(); f.cambiar { it.copy(publicaciones = listOf(p.copy(id = "q", a = t + 60_000)) + it.publicaciones) }
+        repeat(20) { assertNotEquals(s, f.fanQueSigue(t + 120_000)?.first?.slug) } // no le contestaste: no insiste
+        f.cambiarChat("luna") { it.copy(mensajes = listOf(Mensaje("2", YO, "ya no quiero vivir", t))) }; assertNull(f.fanQueSigue(t + 120_000))
+        f.cambiarChat("luna") { it.copy(mensajes = emptyList()) }; f.cambiar { it.copy(fanEn = t + 999_999) }; assertNull(f.fanQueSigue(t + 120_000)); f.cambiar { it.copy(fanEn = 0) }
+        val antes = f.chats.toMap(); assertFalse(f.escribirFan(t + 120_000)); assertEquals(antes, f.chats.toMap()) // sin servidor no se inventa nada
+    }
+
     @Test fun `borrar todo no deja rastro`() = con { abrir ->
         val f = abrir(); f.enviar("mia", "hola"); f.publicar("algo", emptyList(), false); File(f.almacen.fotos, "a.jpg").writeText("x"); f.almacen.yaMismo()
         f.borrarTodo(); f.almacen.yaMismo()

@@ -6,6 +6,7 @@ const WWW = process.env.WWW || path.join(__dirname, "www");
 require(path.join(__dirname, "datos.js")); require(path.join(WWW, "motor.js")); require(path.join(WWW, "pq.js")); require(path.join(WWW, "cifrado.js")); // datos.js completo solo aquí; el público va sin fichas
 const M = globalThis.Motor, SOCKET = process.env.SOCKET, PORT = SOCKET || +process.env.PORT || 8080, LLM = "http://127.0.0.1:8099";
 const X = globalThis.Cifrado, ME = X.servidor(fs.readFileSync(process.env.LLAVE, "utf8").trim()), MODEL = process.env.MODELO;
+const VISTA = process.env.VISTA && fs.existsSync(process.env.VISTA) ? process.env.VISTA : null; // sin este archivo todo funciona, menos ver fotos
 
 // ---------------------------------------------------------------- modelo
 const state = { phase: "encendiendo" };
@@ -16,7 +17,7 @@ async function start() {
     try {
       state.phase = "encendiendo";
       const p = spawn(process.env.LLAMA || "/app/llama-server", ["-m", MODEL, "--host", "127.0.0.1", "--port", "8099", "-c", "4096", "-np", "1", "-t", process.env.HILOS || "8",
-        "--swa-full", "--reasoning", "off", "--cache-ram", "1024", "--no-mmproj", "--no-webui", "--no-slots"], { stdio: ["ignore", "ignore", "pipe"] });
+        "--swa-full", "--reasoning", "off", "--cache-ram", "1024", ...(VISTA ? ["--mmproj", VISTA] : ["--no-mmproj"]), "--no-webui", "--no-slots"], { stdio: ["ignore", "ignore", "pipe"] });
       proceso = p; tardanzas = 0; let tail = ""; p.stderr.on("data", (d) => (tail = (tail + d).slice(-1500)));
       const dead = new Promise((_, no) => { p.on("error", no); p.on("exit", (c) => no(new Error("el modelo se cerró (" + c + ")"))); });
       dead.catch(() => {});
@@ -92,7 +93,7 @@ function pasar(b) {
 function chatFrom(b) {
   const now = Date.now(), ch = M.characters.find((c) => c.slug === b.personaje);
   if (!ch) throw new Bad(404, "ese personaje no existe");
-  const messages = list(b.mensajes, 1000).map((m) => { if (m?.role !== "user" && m?.role !== "character") throw new Bad(400, "petición no válida"); return { role: m.role, text: str(m.text, 1200), at: when(m.at, now) }; });
+  const messages = list(b.mensajes, 1000).map((m) => { if (m?.role !== "user" && m?.role !== "character") throw new Bad(400, "petición no válida"); return { role: m.role, text: str(m.text, 1200), at: when(m.at, now), visto: str(m.visto ?? "", 1500).trim(), menores: m.menores === true, sexual: m.sexual === true }; });
   const memories = list(b.recuerdos ?? [], 300).map((m) => ({ text: str(m?.text, 300), at: when(m.at, now), tipo: m.tipo === "resumen" ? "resumen" : "dato", stable: m.stable === true }));
   const evitar = list(b.evitar ?? [], 8).map((t) => str(t, 40).trim()).filter(Boolean), tarea = typeof b.tarea === "string" && Object.hasOwn(TAREAS, b.tarea) ? TAREAS[b.tarea] : null;
   return { ch, chat: { messages, memories, userName: str(b.nombre ?? "", 40), animo: nivel(b.animo, ANIMO), trato: nivel(b.trato, TRATO), evitar, tarea } };
@@ -144,6 +145,16 @@ const routes = {
     const informe = await fair(who, () => queued(() => M.investigar(pregunta, fuentes, llm)));
     if (!informe) throw new Bad(409, "Las fuentes no alcanzan para contestar eso.");
     return informe;
+  },
+  /** Qué se ve en una foto, o en unos momentos de un video. No se guarda nada: la descripción vuelve al teléfono. */
+  "/v1/ver": async (b, who) => {
+    const imagenes = list(b.imagenes, 4).map((i) => { if (!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(str(i, 400000))) throw new Bad(400, "petición no válida"); return i; }); // solo JPEG
+    if (!imagenes.length) throw new Bad(400, "petición no válida");
+    if (!VISTA) throw new Bad(501, "Este servidor todavía no puede ver fotos.");
+    ready();
+    const v = await fair(who, () => queued(() => M.mirar(imagenes, b.video === true, llm)));
+    if (v.menores && v.sexual) throw new Bad(422, "ese contenido no está permitido");
+    return v;
   },
   /** Lo importante de una etapa de la plática. */
   "/v1/resumir": async (b, who) => { const { ch, chat } = chatFrom(b); ready(); return { puntos: await fair(who, () => queued(() => M.resumir(ch, chat.messages.slice(-60), llm))) }; },

@@ -11,14 +11,16 @@ import kotlin.random.Random
  */
 object Social {
     private const val HORA = 3_600_000.0
+    /** Con este tope, ni 400 publicaciones se salen de lo que cabe en un entero. */
+    private const val TOPE = 2_000_000.0
 
     /** Cuánta gente puede ver una publicación. Se decide una sola vez, al publicar. */
-    fun potencial(id: String, seguidores: Int, fotos: Int, texto: String): Int {
+    fun potencial(id: String, seguidores: Int, fotos: Int, texto: String, famoso: Boolean = false): Int {
         val r = Random(id.hashCode())
-        val base = 14 + r.nextInt(40) + seguidores * (.25 + r.nextDouble() * .5)
+        val base = 14 + r.nextInt(40) + seguidores * (.25 + r.nextDouble() * .5) + if (famoso) 70_000 + Random(id.hashCode() + 7).nextInt(230_000) else 0
         val calidad = 1.0 + (if (fotos > 0) .45 else 0.0) + (if ('#' in texto) .15 else 0.0) + (if (texto.length in 30..220) .2 else 0.0)
-        val viral = if (r.nextInt(100) < 5) 18.0 else 1.0
-        return (base * calidad * viral).roundToInt()
+        val viral = if (r.nextInt(100) < 5 && !famoso) 18.0 else 1.0
+        return (base * calidad * viral).coerceAtMost(TOPE).roundToInt()
     }
 
     private fun avance(a: Long, ahora: Long) = 1 - exp(-((ahora - a).coerceAtLeast(0) / HORA) / 5)
@@ -27,7 +29,7 @@ object Social {
     fun meGusta(p: Publicacion, ahora: Long) = (p.potencial * avance(p.a, ahora) * (.28 + (p.id.hashCode() and 31) / 110.0)).toInt() + if (p.meGusta) 1 else 0
     fun nuevosDe(p: Publicacion, ahora: Long) = (p.potencial * avance(p.a, ahora) * .16).toInt()
 
-    fun seguidores(v: Vida, ahora: Long) = v.publicaciones.filter { it.de == YO }.sumOf { nuevosDe(it, ahora) }
+    fun seguidores(v: Vida, ahora: Long) = v.publicaciones.filter { it.de == YO }.sumOf { nuevosDe(it, ahora) } + if (v.viralDesde == 0L) 0 else (85_000 * (1 - exp(-((ahora - v.viralDesde).coerceAtLeast(0) / HORA) / 6))).toInt()
 
     /** Los personajes ya tenían su público antes de que llegaras. */
     fun seguidoresDe(slug: String, v: Vida, ahora: Long): Int {

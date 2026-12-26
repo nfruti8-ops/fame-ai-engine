@@ -47,6 +47,12 @@ Conversación con modelo propio, cifrado de extremo a extremo, detección de cri
 
 Ninguna fase necesita claves de pago. Firebase y ElevenLabs no están configurados y no se usan.
 
+## 3.2: fotos, videos y modo viral
+
+- **Fotos y videos.** El modelo mira cada archivo una vez (`/v1/ver`) y la descripción acompaña al mensaje en todos los chats y comentarios. Máximo 4 archivos por mensaje; de un video se miran 4 momentos, sin sonido. Se equivoca a veces: en la app, sosteniendo el mensaje, «Qué vieron» enseña lo que entendió. No dice quién es una persona. La primera vez tarda unos segundos más: con 2 núcleos de prueba, de 9 a 14 s por foto y 22 s por video.
+- **Un menor en una foto** apaga el modo íntimo en los siguientes mensajes; algo sexual con menores se rechaza.
+- **Modo viral** (Tu fama). Las cifras son simuladas y la app lo dice. Los comentarios y mensajes privados los escribe el modelo como los personajes: una vez cada quien por publicación, 10 al día como máximo, en tu horario, y no insisten si no contestas.
+
 ## Rutas nuevas del servidor
 
 `/v1/entrar`, `/v1/clave`, `/v1/investigar` y `/v1/resumir`, descritas en [apps/nube](../apps/nube/README.md). El servidor ahora es privado, así que la app 1.1 deja de entrar y hay que instalar la 3.0.

@@ -5,7 +5,7 @@ Un Codespace es un equipo en la nube de tu cuenta de GitHub. No pide tarjeta: al
 ## Encenderlo (solo quien administra; quien usa la app no ve nada de esto)
 
 1. En el repositorio: **Code → Codespaces → Create codespace on main**. Basta el equipo básico (2 núcleos, 8 GB); limitado a eso, el servidor contestó en 5 a 19 segundos en nuestras pruebas. Con 4 núcleos es más rápido.
-2. Espera: la primera vez descarga 5.2 GB y arranca solo.
+2. Espera: la primera vez descarga 6.2 GB y arranca solo.
 3. Al decir **LISTO**, la [app](../apps/android-prueba/README.md) ya se conecta sola. Un cambio de dirección puede tardar unos 5 minutos en verse.
 
 **No puede estar encendido siempre.** GitHub lo apaga tras un rato sin actividad (30 minutos; se puede subir a 4 horas en [tus ajustes](https://github.com/settings/codespaces)) y, pase lo que pase, a las 12 horas ([documentación](https://docs.github.com/en/enterprise-cloud@latest/codespaces/setting-your-user-preferences/setting-your-timeout-period-for-github-codespaces)). Al apagarse, la app dice que los personajes están descansando. Para volver, ábrelo en <https://github.com/codespaces>. Deja esa pestaña abierta mientras se use y apágalo al terminar (**⋯ → Stop codespace**).

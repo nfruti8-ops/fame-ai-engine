@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -106,6 +107,22 @@ object Fotos {
         }.getOrElse { f.delete(); null }
     }
     const val MAXIMO_VIDEO = 300L shl 20
+
+    /** Lo que se le enseña al modelo: la foto reducida, o cuatro momentos repartidos por el video. */
+    fun paraVer(dir: File, nombre: String): List<String> = runCatching {
+        fun jpeg(b: Bitmap, px: Int): String {
+            val k = px.toFloat() / maxOf(b.width, b.height); val r = if (k < 1) Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true) else b
+            return java.util.Base64.getEncoder().encodeToString(java.io.ByteArrayOutputStream().also { r.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray())
+        }
+        if (!nombre.endsWith(".mp4")) return listOfNotNull(leer(dir, nombre, 768)?.asAndroidBitmap()?.let { jpeg(it, 768) })
+        val m = MediaMetadataRetriever()
+        try {
+            m.setDataSource(File(dir, nombre).path); val dura = m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
+            // En un video largo, buscar el momento exacto obliga a descifrar mucho: basta el cuadro completo más cercano.
+            val modo = if (dura > 12_000) MediaMetadataRetriever.OPTION_CLOSEST_SYNC else MediaMetadataRetriever.OPTION_CLOSEST
+            listOf(.08, .36, .64, .92).mapNotNull { x -> m.getScaledFrameAtTime((dura * 1000 * x).toLong(), modo, 448, 448) }.map { jpeg(it, 448) }
+        } finally { m.release() }
+    }.getOrDefault(emptyList())
 
     @Suppress("DEPRECATION")
     fun guardar(dir: File, b: Bitmap, n: String = UUID.randomUUID().toString().take(13) + ".webp"): String {
