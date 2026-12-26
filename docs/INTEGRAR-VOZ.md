@@ -49,4 +49,4 @@ node apps/nube/prueba_privado.cjs      # cifrado y candado de un solo teléfono
 python -m pytest -q tests/unit
 ```
 
-Con el servidor encendido con `ABIERTO=1`: `node apps/nube/prueba_api.cjs URL`. La app se compila con `./gradlew :app:assembleRelease` en `apps/android`.
+Con el servidor encendido con `ABIERTO=1`: `node apps/nube/prueba_api.cjs URL`. La app se compila con Gradle  y JDK 17 o más nuevo: `gradle :app:assembleRelease` en `apps/android` (no trae `gradlew`).
