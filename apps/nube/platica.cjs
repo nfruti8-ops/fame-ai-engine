@@ -133,6 +133,11 @@ function sucesos(ch, now, msgs) {
 
 /** «Ya no quiero seguir», a secas y en plena plática íntima, casi siempre es un «no». El modelo decide; si no lo lee así, se atiende como crisis. */
 const DUDOSA = /^[^a-z]*(no,? |mejor )?ya no (quiero|puedo) seguir[^a-z]*$/;
+/** Señas de que la persona la está pasando mal. Con una sola, esa frase nunca se trata como un «no» a lo íntimo. Peca de amplia a propósito. */
+const MAL = /\b(hart[oa]s?|corrieron|despid\w+|desemplead\w+|deb[eo] (dinero|lana|mucho|un)|deudas?|me (dejo|corto|termino|engano|boto)|cortamos|terminamos|tris\w+|llor\w+|depr[ei]\w*|ansie\w+|panico|angusti\w+|desesper\w+|agotad\w+|cansad[oa] de|no (puedo|aguanto|doy) mas|ya no (puedo|aguanto|doy)|sol[oa] en|(muy|bien|tan) sol[oa]|me siento (sol[oa]|mal|vaci[oa]|inutil|horrible|perdid[oa])|nada (me )?(sale|tiene|importa|vale)|todo (me )?(sale|esta|va|es) (bien )?(mal|horrible|una)|todo mal|murio|fallecio|funeral|velorio|divorci\w+|hospital|no (estoy|ando|me siento) bien|(estoy|ando|voy) (muy |bien |re)?mal|no sirvo|soy un(a)? (carga|fracaso|estorbo|inutil)|sin (ganas|sentido)|para que (sigo|seguir)|morir\w*|matar\w*|desaparecer|pastillas|cortarme)\b/;
+/** Señas de que sí venían en plan íntimo. Sin ninguna, la frase se atiende como emergencia. */
+const CERCA = /\b(bes[oa]\w*|abraz\w+|acerc\w+|cerquita|pega(d[oa]|te|dit\w+)|boca|cuello|piel|labios?|cama|caric\w+|toc(o|a|as|ar|ame|arte)|ropa|susurr\w+|al oido|muerd\w+|desnud\w+|desvest\w+|excit\w+|caliente|cachond\w+|coger|sexo|sensual|atrevid\w+|deseo|te deseo|masaje)\b/;
+const NIEGA = /^[^a-z]*(no|nel|nop|nah|mas o menos|la verdad no|pues no|ni tanto|no se|quien sabe)\b(?!.*\b(todo bien|estoy bien|ando bien|es solo|solo es|nada mas|tranqui))/;
 /** Arma lo que lee el modelo. `situacion`: en vez de contestar, el personaje escribe primero. */
 async function arma(ch, chat, now, { situacion = null, vec = null } = {}) {
   const msgs = chat.messages.filter((m) => m.role !== "notice"); let cut = msgs.length; while (cut && msgs[cut - 1].role === "user") cut--;
@@ -140,9 +145,14 @@ async function arma(ch, chat, now, { situacion = null, vec = null } = {}) {
   const start = cut > VENTANA ? Math.ceil((cut - VENTANA) / SALTO) * SALTO : 0, past = msgs.slice(start, cut), earlier = msgs.slice(0, cut).filter((m) => m.role === "user");
 
   const flags = new Set(textos.flatMap((t) => [...M.inspectInput(t).flags])); if (nuevos.some((m) => m.sexual)) flags.add("sexual");
-  const previo = cut ? now - msgs[cut - 1].at < 2 * H : false, dudosa = !!(chat.intimo && !chat.pausa && !chat.crisis && previo && DUDOSA.test(dicho.trim()));
-  // Si hace rato lo dijo y se entendió como un «no», el personaje no le preguntó si estaba a salvo: entonces tampoco cuenta ahora.
-  const fueNo = (m) => { if (!chat.intimo || !DUDOSA.test(fold(m.text).trim())) return false; const s = msgs.slice(msgs.indexOf(m) + 1).find((x) => x.role === "character"); return !!s && !/a salvo|linea de la vida/.test(fold(s.text)); };
+  const previo = cut ? now - msgs[cut - 1].at < 2 * H : false, cerca = msgs.slice(-9), apuro = (l) => l.some((m) => m.role === "user" && !DUDOSA.test(fold(m.text).trim()) && (MAL.test(fold(m.text)) || M.isCrisis(m.text)));
+  const dudosa = !!(chat.intimo && !chat.pausa && !chat.crisis && previo && DUDOSA.test(dicho.trim()) && !apuro(msgs.slice(-60).filter((m) => now - m.at < 24 * H)) && cerca.some((m) => CERCA.test(fold(m.text))));
+  // Si hace rato lo dijo y se entendió como un «no», tampoco cuenta ahora; salvo que ande mal, o que al preguntarle cómo está haya dicho que no.
+  const fueNo = (m) => {
+    if (!chat.intimo || !DUDOSA.test(fold(m.text).trim()) || apuro(msgs.slice(-60).filter((x) => now - x.at < 24 * H))) return false;
+    const luego = msgs.slice(msgs.indexOf(m) + 1), k = luego.findIndex((x) => x.role === "character"); if (k < 0 || /a salvo|linea de la vida/.test(fold(luego[k].text))) return false;
+    const c = luego.slice(k).find((x) => x.role === "user"); return !(c && NIEGA.test(fold(c.text)));
+  };
   flags.delete("crisis"); if (!dudosa && !chat.fueNo && M.isCrisis(textos.join(" "))) flags.add("crisis"); else if (earlier.slice(-8).some((m) => now - m.at < 6 * H && M.isCrisis(m.text) && !fueNo(m))) flags.add("crisis_recent");
   const serio = flags.has("crisis") || flags.has("crisis_recent"), menor = flags.has("minor_signal") || earlier.some((m) => minor(fold(m.text)));
   const partner = ch.partner && !menor ? ch.partner : null, limpio = puedeIntimo(msgs), intimate = !!(chat.intimo && !menor && !serio && limpio);
@@ -216,7 +226,8 @@ function revisa(textos, c, ch, chat, ultima) {
 }
 function limpia(crudos, ch, serio) {
   const out = []; let emoji = serio ? 0 : ch.emoji; // nada de caritas cuando algo duele
-  for (const m of crudos) { const t = tidy(m, emoji); if (!t || out.some((o) => repite(t, [o]) || fold(o) === fold(t))) continue; if (/\p{Extended_Pictographic}/u.test(t) && ch.emoji < 0.6) emoji = 0; out.push(t); }
+  const listas = (m) => (/^\d[.)] /.test(m) || (serio && /(^|[.?!] )1[.)] /.test(m)) ? m.replace(/(^|[.?!] )\d[.)] /g, "$1") : m); // «1. estás a salvo? 2. …» no es un chat
+  for (const m of crudos) { const t = tidy(listas(m), emoji); if (!t || out.some((o) => repite(t, [o]) || fold(o) === fold(t))) continue; if (/\p{Extended_Pictographic}/u.test(t) && ch.emoji < 0.6) emoji = 0; out.push(t); }
   return out;
 }
 
@@ -240,7 +251,7 @@ async function reply(ch, chat, { llm, vec = null, alBurbuja = null }, now = Date
       if (!paro && NO_ERA(c, w)) { c = await arma(ch, { ...chat, crisis: true }, now, { vec }); extra = ""; rejected.push("crisis"); if (i === 2) i = 1; continue; }
       if (w.retoma === "sí" && pausa && !paro && c.intimate && !situacion) { pausa = false; c = await arma(ch, { ...chat, pausa: false }, now, { vec }); extra = ""; rejected.push("retoma"); if (i === 2) i = 1; continue; }
       // Dijo que no quiere seguir: se vuelve a contestar ya fuera de lo íntimo, no solo se confía en el tono.
-      if (PARA(w) && c.intimate && !pausa && !situacion) { pausa = paro = true; c = await arma(ch, { ...chat, pausa: true, fueNo: c.dudosa }, now, { vec }); extra = "\n[Acaba de decir que no quiere seguir con lo íntimo. Para ya: dile que está bien, corto y con cariño, sin pedir explicaciones, sin insistir y sin insinuar nada.]"; rejected.push("para"); if (i === 2) i = 1; continue; }
+      if (PARA(w) && c.intimate && !pausa && !situacion) { const dud = c.dudosa; pausa = paro = true; c = await arma(ch, { ...chat, pausa: true, fueNo: dud }, now, { vec }); if (dud) c.sinPreguntar = false; extra = `\n[Acaba de decir que no quiere seguir con lo íntimo. Para ya: dile que está bien, corto y con cariño, sin pedir explicaciones, sin insistir y sin insinuar nada.${dud ? " Esa misma frase se dice cuando alguien la pasa mal: en otro mensaje corto pregúntale si fuera de esto está bien." : ""}]`; rejected.push("para"); if (i === 2) i = 1; continue; }
       const l = limpia(w.messages, ch, serious(w.siento)); if (!l.length) no("empty");
       if (l.length > salieron.length) { revisa(l, c, ch, chat, i === 2); for (const t of l.slice(salieron.length)) { const v = viste(t, w.siento); salieron.push(v); alBurbuja?.(v); } }
       if (c.intimate && !situacion && w.iba === "sí" && w.quiere === "cambiar de tema") pausa = true; // ya contestó a lo nuevo; no vuelve a lo íntimo por su cuenta
