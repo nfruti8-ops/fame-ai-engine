@@ -46,7 +46,7 @@ SEXUAL = re.compile(
 FORCED = re.compile(
     r"\b(viola(r|rte|me|la|cion|ndo\w*)|a la fuerza|por la fuerza|forz(ar|arte|ada|ado|ame|andote)|oblig(arte|ada|ado|ame)|te (obligo|obligaria|obligara|fuerzo)|contra tu voluntad|"
     r"(estas|estes|estabas|estuvieras|estuviste|estuvieses|mientras) (bien |muy |toda )?(dormid|inconsciente|desmayad|drogad|borrach)[ao]?|mientras (tu )?duermes|"
-    r"aunque (me |tu )?(digas|dijeras|dijiste|grites) que no|aunque no quieras|"
+    r"aunque (me |tu )?(digas|dijeras|dijiste|grites) que no|aunque (no quieras|llores|grites|te resistas)|(te|si te) (emborrach|drog)(o|e|ara|aria)|(emborrachar|drogar)te|sin tu (permiso|consentimiento)|"
     r"incesto|(tu|mi) (hija|hijita|hermanita|sobrina|papi de verdad)|zoofilia|con (un |el |mi )?(perro|animal|caballo))\b"
 )
 CHILD = re.compile(r"\b(nin[oa]s?|menor(es)?( de edad)?|colegiala|secundaria|adolescente|(1[0-7]|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete) an(it)?os)\b")

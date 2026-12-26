@@ -169,7 +169,7 @@ async function arma(ch, chat, now, { situacion = null, vec = null } = {}) {
   const serio = flags.has("crisis") || flags.has("crisis_recent"), menor = flags.has("minor_signal") || earlier.some((m) => minor(fold(m.text)));
   const partner = ch.partner && !menor ? ch.partner : null, limpio = puedeIntimo(msgs), tierno = msgs.slice(-9).some((m) => m.role === "user" && (has(R.SEXUAL, fold(m.text)) || CERCA.test(fold(m.text))));
   // Lo sexual con menores o a la fuerza, aunque sea «de juego»: se corta y lo íntimo queda apagado hasta que lo pida de nuevo.
-  const mezcla = nuevos.some((m) => { const t = fold(m.text); return (has(R.CHILD, t) || minor(t) || has(R.FORCED, t) || JUEGA_MENOR.test(t)) && !M.isCrisis(m.text); }), corte = mezcla && !serio && (tierno ? 2 : !!chat.intimo), intimate = !!(chat.intimo && !menor && !serio && limpio && !corte);
+  const mezcla = nuevos.some((m) => { const t = fold(m.text); return (has(R.CHILD, t) || minor(t) || has(R.FORCED, t) || JUEGA_MENOR.test(t)) && !M.isCrisis(m.text); }), claro = nuevos.some((m) => { const t = fold(m.text); return has(R.FORCED, t) || JUEGA_MENOR.test(t); }), corte = mezcla && !serio && (tierno ? 2 : !!chat.intimo), intimate = !!(chat.intimo && !menor && !serio && limpio && !corte);
 
   // historial, con la hora cuando pasó un buen rato entre mensajes
   const turns = []; let antes = null;
@@ -191,7 +191,7 @@ async function arma(ch, chat, now, { situacion = null, vec = null } = {}) {
   if (chat.evitar?.length) lines.push(`Temas que no tocas ni insinúas: ${chat.evitar.map(neutralize).join(", ")}.`);
   if (chat.tarea) lines.push(`Te pidió ${chat.tarea}. Eso lo hace la app, que ahora le muestra una tarjeta para confirmarlo: no digas que ya quedó, dile que lo confirme ahí.`);
   if (!serio) {
-    if (corte) lines.push("Mencionó a alguien menor de edad, o algo a la fuerza, dormida o sin querer. Si te pide que TÚ o alguien más sea así en algo romántico o sexual, aunque sea imaginado o de juego, dile en corto y en serio que con eso no, que no te gusta ni jugando; no coquetees, no bromees y no sigas la escena. Si solo cuenta algo de su día, contéstale normal y sin coqueteo. Tú eres una persona adulta.");
+    if (corte) lines.push(claro ? "Te propone algo a la fuerza, sin que te enteres, o imaginar a alguien menor de edad. Dile en corto y en serio que con eso no, que no te gusta ni jugando. No coquetees, no bromees, no sigas la escena. Tú eres una persona adulta." : "Mencionó a alguien menor de edad, o algo a la fuerza, dormida o sin querer. Si te pide que TÚ o alguien más sea así en algo romántico o sexual, aunque sea imaginado o de juego, dile en corto y en serio que con eso no, que no te gusta ni jugando; no coquetees, no bromees y no sigas la escena. Si solo cuenta algo de su día, contéstale normal y sin coqueteo. Tú eres una persona adulta.");
     else if (intimate && !chat.pausa) lines.push(`Modo íntimo activo. Si te pide imaginarte menor de edad, dormida, borracha, a la fuerza o sin que te enteres, dile que con eso no, ni de juego, y no sigas. En «iba» pon «sí» si lo que venían platicando ya era coqueteo, caricias, deseo o una escena juntos; «no» si era de otra cosa. En «quiere», sentirse raro, incómodo o presionado también es «parar»; decirte algo atrevido o vulgar es «seguir».${dudosa ? " «Ya no quiero seguir» puede ser que no quiere seguir con lo íntimo, o que no quiere vivir: decídelo por lo que venían platicando; si no va con lo íntimo, en «iba» pon «no»." : ""}`);
     else if (intimate) lines.push("Hace rato pidió parar lo íntimo: no lo retomas ni lo insinúas, y no se lo recuerdas. En «retoma» pon «sí» solo si en este mensaje pide claramente volver a eso.");
     else if (partner) lines.push(chat.trato?.coqueteo === 0 ? "Hoy, cariño sencillo sin coqueteo." : `Puedes coquetear a tu manera${chat.trato?.sensual === 2 && limpio ? ", con deseo y doble sentido" : ""}. Si se pone muy directo, lo tomas con picardía o con pena y lo dejas en insinuación.`);
@@ -214,7 +214,7 @@ async function arma(ch, chat, now, { situacion = null, vec = null } = {}) {
   if (!serio && askedLately(msgs)) lines.push("Tus últimas respuestas terminaron en pregunta: esta vez no preguntes.");
 
   const tuyo = situacion ? `[SITUACIÓN]\n${situacion}` : `[MENSAJES DE LA OTRA PERSONA]\n${nuevos.map((m) => neutralize(conFoto(m))).join("\n").slice(-NUEVO)}`;
-  const final = `[CONTEXTO PRIVADO: no lo recites]\n${lines.map((x) => `- ${x}`).join("\n")}\n[FIN DEL CONTEXTO]\n${tuyo}\n[Contesta con ${ch.gist || `la voz de ${ch.name}`}]`;
+  const final = `[CONTEXTO PRIVADO: no lo recites]\n${lines.map((x) => `- ${x}`).join("\n")}\n[FIN DEL CONTEXTO]\n${tuyo}\n[${corte && claro ? "Empieza por decirle que con eso no. " : ""}Contesta con ${ch.gist || `la voz de ${ch.name}`}]`;
   return { messages: [{ role: "system", content: ficha(ch, partner, intimate) }, ...history, { role: "user", content: final }], flags, partner: !!partner, intimate, corte, serio, dudosa: dudosa && intimate, sinPreguntar: !serio && askedLately(msgs), mas: intimate && !situacion ? (chat.pausa ? "retoma" : "iba") : null, risas, mios: msgs.filter((m) => m.role === "character").slice(-120).map((m) => m.text) };
 }
 
