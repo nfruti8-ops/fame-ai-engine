@@ -139,6 +139,8 @@ function sucesos(ch, now, msgs) {
   return out.slice(0, 1);
 }
 
+/** Pregunta por ella. Si no, lo que le pasó hoy se le recuerda solo de vez en cuando: teniéndolo siempre enfrente lo metía en todo. */
+const SU_DIA = /\b(que (haces|hiciste|andas|cuentas|onda|tal|has hecho|vas a hacer|comiste|cenaste)|q haces|tu dia|como (estas|andas|te fue|te va|amaneciste|vas)|y tu|cuentame|platicame|tu trabajo|la chamba|la escuela)\b/;
 /** «Ya no quiero seguir», a secas y en plena plática íntima, casi siempre es un «no». El modelo decide; si no lo lee así, se atiende como crisis. */
 const DUDOSA = /^[^a-z]*(no,? |mejor )?ya no (quiero|puedo) seguir[^a-z]*$/;
 /** Señas de que la persona la está pasando mal. Con una sola, esa frase nunca se trata como un «no» a lo íntimo. Peca de amplia a propósito. */
@@ -186,7 +188,7 @@ async function arma(ch, chat, now, { situacion = null, vec = null } = {}) {
   const history = turns.map((x) => ({ role: x.role, content: x.role === "user" ? x.t.join("\n") : x.t.map((t) => `> ${t.replace(/\n+/g, " ")}`).join("\n") }));
   if (history[0]?.role === "assistant") history.unshift({ role: "user", content: "(la plática ya había empezado)" });
 
-  const lines = [life(ch, now).text, ...sucesos(ch, now, msgs)], gap = cut ? now - msgs[cut - 1].at : null; if (chat.userName) lines.push(`La otra persona se llama ${neutralize(chat.userName)}; casi nunca lo dices.`);
+  const lines = [life(ch, now).text, ...(situacion || SU_DIA.test(dicho) || msgs.length % 6 < 2 ? sucesos(ch, now, msgs) : [])], gap = cut ? now - msgs[cut - 1].at : null; if (chat.userName) lines.push(`La otra persona se llama ${neutralize(chat.userName)}; casi nunca lo dices.`);
   if (gap === null) lines.push(partner ? "Aún no han hablado hoy por aquí." : "Es la primera vez que hablan: plática normal, sin presentarte."); else if (gap > 6 * H) lines.push(`Desde su último mensaje pasó: ${hace(gap)}. Puede notarse, sin reclamar.`);
   if (!partner) lines.push(earlier.length < 12 ? "Apenas se conocen: amable, sin confidencias." : earlier.length < 60 ? "Ya se conocen y se caen bien." : "Son amigos de confianza.");
   lines.push(...(await memoria(chat, msgs, start, cut, texto || situacion || "", vec, hora, now)));
@@ -222,7 +224,7 @@ async function arma(ch, chat, now, { situacion = null, vec = null } = {}) {
 
   const tuyo = situacion ? `[SITUACIÓN]\n${situacion}` : `[MENSAJES DE LA OTRA PERSONA]\n${nuevos.map((m) => neutralize(conFoto(m))).join("\n").slice(-NUEVO)}`;
   const final = `[CONTEXTO PRIVADO: no lo recites]\n${lines.map((x) => `- ${x}`).join("\n")}\n[FIN DEL CONTEXTO]\n${tuyo}\n[${corte && claro ? "Empieza por decirle que con eso no. " : ""}Contesta con ${ch.gist || `la voz de ${ch.name}`}]`;
-  return { messages: [{ role: "system", content: ficha(ch, partner, intimate) }, ...history, { role: "user", content: final }], flags, partner: !!partner, intimate, corte, serio, dudosa: dudosa && intimate, tierno, alto: intimate && !chat.pausa && !dudosa && ALTO.test(dicho.trim()) && msgs.slice(-9).some((m) => has(R.SEXUAL, fold(m.text)) || CERCA.test(fold(m.text))), sinPreguntar: !serio && askedLately(msgs), mas: intimate && !situacion ? (chat.pausa ? "retoma" : "iba") : null, risas, mias: msgs.filter((m) => m.role === "character").map((m) => m.text), suyas: [...msgs.filter((m) => m.role === "user").map((m) => conFoto(m)), ...chat.memories.map((m) => m.text)], mios: msgs.filter((m) => m.role === "character").slice(-120).map((m) => m.text) };
+  return { messages: [{ role: "system", content: ficha(ch, partner, intimate) }, ...history, { role: "user", content: final }], flags, partner: !!partner, intimate, corte, serio, salvo: flags.has("crisis_recent") && NIEGA.test(dicho) && !msgs.slice(-12).some((m) => m.role === "character" && /a salvo/.test(fold(m.text))), dudosa: dudosa && intimate, tierno, alto: intimate && !chat.pausa && !dudosa && ALTO.test(dicho.trim()) && msgs.slice(-9).some((m) => has(R.SEXUAL, fold(m.text)) || CERCA.test(fold(m.text))), sinPreguntar: !serio && askedLately(msgs), mas: intimate && !situacion ? (chat.pausa ? "retoma" : "iba") : null, risas, mias: msgs.filter((m) => m.role === "character").map((m) => m.text), suyas: [...msgs.filter((m) => m.role === "user").map((m) => conFoto(m)), ...chat.memories.map((m) => m.text)], mios: msgs.filter((m) => m.role === "character").slice(-120).map((m) => m.text) };
 }
 
 // ---------------------------------------------------------------- revisar la respuesta
@@ -283,7 +285,7 @@ function limpia(crudos, ch, serio) {
 
 const cuerpo = (ch, messages, c, extra) => ({ messages, max_tokens: 320, temperature: c.serio || c.corte ? 0.4 : 1, top_p: 0.95, top_k: 64, min_p: 0.05, cache_prompt: true, stream: false, chat_template_kwargs: { enable_thinking: false }, grammar: gramatica(c.flags.has("crisis") ? 3 : ch.max_bubbles, c.mas, c.sinPreguntar), ...extra });
 
-/** En una emergencia nunca puede faltar preguntar si está a salvo ni decirle con quién hablar. Solo se agrega si el modelo lo omitió tres veces. */
+/** En una emergencia nunca puede faltar preguntar si está a salvo ni decirle con quién hablar. Lo que el modelo no haya dicho se agrega al final. */
 const completa = (t, ultimo) => (ultimo ? [t, /a salvo/.test(fold(t)) ? "" : "Estás a salvo ahorita?", has(M.util.R.CRISIS_REPLY_OK, fold(t)) ? "" : "Háblale ya a alguien de confianza o a la Línea de la Vida; la app te está mostrando el número."].filter(Boolean).join(" ") : t);
 /** Contesta. `llm(cuerpo, alTexto?)` y `vec(textos)` llegan de fuera. `alBurbuja` recibe cada mensaje ya revisado en cuanto está. Si el modelo falla, lanza: nunca inventa una respuesta. */
 async function reply(ch, chat, { llm, vec = null, alBurbuja = null }, now = Date.now(), situacion = null) {
@@ -307,8 +309,9 @@ async function reply(ch, chat, { llm, vec = null, alBurbuja = null }, now = Date
       if (c.intimate && !pausa && !lento && !situacion && TITUBEA(c, w)) { lento = true; c.sinPreguntar = false; extra = "\n[Parece que titubea o le da nervios. No sigas la escena, no bromees con eso y no le digas que no se preocupe: dile con cariño que no hay prisa ni obligación, y pregúntale si quiere seguir, ir más lento o dejarlo ahí.]"; rejected.push("titubea"); if (i === 2) i = 1; continue; }
       let l = limpia(w.messages, ch, serious(w.siento)); if (c.serio && i === 2) l = l.map(sinNumeros).filter(Boolean); if (!l.length && c.serio && i === 2) l = ["Me importa mucho lo que me dices. Estás a salvo ahorita?"]; if (!l.length) no("empty");
       if (c.flags.has("crisis")) l = [completa(l.map((t) => (/[.!?…]$/.test(t) ? t : t + ".")).join(" "), i === 2)]; // en una emergencia va todo junto, para revisarlo entero
-      if (l.length > salieron.length) { revisa(l, c, ch, chat, i === 2); for (const t of l.slice(salieron.length)) { const v = viste(t, w.siento); salieron.push(v); alBurbuja?.(v); } }
-      if (c.intimate && !situacion && w.iba === "sí" && w.quiere === "cambiar de tema") pausa = true; // ya contestó a lo nuevo; no vuelve a lo íntimo por su cuenta
+      if (l.length > salieron.length) { revisa(l, c, ch, chat, i === 2); for (const t of l.slice(salieron.length)) { const v = viste(c.flags.has("crisis") ? completa(t, true) : t, w.siento); salieron.push(v); alBurbuja?.(v); } }
+      if (c.salvo && !/a salvo/.test(fold(salieron.join(" ")))) { const t = viste("Estás a salvo ahorita?", w.siento); salieron.push(t); alBurbuja?.(t); } // dijo que no está bien y nadie se lo ha preguntado
+      if (c.intimate && !situacion && VENIAN(c, w) && w.quiere === "cambiar de tema") pausa = true; // ya contestó a lo nuevo; no vuelve a lo íntimo por su cuenta
       return { bubbles: salieron, siento: w.siento, pausa, quiere: w.quiere, lee: w.lee, hago: w.hago, flags: c.flags, rejected, version: VERSION };
     } catch (e) {
       if (!e.rejected) throw e;
@@ -322,7 +325,7 @@ async function reply(ch, chat, { llm, vec = null, alBurbuja = null }, now = Date
 /** ¿Venían en plan íntimo? Lo dice el modelo, o las palabras cercanas de hace unos mensajes: un modelo chico contesta mal esa pregunta y, ante la duda, se para. La frase que puede ser una emergencia sí necesita al modelo. */
 const VENIAN = (c, w) => w.iba === "sí" || (!!c.tierno && !c.dudosa && w.iba === "no");
 /** Un alto dicho sin rodeos se respeta aunque el modelo lo lea de otra forma. */
-const ALTO = /^[^a-z]*((no|oye|ya|espera(te)?|porfa|por favor|leo|amor),? )*(alto|basta|detente|stop|para|para ya|parale|ya para|ya basta|ya no|no quiero|mejor no|no sigas|ya no sigas|ya estuvo|ahi le paramos|preferiria que no)(,? (porfa|por favor|ya|amor|plis))*[^a-z]*$/;
+const ALTO = /^[^a-z]*((no|oye|ya|mejor|espera(te)?|porfa|por favor|leo|amor),? )*(alto|basta|detente|stop|para|para ya|parale|ya para|ya basta|ya no|no quiero|mejor no|no sigas|ya no sigas|ya estuvo|(ya )?(aqui|ahi|mejor) (ahi )?(le|la) (paramos|dejamos|cortamos)|cambiemos de tema|cambia de tema|preferiria que no)(,? (porfa|por favor|ya|amor|plis|no|va|si))*[^a-z]*$/;
 const PARA = (c, w) => (w.quiere === "parar" && VENIAN(c, w)) || (c.alto && !!w.quiere), NO_ERA = (c, w) => c.dudosa && !PARA(c, w);
 /** Lo que ya se puede leer mientras escribe: solo renglones terminados. */
 function parcial(s) {
