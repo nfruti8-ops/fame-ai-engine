@@ -90,7 +90,7 @@ Todo se guarda en el teléfono: un archivo por conversación, escrito completo a
 | Módulos de LÍA: ánimo, memoria, fechas, tareas, investigación, iniciativa, modo íntimo (`LiaTest`) | 11 de 11 |
 | Investigación con internet y el modelo de verdad | hizo informes con titulares; Wikipedia limitó a esta computadora (error 429) y contestó solo a ratos |
 | Servidor privado y recuperación (`apps/nube/prueba_privado.cjs`) | 18 de 18, con un modelo de mentira |
-| Emulador, 3.0 encima de la 1.1: conserva chats y publicaciones; un recordatorio llega con la app cerrada, menos de 20 s después de su hora; una clave equivocada se rechaza y la buena activa el modo íntimo | pasa; antes de añadir el servidor privado |
+| Emulador, 3.0 encima de la 1.1: conserva chats y publicaciones; un recordatorio llega con la app cerrada, menos de 20 s después de su hora; una clave equivocada se rechaza y la buena activa el modo íntimo; con el servidor asignado a otro teléfono, la app pide la clave, entra y manda sola lo pendiente | pasa |
 
 `pruebas/recorrido.py` repite el recorrido del emulador.
 
