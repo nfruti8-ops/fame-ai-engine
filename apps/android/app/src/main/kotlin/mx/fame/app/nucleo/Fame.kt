@@ -241,7 +241,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     /** Lo que el servidor necesita saber para que conteste con su ánimo y a tu gusto. En grupos y con otros personajes solo van los temas a evitar. */
     fun contexto(c: Chat, motivo: String? = null, plan: String = "", t: Long = System.currentTimeMillis()): Servidor.Contexto {
         val k = vida.ajustes.trato
-        if (!esPareja(c.id)) return Servidor.Contexto(evitar = k.evitar)
+        if (!esPareja(c.id)) return Servidor.Contexto(evitar = k.evitar, motivo = motivo, plan = plan)
         val animo = Rasgo.entries.associate { it.clave to if (k.animoActivo || it == Rasgo.CELOS && k.celos == 0) Emociones.nivel(c.animo ?: Animo(), it, k.celos, t) else 1 }.filterValues { it != 1 }
         return Servidor.Contexto(animo, mapOf("coqueteo" to k.coqueteo, "romance" to k.romance, "sensual" to k.sensual, "lenguaje" to k.lenguaje).filterValues { it != 1 }, k.evitar, if (vida.adulto) vida.clave else "", propuestas[c.id]?.que?.clave, motivo, plan)
     }

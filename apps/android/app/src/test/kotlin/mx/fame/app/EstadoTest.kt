@@ -140,6 +140,7 @@ class EstadoTest {
         val f = abrir(); f.cambiar { it.copy(adulto = true) }; f.ajustar { it.copy(iniciativa = Iniciativa(0, 0)) }; assertNull(f.fanQueSigue(System.currentTimeMillis()))
         val zona = java.util.TimeZone.getTimeZone("America/Mexico_City"); val t = java.util.Calendar.getInstance(zona).apply { set(2026, 11, 22, 17, 0, 0) }.timeInMillis
         val p = Publicacion("p", YO, "mi guitarra", t - 600_000, potencial = 9); f.cambiar { it.copy(publicaciones = listOf(p), fanEn = 0) }
+        for (x in f.personajes) f.contexto(f.chat(x.slug), "viral", "mi guitarra").let { assertEquals("viral", it.motivo); assertEquals("mi guitarra", it.plan) } // cada quien sabe de qué escribe
         val vistos = HashSet<String>(); while (true) { val (x, q) = f.fanQueSigue(t) ?: break; assertEquals("p", q.id); assertTrue(vistos.add(x.slug)); f.cambiar { it.copy(fans = it.fans + ("p:${x.slug}" to t)) }; f.cambiarChat(x.slug) { it.copy(mensajes = listOf(Mensaje("1", x.slug, "qué padre", t))) } }
         assertTrue("$vistos", vistos.size >= 4)
         val s = vistos.first(); f.cambiar { it.copy(publicaciones = listOf(p.copy(id = "q", a = t + 60_000)) + it.publicaciones) }
