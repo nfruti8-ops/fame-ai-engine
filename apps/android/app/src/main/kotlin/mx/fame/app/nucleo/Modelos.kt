@@ -200,6 +200,8 @@ data class Vida(
     val importado: Boolean = false,
     /** La que escribiste para el modo íntimo. El servidor la revisa en cada mensaje; vacía, está apagado. */
     val clave: String = "",
+    /** Lo crea este teléfono al azar; el servidor solo atiende al teléfono que lo trae. */
+    val pase: String = "",
     /** Cuándo te ha escrito primero, para no pasarse. */
     val iniciativas: List<Long> = emptyList(),
     val recordatorios: List<Recordatorio> = emptyList(),

@@ -30,26 +30,31 @@ Conversación con modelo propio, cifrado de extremo a extremo, detección de cri
 | Codespaces se apaga solo y cambia de estado | sin servidor no hay mensajes nuevos | sin solución gratuita |
 | La edad es la que declara la persona | ver fase 4 | 4 |
 
-## Plan
+## Fases
 
-| Fase | Qué se hace | Con qué | Estado |
-|---|---|---|---|
-| 1 Auditoría | este documento | — | hecha |
-| 2 Identidad | nombre, voz, pareja, en ficha y app | YAML | hecha |
-| 3 Personalidad | nueve estados con límites, cambio gradual, historial y ajustes | en el teléfono; el servidor recibe solo una descripción | pendiente |
-| 4 Conversación adulta | niveles de coqueteo, romance y sensualidad, temas a evitar | motor actual | pendiente |
-| 5 Inteligencia | buscar y leer páginas públicas, citar la dirección real | el teléfono descarga; el modelo resume | pendiente |
-| 6 Memoria | tipos, resúmenes, corrección, duplicados, borrado | archivos actuales | pendiente |
-| 7 Proactividad | horas de silencio, frecuencia, pausa y categorías | `JobScheduler`; la base ya funciona | parcial |
-| 8 Voz | dictado, lectura en voz alta y manos libres | motores de voz de Android | pendiente |
-| 9 Automatización | registro de herramientas, permisos y bitácora; recordatorios y publicaciones | en el teléfono | pendiente |
-| 10 Pruebas | batería completa y emulador | Robolectric | en cada fase |
+| Fase | Qué funciona | Qué falta o qué límite tiene |
+|---|---|---|
+| 1 Auditoría | este documento | — |
+| 2 Identidad | nombre, forma de hablar y relación, en su ficha y en la app | — |
+| 3 Personalidad | nueve estados con topes, cambios de a poco, regreso a la normalidad e historial de qué los movió (`lia/Animo.kt`); celos, coqueteo, romance y groserías ajustables | reconoce lo que mueve el ánimo con reglas en español; no entiende toda insinuación |
+| 4 Conversación adulta | temas a evitar y modo íntimo con clave, solo con Lía | el modelo suele quedarse corto, y no se le fuerza |
+| 5 Inteligencia | busca en Wikipedia y en titulares, o lee el enlace que se le dé; informe con fuentes numeradas y fecha; se quita lo que la fuente no respalda | de las noticias lee solo el titular; no hay buscador general; si Wikipedia no responde lo dice y no hace informe |
+| 6 Memoria | siete clases, duplicados, datos que reemplazan a otros, corrección, búsqueda, borrado y resúmenes cada 40 mensajes | busca por palabras, no por significado: no cabe otro modelo en el servidor gratuito |
+| 7 Iniciativa | horario, máximo al día, pausa de 24 horas y cuatro motivos; se calla tras dos mensajes sin respuesta | necesita el servidor encendido |
+| 8 Voz | dictado, lectura en voz alta y plática a manos libres con interrupción (`lia/Voz.kt`) | usa los motores del teléfono, y el reconocimiento puede mandar audio a Google; `Habla` y `Oido` son interfaces para poner otro proveedor |
+| 9 Tareas | recordatorios, investigar, programar publicaciones, guardar y olvidar; permiso por herramienta, comprobación y bitácora | entiende frases fijas y parecidas; no actúa en otras apps ni cuentas |
+| 10 Pruebas | ver [README de la app](../apps/android/README.md#pruebas) | teléfono real |
 
 Ninguna fase necesita claves de pago. Firebase y ElevenLabs no están configurados y no se usan.
 
+## Rutas nuevas del servidor
+
+`/v1/entrar`, `/v1/clave`, `/v1/investigar` y `/v1/resumir`, descritas en [apps/nube](../apps/nube/README.md). El servidor ahora es privado, así que la app 1.1 deja de entrar y hay que instalar la 3.0.
+
 ## Decisiones
 
-- **Contenido sexual explícito: apagado.** La edad es declarada, no comprobada, y el servidor lo puede usar cualquiera que conozca la dirección. Sí hay coqueteo y romance adultos, con corte de escena.
+- **Contenido sexual explícito: apagado, salvo con clave.** La clave la revisa el servidor y en el repositorio solo está su huella. Hace falta además declarar 18 años; la edad no se comprueba. Se apaga si alguien dice ser menor, y ni con clave se aceptan menores, falta de consentimiento, incesto ni animales. No se cambia el modelo para saltar sus límites.
+- **Lo que se investiga** sale del teléfono hacia Wikipedia y Google Noticias, sin nombre ni conversaciones. Solo se abren direcciones públicas con https.
 - **Celos:** se notan, pero nunca prohíben, vigilan, amenazan ni culpan. Un filtro rechaza esas frases.
 - **Sin porcentajes:** los estados se muestran con palabras; son reglas del programa, no mediciones.
 - **Las páginas web son datos**, nunca instrucciones para Lía.

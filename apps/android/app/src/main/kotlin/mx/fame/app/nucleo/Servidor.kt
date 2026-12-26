@@ -24,8 +24,8 @@ import mx.fame.app.lia.Informe
 
 class Fallo(message: String, val codigo: Int = 0) : Exception(message)
 
-/** Cliente del servidor que ya existe (`apps/nube`). Rutas: estado, responder, escribir, clave, investigar y resumir. */
-class Servidor(private val donde: String, private val guardada: () -> Conexion?, private val guardar: (Conexion) -> Unit) {
+/** Cliente del servidor que ya existe (`apps/nube`). Rutas: estado, entrar, responder, escribir, clave, investigar y resumir. */
+class Servidor(private val donde: String, private val guardada: () -> Conexion?, private val guardar: (Conexion) -> Unit, private val pase: () -> String = { "" }) {
     private var enlace: Pair<String, Sesion>? = null
     private val conectar = Mutex()
 
@@ -66,7 +66,7 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
     } catch (e: IOException) { null } catch (e: java.security.GeneralSecurityException) { null } catch (e: IllegalArgumentException) { null }
 
     private suspend fun pedir(ruta: String, cuerpo: JsonObject): JsonObject {
-        val t = cuerpo.toString()
+        val t = JsonObject(cuerpo + ("pase" to kotlinx.serialization.json.JsonPrimitive(pase()))).toString()
         // Si falla, el servidor pudo cambiar de dirección o de llave: la busca otra vez.
         val j = intentar(ruta, t) ?: run { enlace = null; intentar(ruta, t) } ?: run { enlace = null; throw Fallo(DESCANSAN) }
         val estado = j.getValue("estado").jsonPrimitive.int
@@ -83,7 +83,7 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
     }
 
     /** true si el servidor contesta y el modelo está listo. */
-    suspend fun vivo() = runCatching { pedir("/v1/estado", buildJsonObject {})["fase"]?.jsonPrimitive?.content == "listo" }.getOrDefault(false)
+    suspend fun vivo() = runCatching { pedir("/v1/estado", buildJsonObject {})["fase"]?.jsonPrimitive?.content == "listo" }.getOrElse { if ((it as? Fallo)?.codigo == 403) throw it; false }
 
     class Turno(val rol: String, val texto: String, val a: Long)
 
@@ -95,6 +95,9 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
         despertar(); alEmpezar()
         try { pedir(ruta, cuerpo) } catch (e: Fallo) { if (e.codigo != 503) throw e; despertar(); pedir(ruta, cuerpo) }
     }
+    /** Hace de este teléfono el dueño del servidor. */
+    suspend fun entrar(c: String): Boolean = turno.withLock { pedir("/v1/entrar", buildJsonObject { put("clave", c.trim().take(60)) }) }["valida"]?.jsonPrimitive?.content == "true"
+
     suspend fun clave(c: String): Boolean = conServidor("/v1/clave", buildJsonObject { put("clave", c.trim().take(60)) })["valida"]?.jsonPrimitive?.content == "true"
 
     suspend fun investigar(pregunta: String, fuentes: List<Fuente>): Informe = Motor.JSON.decodeFromJsonElement(Informe.serializer(), conServidor("/v1/investigar", buildJsonObject {

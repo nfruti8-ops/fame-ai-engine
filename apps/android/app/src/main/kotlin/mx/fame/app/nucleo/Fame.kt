@@ -22,7 +22,9 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     var vida by mutableStateOf(almacen.vida() ?: Vida())
         private set
     val chats = mutableStateMapOf<String, Chat>().apply { almacen.chats().forEach { put(it.id, it) } }
-    private val servidor = Servidor(donde, { vida.conexion }, { c -> alcance.launch { if (vida.conexion != c) cambiar { it.copy(conexion = c) } } })
+    private val servidor = Servidor(donde, { vida.conexion }, { c -> alcance.launch { if (vida.conexion != c) cambiar { it.copy(conexion = c) } } }, { vida.pase })
+    /** El servidor es privado y atiende a otro teléfono. Se arregla con la clave. */
+    var ajeno by mutableStateOf(false); private set
 
     /** Chat → quién está escribiendo. Solo mientras el servidor genera de verdad. */
     val escribiendo = mutableStateMapOf<String, String>()
@@ -49,6 +51,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
 
     @kotlinx.serialization.Serializable private data class Primera(val de: String, val texto: String)
     init {
+        if (vida.pase.isEmpty()) cambiar { it.copy(pase = nuevoPase()) }
         // El feed nace con publicaciones que el mismo motor escribió antes; no llevan hora ni cifras.
         if (primeras != null) runCatching { Motor.JSON.decodeFromString<List<Primera>>(primeras) }.getOrNull()?.let { l ->
             val todas = l.mapIndexed { i, x -> Publicacion("0-$i", x.de, x.texto, 0) }
@@ -94,6 +97,9 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         return true
     }
 
+    private var intentoSolo = 0L
+    /** Con la app abierta, vuelve a pedir cada 30 segundos lo que no salió porque el servidor no contestaba. */
+    fun reintentarSolo(t: Long = System.currentTimeMillis()) { if (ajeno || t - intentoSolo < 30_000) return; intentoSolo = t; sinContestar().filter { fallos[it] == Servidor.DESCANSAN }.forEach(::reintentar) }
     fun reintentar(id: String) { fallos.remove(id); contestar(id) }
 
     private fun pendientes(c: Chat) = c.mensajes.filter { it.mio && it.estado < Estado.LEIDO }
@@ -151,7 +157,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
                     }
                 }
             } catch (e: CancellationException) { throw e } catch (e: Fallo) {
-                fallos[id] = e.message!!
+                fallos[id] = e.message!!; if (e.codigo == 403) ajeno = true
             } finally { conectando.remove(id); escribiendo.remove(id) }
             revisarHitos()
             resumirSiHaceFalta(id)
@@ -281,7 +287,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         haciendo[id] = "Buscando fuentes"
         val fuentes = investigador.buscar(pregunta); if (fuentes.isEmpty()) return false to "No encontré páginas públicas sobre eso, o no hay internet. No se hizo ningún informe."
         haciendo[id] = if (fuentes.size == 1) "Leyendo 1 fuente" else "Leyendo ${fuentes.size} fuentes"
-        val x = servidor.investigar(pregunta, fuentes).copy(id = nuevoId(), pregunta = pregunta, a = System.currentTimeMillis(), fuentes = fuentes)
+        val x = servidor.investigar(pregunta, fuentes).let { if (fuentes.any { f -> !f.soloTitular }) it else it.copy(dudas = listOf("Solo encontré titulares de noticias; no leí ninguna nota completa.") + it.dudas) }.copy(id = nuevoId(), pregunta = pregunta, a = System.currentTimeMillis(), fuentes = fuentes)
         cambiar { it.copy(informes = (listOf(x) + it.informes).take(60)) }
         val m = Mensaje(nuevoId(), id, x.resumen, x.a, informe = x.id); cambiarChat(id) { it.copy(mensajes = it.mensajes + m, sinLeer = if (abierto != id) it.sinLeer + 1 else 0) }; alLlegar(chat(id), m)
         return true to "Informe de «${pregunta.take(60)}», con ${if (fuentes.size == 1) "1 fuente" else "${fuentes.size} fuentes"}"
@@ -445,9 +451,15 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         vida.perfil.foto?.let(::add); vida.perfil.portada?.let(::add)
     }
 
-    suspend fun servidorVivo() = servidor.vivo()
+    suspend fun servidorVivo() = try { servidor.vivo().also { if (it) ajeno = false } } catch (e: Fallo) { ajeno = true; false }
 
-    fun borrarTodo() { trabajos.values.forEach { it.cancel() }; chats.clear(); fallos.clear(); almacen.borrarTodo(); vida = Vida(importado = true) }
+    /** Con la clave, este teléfono pasa a ser el único que el servidor atiende. null si quedó; si no, por qué. */
+    suspend fun entrarAlServidor(clave: String): String? = try {
+        if (servidor.entrar(clave)) { ajeno = false; sinContestar().forEach { reintentar(it) }; null } else "Esa clave no es."
+    } catch (e: Fallo) { if (e.codigo == 0) "El servidor está apagado o le falta actualizarse. Reinícialo e intenta otra vez." else e.message }
+    private fun nuevoPase() = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also { java.security.SecureRandom().nextBytes(it) })
+
+    fun borrarTodo() { trabajos.values.forEach { it.cancel() }; chats.clear(); fallos.clear(); almacen.borrarTodo(); vida = Vida(importado = true, pase = vida.pase) }
 
     /** Chats de la versión anterior (0.4), que vivían en el navegador interno. */
     fun importar(viejo: Map<String, String>) {

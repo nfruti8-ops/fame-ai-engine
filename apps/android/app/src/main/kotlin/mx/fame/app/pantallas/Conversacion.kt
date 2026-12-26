@@ -197,7 +197,7 @@ fun Conversacion(id: String) {
             val e = f.fallos[id]
             Row(Modifier.padding(14.dp, 4.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(color.superficie).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 42.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 if (e == null) { Puntos(); Texto("Conectando con FAME", Modifier.weight(1f), Letra.menor, color.suave) }
-                else { Icono(Ico.LUNA, tam = 19.dp, tinte = color.suave); Texto(e, Modifier.weight(1f), Letra.menor, color.suave); Boton("Reintentar", alto = 40.dp) { f.reintentar(id) } }
+                else { Icono(Ico.LUNA, tam = 19.dp, tinte = color.suave); Texto(e, Modifier.weight(1f), Letra.menor, color.suave); if (f.ajeno) Boton("Entrar", alto = 40.dp) { capas.pedirEntrada() } else Boton("Reintentar", alto = 40.dp) { f.reintentar(id) } }
             }
         }
         TarjetaDeTarea(id)

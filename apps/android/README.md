@@ -69,7 +69,7 @@ Todo se guarda en el teléfono: un archivo por conversación, escrito completo a
 
 ## Lo que falta
 
-- Llamadas, notas de voz y audio: no hay motor de voz. La pantalla de llamada lo dice.
+- Notas de voz. La plática por voz usa los motores del teléfono; si no los tiene, la pantalla lo dice.
 - Videos en el chat, archivos, GIF y stickers. Los videos solo van en publicaciones programadas.
 - Que los personajes vean las fotos: el modelo que corre es solo de texto.
 - Contactos, solicitudes y eventos.
@@ -77,19 +77,23 @@ Todo se guarda en el teléfono: un archivo por conversación, escrito completo a
 
 ## Pruebas
 
-25 de diciembre de 2026, con el servidor de `apps/nube` corriendo en la misma computadora:
+25 y 26 de diciembre de 2026, con el servidor de `apps/nube` corriendo en la misma computadora:
 
 | Qué | Resultado |
 |---|---|
-| Reglas de seguridad iguales a las de Python y JavaScript | 3336 frases, 0 distintas |
+| Reglas de seguridad iguales a las de Python y JavaScript | 3339 frases, 0 distintas |
 | Intercambio cifrado con el servidor; una llave equivocada se rechaza | pasa |
 | Estado: reinicio, archivo dañado, crisis, sin servidor, apariencia, recuerdos aparte, importación, borrado (`EstadoTest`) | 10 de 10 |
-| Pantallas en claro y oscuro, letra al doble y teléfono de 320 dp (`Capturas`) | 41 pruebas; las pantallas nuevas y cambiadas, revisadas a ojo |
+| Pantallas en claro y oscuro, letra al doble y teléfono de 320 dp (`Capturas`) | 47 pruebas; las pantallas nuevas y cambiadas, revisadas a ojo |
 | Emulador con Android 11: instalar encima de la 0.4, conservar el chat, escribir con el teclado propio, recibir respuesta real, cerrar de golpe y volver | pasa |
 | Emulador, 1.1 encima de la 1.0: programar un video, cerrar la app y recibirlo a su hora (24 s después) con su aviso; Lía escribe primero con la app cerrada; con el servidor apagado no llega nada; el video se reproduce; una programada vuelve a ponerse con la señal de arranque | pasa |
+| Módulos de LÍA: ánimo, memoria, fechas, tareas, investigación, iniciativa, modo íntimo (`LiaTest`) | 11 de 11 |
+| Investigación con internet y el modelo de verdad | hizo informes con titulares; Wikipedia limitó a esta computadora (error 429) y contestó solo a ratos |
+| Servidor privado y recuperación (`apps/nube/prueba_privado.cjs`) | 18 de 18, con un modelo de mentira |
+| Emulador, 3.0 encima de la 1.1: conserva chats y publicaciones; un recordatorio llega con la app cerrada, menos de 20 s después de su hora; una clave equivocada se rechaza y la buena activa el modo íntimo | pasa; antes de añadir el servidor privado |
 
 `pruebas/recorrido.py` repite el recorrido del emulador.
 
 **Rendimiento**: sin medir en un teléfono. El emulador corre sin aceleración y no sirve de referencia. En Ajustes → Rendimiento, el medidor muestra los tiempos por cuadro que reporta Android, y la calidad baja sola si más del 22 % de los cuadros llega tarde. La APK pesa 3.7 MB.
 
-**Sin probar**: un reinicio completo del teléfono, teléfono real, vibración, sonido en bocina, lector de pantalla y uso con muchas personas a la vez.
+**Sin probar**: hablar con voz real (el emulador no trae motor de voz; la app lo dice), una investigación desde la app instalada, un reinicio completo del teléfono, teléfono real, vibración, sonido en bocina, lector de pantalla y uso con muchas personas a la vez.

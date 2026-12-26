@@ -77,10 +77,11 @@ class LiaTest {
         val i = Investigador { u -> pedidas += u; when {
             "generator=search" in u -> """{"query":{"pages":[{"pageid":9,"title":"Torre Eiffel","index":1,"fullurl":"https://es.wikipedia.org/wiki/Torre_Eiffel","touched":"2026-05-01T00:00:00Z"}]}}"""
             "prop=extracts" in u -> """{"query":{"pages":[{"pageid":9,"extract":"La torre Eiffel es una torre de hierro de París.\n\n== Historia ==\n${"Texto que no viene al caso para nada aquí. ".repeat(60)}\nLa torre mide 330 metros de altura con todo y antena."}]}}"""
-            "news.google" in u -> """<rss><channel><item><title><![CDATA[Cierran la torre &amp; hay fila]]></title><link>https://news.google.com/x</link><pubDate>Tue, 05 May 2026 10:00:00 GMT</pubDate><source url="a">El Diario</source></item></channel></rss>"""
+            "news.google" in u -> """<rss><channel><item><title><![CDATA[Cierran la torre Eiffel &amp; hay fila - El Diario]]></title><link>https://news.google.com/x</link><pubDate>Tue, 05 May 2026 10:00:00 GMT</pubDate><source url="a">El Diario</source></item><item><title>Otra cosa sin nada que ver</title><link>https://news.google.com/y</link></item></channel></rss>"""
             else -> """<html><head><title>Una nota</title><script>var x="malo"</script><meta property="article:published_time" content="2026-04-02T10:00"></head><nav>menú de la página que no importa</nav><p>La nota dice que el boleto cuesta 30 euros por persona adulta.</p></html>""" } }
-        val f = i.buscar("¿cuánto mide la torre Eiffel?"); assertEquals(listOf("Wikipedia", "El Diario"), f.map { it.sitio }); assertTrue("330 metros" in f[0].texto && f[0].texto.length <= 880); assertEquals("Cierran la torre & hay fila", f[1].titulo); assertEquals("2026-05-05", f[1].fecha); assertTrue(f[1].texto.startsWith("Titular"))
+        val f = i.buscar("¿cuánto mide la torre Eiffel?"); assertEquals(listOf("Wikipedia", "El Diario"), f.map { it.sitio }); assertTrue("330 metros" in f[0].texto && f[0].texto.length <= 880); assertEquals("Cierran la torre Eiffel & hay fila", f[1].titulo); assertEquals("2026-05-05", f[1].fecha); assertTrue(f[1].texto.startsWith("Titular"))
         val p = i.buscar("cuánto cuesta el boleto https://www.ejemplo.com/nota").single(); assertEquals("ejemplo.com", p.sitio); assertEquals("2026-04-02", p.fecha); assertTrue("30 euros" in p.texto && "malo" !in p.texto && "menú" !in p.texto)
+        val solo = Investigador { u -> if ("wikipedia" in u) throw java.io.IOException("429") else "<item><title>La torre Eiffel cierra</title><link>https://a.mx/x</link></item>" }; assertTrue(solo.buscar("cuánto mide la torre Eiffel").isEmpty()); assertTrue(solo.buscar("últimas noticias de la torre Eiffel").single().soloTitular)
         assertTrue(pedidas.none { "Leo" in it }); assertTrue(Investigador { throw java.io.IOException() }.buscar("la luna").isEmpty()); assertTrue(i.buscar("https://192.168.0.1/admin").isEmpty())
     }
 
@@ -121,9 +122,26 @@ class LiaTest {
         assertTrue(f.enHorario(Iniciativa(desde = 22, hasta = 3), 23) && f.enHorario(Iniciativa(desde = 22, hasta = 3), 1) && !f.enHorario(Iniciativa(desde = 22, hasta = 3), 12))
     }
 
+    @Test fun `el pase del telefono no cambia ni se borra`() = con { abrir ->
+        val f = abrir(); val p = f.vida.pase; assertTrue(p, Regex("[A-Za-z0-9_-]{43}").matches(p)); f.almacen.yaMismo(); assertEquals(p, abrir().vida.pase)
+        f.borrarTodo(); assertEquals(p, f.vida.pase); assertNotNull(f.entrarAlServidor("x")); assertFalse(f.ajeno)
+    }
+
     @Test fun `todo lo nuevo sobrevive a reiniciar`() = con { abrir ->
         val f = abrir(); f.cambiar { it.copy(adulto = true, informes = listOf(Informe("i", "p", 1, listOf(Fuente("t", "s", "u", "", "x")), "r", listOf(Hallazgo("h", listOf(1))))), permisos = mapOf("recordar" to Permiso.SOLO)) }
         f.ajustar { it.copy(trato = Trato(celos = 3, evitar = listOf("mi ex")), voz = AjustesDeVoz("v", 1.2f)) }; f.enviar("mia", "te amo, mañana tengo examen de mate"); f.anotarRecuerdo("mia", "soy zurdo y me da pena"); f.almacen.yaMismo()
         val d = abrir(); assertEquals(f.vida, d.vida); assertEquals(f.chat("mia"), d.chat("mia")); assertNotNull(d.chat("mia").animo); assertNull(motor.recordar("te amo muchisimo mi vida", 1)); assertTrue(d.chat("mia").recuerdos.any { it.para > 0 })
+    }
+
+    /** Con internet y el modelo de verdad: FAME_SERVIDOR y FAME_INTERNET=1. Las páginas se bajan con curl, que ya conoce el proxy de esta computadora. */
+    @Test fun `investiga de verdad`() = runBlocking {
+        val url = System.getProperty("fame.servidor").orEmpty(); org.junit.Assume.assumeTrue(url.isNotEmpty() && System.getenv("FAME_INTERNET") == "1")
+        val i = Investigador { u -> ProcessBuilder("curl", "-sfL", "-m", "40", "--retry", "3", "-A", "FAME/3.0 (Android)", u).start().let { p -> p.inputStream.readBytes().toString(Charsets.UTF_8).also { if (p.waitFor() != 0) throw java.io.IOException("curl $u") } } }
+        val s = Servidor("$url/conexion.json", { null }, {}); assertFalse(s.clave("no es esta"))
+        for (q in listOf("cuánto mide la torre Eiffel y cuándo se construyó", "últimas noticias de energía solar en México")) {
+            val f = i.buscar(q); println("LUNA fuentes: ${f.map { "${it.sitio}: ${it.titulo}" }}"); if (f.isEmpty()) continue; val x = s.investigar(q, f)
+            println("LUNA ${x.resumen} | ${x.hallazgos} | a favor ${x.ventajas} | en contra ${x.desventajas} | conviene ${x.recomendaciones} | dudas ${x.dudas} | quitados ${x.descartados}")
+            assertTrue(x.hallazgos.isNotEmpty() && x.hallazgos.all { h -> h.fuentes.all { it in 1..f.size } })
+        }
     }
 }

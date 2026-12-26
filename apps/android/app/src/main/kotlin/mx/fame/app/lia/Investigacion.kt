@@ -17,7 +17,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mx.fame.app.nucleo.Motor
 
-@Serializable data class Fuente(val titulo: String, val sitio: String, val url: String, val fecha: String = "", val texto: String)
+@Serializable data class Fuente(val titulo: String, val sitio: String, val url: String, val fecha: String = "", val texto: String) { val soloTitular get() = texto.startsWith(Investigador.TITULAR) }
 @Serializable data class Hallazgo(val texto: String, val fuentes: List<Int>)
 /** Lo que escribió el modelo con las fuentes a la vista. Cada hallazgo dice de cuál salió. */
 @Serializable
@@ -36,7 +36,8 @@ class Investigador(private val leer: (String) -> String = ::traer) {
         val paginas = enlaces.map { u -> async(Dispatchers.IO) { runCatching { listOf(pagina(u, pregunta)) }.getOrDefault(emptyList()) } }
         val wiki = async(Dispatchers.IO) { if (q.isEmpty() || enlaces.isNotEmpty()) emptyList() else runCatching { wikipedia(q, "es") }.getOrDefault(emptyList()) }
         val noticias = async(Dispatchers.IO) { if (q.isEmpty() || enlaces.isNotEmpty()) emptyList() else runCatching { noticias(q) }.getOrDefault(emptyList()) }
-        (paginas.flatMap { it.await() } + wiki.await() + noticias.await()).filter { it.texto.length > 20 }.distinctBy { it.url }.take(6)
+        val w = wiki.await(); val n = noticias.await().filter { w.isNotEmpty() || ACTUAL.containsMatchIn(Motor.doblar(pregunta)) } // unos titulares sueltos no contestan una pregunta que no es de actualidad
+        (paginas.flatMap { it.await() } + w + n).filter { it.texto.length > 20 }.distinctBy { it.url }.take(6)
     }
 
     fun wikipedia(q: String, idioma: String): List<Fuente> {
@@ -50,11 +51,12 @@ class Investigador(private val leer: (String) -> String = ::traer) {
     }
 
     /** El buscador público solo da titulares: así se marcan, para no aparentar que se leyó la nota. */
-    fun noticias(q: String): List<Fuente> = Regex("<item>(.*?)</item>", RegexOption.DOT_MATCHES_ALL).findAll(leer("https://news.google.com/rss/search?q=${cod(q)}&hl=es-419&gl=MX&ceid=MX:es-419")).take(3).map { m ->
+    fun noticias(q: String): List<Fuente> = Regex("<item>(.*?)</item>", RegexOption.DOT_MATCHES_ALL).findAll(leer("https://news.google.com/rss/search?q=${cod(q)}&hl=es-419&gl=MX&ceid=MX:es-419")).take(30).map { m ->
         fun campo(n: String) = Regex("<$n[^>]*>(.*?)</$n>", RegexOption.DOT_MATCHES_ALL).find(m.groupValues[1])?.groupValues?.get(1)?.let { sinEtiquetas(it.removePrefix("<![CDATA[").removeSuffix("]]>")) }.orEmpty()
         val f = runCatching { hoy.format(SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss z", Locale.US).parse(campo("pubDate"))!!) }.getOrDefault("")
-        Fuente(campo("title"), campo("source").ifEmpty { "Google Noticias" }, campo("link"), f, "Titular de noticia (no se leyó la nota completa): ${campo("title")}")
-    }.toList()
+        val medio = campo("source"); val t = campo("title").removeSuffix(" - $medio")
+        Fuente(t, medio.ifEmpty { "Google Noticias" }, campo("link"), f, "$TITULAR (no se leyó la nota completa): $t")
+    }.filter { alCaso(it.titulo, q) }.take(3).toList()
 
     fun pagina(u: String, pregunta: String): Fuente {
         require(segura(u)) { "enlace no permitido" }
@@ -65,8 +67,12 @@ class Investigador(private val leer: (String) -> String = ::traer) {
 
     companion object {
         val ENLACE = Regex("https?://\\S+")
+        private val ACTUAL = Regex("\\b(noticias?|hoy|ayer|ultim[oa]s?|recientes?|actual(es|mente|idad)?|semana|mes|ahorita|paso con|quien gano|20[2-9]\\d)\\b")
+        const val TITULAR = "Titular de noticia"
         private const val TOPE = 3_000_000
-        private val VACIAS = setOf("que", "cual", "cuales", "como", "donde", "cuando", "cuanto", "cuanta", "cuantos", "quien", "por", "para", "sobre", "los", "las", "una", "uno", "del", "con", "son", "esta", "este", "hay", "mas", "fue", "ser", "sera", "tiene", "the", "mejor", "dime", "saber", "quiero")
+        /** Un titular entra si trae al menos dos tercios de lo que se preguntó. */
+        fun alCaso(titulo: String, q: String): Boolean { val r = q.split(' ').filter { it.length > 2 }.map { Motor.doblar(it).take(5) }.distinct(); val t = Motor.doblar(titulo); return r.isNotEmpty() && r.count { it in t } * 3 >= r.size * 2 }
+        private val VACIAS = setOf("que", "cual", "cuales", "como", "donde", "cuando", "cuanto", "cuanta", "cuantos", "quien", "por", "para", "sobre", "los", "las", "una", "uno", "del", "con", "son", "esta", "este", "hay", "mas", "fue", "ser", "sera", "tiene", "the", "mejor", "dime", "saber", "quiero", "noticia", "noticias", "ultima", "ultimas", "ultimo", "ultimos", "reciente", "recientes", "hoy")
         private fun cod(q: String) = URLEncoder.encode(q, "UTF-8")
         private fun JsonObject.txt(k: String) = this[k]?.jsonPrimitive?.content.orEmpty()
 

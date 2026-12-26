@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
         if (!f.vida.importado) importarAnterior()
         abrirDe(intent)
         val fluidez = Fluidez(window) { f.vida.ajustes }
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { (application as App).publicar(); f.escribirPrimero(); delay(20_000) } } }
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { (application as App).publicar(); f.reintentarSolo(); f.escribirPrimero(); delay(20_000) } } }
         setContent {
             val sistema = isSystemInDarkTheme(); val a = f.vida.ajustes
             val oscuro = when (a.tema) { Tema.SISTEMA -> sistema; Tema.CLARO -> false; Tema.OSCURO -> true }

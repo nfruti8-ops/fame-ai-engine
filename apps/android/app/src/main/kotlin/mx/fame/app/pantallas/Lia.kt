@@ -40,12 +40,12 @@ fun Lia(cual: String) = when (cual) { "trato" -> PantallaTrato(); "animo" -> Pan
 @Composable
 private fun Nucleo() {
     val f = LocalFame.current; val nav = LocalNav.current; val ctx = LocalContext.current; val p = quien(); val v = f.vida; val t = ahoraVivo(); val c = f.chat(p.slug); val k = v.ajustes.trato; val i = v.ajustes.iniciativa
-    val vivo by produceState<Boolean?>(null) { value = f.servidorVivo() }
+    val vivo by produceState<Boolean?>(null, f.ajeno) { value = f.servidorVivo() }; val capas = LocalCapas.current
     val voz by produceState("Comprobando") { value = f.habla?.let { h -> h.falta() ?: f.oido?.falta() ?: if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) "Lista" else "Lista. Te pedirá el micrófono al hablar" } ?: "No disponible aquí" }
     fun ir(s: String): () -> Unit = { nav.ir(Ruta.DeLia(s)) }
     Hoja("LÍA CORE", "El estado de cada parte, en este momento") {
         Grupo("Cómo es contigo") {
-            Renglon("Conversación", nota = when (vivo) { null -> "Comprobando"; true -> "Encendida"; else -> "El servidor está descansando" }, icono = Ico.CHAT, alTocar = { nav.ir(Ruta.Charla(p.slug)) })
+            Renglon("Conversación", nota = when { f.ajeno -> "Tu servidor atiende a otro teléfono. Toca para entrar"; vivo == null -> "Comprobando"; vivo == true -> "Encendida, solo para este teléfono"; else -> "El servidor está descansando" }, icono = Ico.CHAT, alTocar = { if (f.ajeno) capas.pedirEntrada() else nav.ir(Ruta.Charla(p.slug)) })
             Renglon("Cómo te trata", nota = "Celos, coqueteo, límites" + if (v.clave.isNotEmpty()) " · modo íntimo activado" else "", icono = Ico.CORAZON, alTocar = ir("trato"))
             Renglon("Ánimo", nota = if (!k.animoActivo) "Apagado" else "Ahora: ${Emociones.enPalabras(c.animo ?: Animo(), k.celos, t)}", icono = Ico.CARA, alTocar = ir("animo"))
             Renglon("Memoria", nota = if (c.recuerdos.size == 1) "1 recuerdo" else "${c.recuerdos.size} recuerdos", icono = Ico.CHISPA, alTocar = { nav.ir(Ruta.Recuerdos(p.slug)) })
@@ -82,11 +82,26 @@ private fun PantallaTrato() {
             val si = f.vida.clave.isNotEmpty()
             RenglonInterruptor("Conversación sexual explícita", si, if (si) "Activado. Tócalo para apagarlo" else "Solo mayores de edad y con tu clave", Ico.CANDADO) { v -> if (v) capas.pedirClave() else { f.apagarIntimo(); capas.avisar(Ico.CANDADO, "Modo íntimo apagado") } }
         }
-        Nota("Solo en el chat con ${p.name} y solo por escrito. Se apaga si alguien dice ser menor de edad, y nunca acepta menores ni nada a la fuerza. Mientras está activado, la pantalla bloqueada no muestra lo que te escribe.")
+        Nota("Solo en el chat con ${p.name} y solo con palabras, sin imágenes. Se apaga si alguien dice ser menor de edad, y nunca acepta menores ni nada a la fuerza. Mientras está activado, la pantalla bloqueada no muestra lo que te escribe.")
         Grupo("Temas que no quieres tocar") {
             k.evitar.forEach { x -> Renglon(x, icono = Ico.CAMPANA_NO) { BotonRedondo(Ico.CERRAR, "Quitar $x", tam = 36.dp, fondo = color.hundida) { pon { it.copy(evitar = it.evitar - x) } } } }
             if (k.evitar.size < 8) { val e = rememberTextFieldState(); fun sumar() { val x = e.text.trim().toString(); if (x.isNotEmpty() && x !in k.evitar) pon { it.copy(evitar = it.evitar + x) }; e.edit { replace(0, length, "") } }
                 Caja { Campo(e, "Por ejemplo: mi ex", maximo = 40, fondo = color.hundida, alEnviar = { sumar() }) { if (e.text.isNotBlank()) Icono(Ico.MAS, Modifier.pulsable(que = "Agregar tema", alTocar = ::sumar), 24.dp) } } }
+        }
+    }
+}
+
+/** El servidor es privado: solo atiende a un teléfono. Con la clave, pasa a ser este. */
+fun Capas.pedirEntrada() = hoja("Tu servidor") { c ->
+    val f = LocalFame.current; val s = rememberCoroutineScope(); val clave = rememberTextFieldState(); var ocupado by remember { mutableStateOf(false) }; var falla by remember { mutableStateOf<String?>(null) }
+    CuerpoHoja("Tu servidor", "Es privado y ahora atiende a otro teléfono. Escribe tu clave para usarlo en este; el otro dejará de entrar.") {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Campo(clave, "Tu clave", icono = Ico.CANDADO, maximo = 60, fondo = color.hundida, teclas = KeyboardOptions(KeyboardCapitalization.Characters, autoCorrectEnabled = false))
+            falla?.let { Texto(it, Modifier.padding(horizontal = 6.dp), Letra.menor, Senal.rojo) }
+            Boton(if (ocupado) "Comprobando" else "Entrar", Modifier.fillMaxWidth(), activo = clave.text.isNotBlank() && !ocupado, ocupado = ocupado) {
+                ocupado = true; falla = null
+                s.launch { falla = f.entrarAlServidor(clave.text.toString()); ocupado = false; if (falla == null) { c.cerrar(); avisar(Ico.PALOMA, "Listo, el servidor es solo de este teléfono") } }
+            }
         }
     }
 }
@@ -186,7 +201,7 @@ fun PantallaInforme(id: String) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { Texto(x.pregunta, estilo = Letra.titulo); Texto(x.resumen) }
         Grupo("Hallazgos") { x.hallazgos.forEach { h -> Caja { Texto(h.texto); Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { h.fuentes.forEach { n -> x.fuentes.getOrNull(n - 1)?.let { s -> Texto("$n · ${s.sitio}".take(26), Modifier.pulsable(que = "Abrir la fuente $n") { abrir(s.url) }.clip(CircleShape).background(color.hundida).padding(13.dp, 7.dp), Letra.menorFuerte) } } } } } }
         Lista("Comparación", x.comparaciones); Lista("A favor", x.ventajas); Lista("En contra", x.desventajas); Lista("Qué te conviene", x.recomendaciones); Lista("Lo que no queda claro", x.dudas)
-        Grupo("Fuentes") { x.fuentes.forEachIndexed { i, s -> Renglon("${i + 1}. ${s.titulo}", nota = listOf(s.sitio, s.fecha, if (s.texto.startsWith("Titular de noticia")) "solo el titular" else "").filter { it.isNotEmpty() }.joinToString(" · "), alTocar = { abrir(s.url) }) } }
+        Grupo("Fuentes") { x.fuentes.forEachIndexed { i, s -> Renglon("${i + 1}. ${s.titulo}", nota = listOf(s.sitio, s.fecha, if (s.soloTitular) "solo el titular" else "").filter { it.isNotEmpty() }.joinToString(" · "), alTocar = { abrir(s.url) }) } }
         Nota((if (x.descartados > 0) (if (x.descartados == 1) "Se quitó 1 dato porque las fuentes no lo respaldaban. " else "Se quitaron ${x.descartados} datos porque las fuentes no los respaldaban. ") else "") + "Lo escribió una inteligencia artificial con extractos de esas páginas. Se puede equivocar: abre las fuentes antes de decidir algo importante.")
         Boton("Eliminar informe", Modifier.fillMaxWidth(), Tono.PELIGRO, Ico.BASURA) { nav.volver(); f.cambiar { v -> v.copy(informes = v.informes.filter { it.id != id }) } }
     }
