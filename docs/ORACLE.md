@@ -3,7 +3,15 @@
 La parte gratuita de Oracle Cloud incluye una máquina Ampere A1 de [2 núcleos y 12 GB](https://docs.oracle.com/iaas/Content/FreeTier/resourceref.htm). **Sin probar todavía en una cuenta real.**
 
 1. Crea la cuenta en <https://www.oracle.com/cloud/free/>. No pases a **Pay As You Go**: eso activa los cobros.
-2. **Compute → Instances → Create instance.** Imagen **Canonical Ubuntu 24.04**; forma **VM.Standard.A1.Flex** con **2 OCPU y 12 GB**; IP pública activada; disco de arranque de 50 GB.
+2. **Lo fácil:** abre [Cloud Shell](https://cloud.oracle.com/?cloudshell=true), que ya trae tu sesión, y pega un renglón. Crea la red, abre solo el puerto 8085 y crea la máquina, sin pasarse de lo gratuito. Al final da la dirección; sigue en el paso 5.
+
+   ```bash
+   bash <(curl -fsSL https://raw.githubusercontent.com/nfruti8-ops/fame-ai-engine/claude/app-sin-configurar/apps/nube/oracle_crear.sh)
+   ```
+
+   Probado con un Oracle simulado que revisa cada orden contra el CLI oficial 3.99.1, no en una cuenta real.
+
+   **A mano: Compute → Instances → Create instance.** Imagen **Canonical Ubuntu 24.04**; forma **VM.Standard.A1.Flex** con **2 OCPU y 12 GB**; IP pública activada; disco de arranque de 50 GB.
 3. En **Advanced options → Management → Cloud-init script**, pega:
 
    ```bash
