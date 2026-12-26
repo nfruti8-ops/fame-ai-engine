@@ -100,7 +100,11 @@ fun TarjetaDeRed(p: DeRed, ahora: Long, modifier: Modifier = Modifier, entera: B
 }
 
 @Composable
-private fun SinRed(f: mx.fame.app.nucleo.Fame, modifier: Modifier = Modifier, alReintentar: () -> Unit) = Vacio(if (f.red.hay == false) Ico.RELOJ_ARENA else Ico.LUNA, if (f.red.hay == false) "La red llega pronto" else "No se pudo cargar", f.red.fallo ?: "", modifier, "Intentar otra vez", alReintentar)
+private fun SinRed(f: mx.fame.app.nucleo.Fame, modifier: Modifier = Modifier, alReintentar: () -> Unit) {
+    val capas = LocalCapas.current
+    if (f.red.ajeno) Vacio(Ico.CANDADO, "Entra con tu clave", "Tu servidor es privado y no reconoce esta app. Pasa al reinstalarla o cambiar de teléfono.", modifier, "Escribir mi clave") { capas.pedirEntrada(alReintentar) }
+    else Vacio(if (f.red.hay == false) Ico.RELOJ_ARENA else Ico.LUNA, if (f.red.hay == false) "La red llega pronto" else "No se pudo cargar", f.red.fallo ?: "", modifier, "Intentar otra vez", alReintentar)
+}
 
 /** La red dentro de Inicio: accesos, filtro y publicaciones. */
 fun LazyListScope.feedDeRed(f: mx.fame.app.nucleo.Fame, ahora: Long, nav: Nav, pedir: (String) -> Unit) {

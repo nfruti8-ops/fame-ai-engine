@@ -568,7 +568,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
 
     /** Con la clave, este teléfono pasa a ser el único que el servidor atiende. null si quedó; si no, por qué. */
     suspend fun entrarAlServidor(clave: String): String? = try {
-        if (servidor.entrar(clave)) { ajeno = false; sinContestar().forEach { reintentar(it) }; null } else "Esa clave no es."
+        if (servidor.entrar(clave)) { ajeno = false; red.ajeno = false; sinContestar().forEach { reintentar(it) }; null } else "Esa clave no es."
     } catch (e: Fallo) { if (e.codigo == 0) "El servidor está apagado o le falta actualizarse. Reinícialo e intenta otra vez." else e.message }
     private fun nuevoPase() = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also { java.security.SecureRandom().nextBytes(it) })
 

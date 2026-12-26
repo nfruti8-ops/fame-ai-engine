@@ -45,7 +45,7 @@ private fun Nucleo() {
     fun ir(s: String): () -> Unit = { nav.ir(Ruta.DeLia(s)) }
     Hoja("LÍA CORE", "El estado de cada parte, en este momento") {
         Grupo("Cómo es contigo") {
-            Renglon("Conversación", nota = when { f.ajeno -> "Tu servidor atiende a otro teléfono. Toca para entrar"; vivo == null -> "Comprobando"; vivo == true -> "Encendida, solo para este teléfono"; else -> "El servidor está descansando" }, icono = Ico.CHAT, alTocar = { if (f.ajeno) capas.pedirEntrada() else nav.ir(Ruta.Charla(p.slug)) })
+            Renglon("Conversación", nota = when { f.ajeno -> "Tu servidor no reconoce esta app. Toca para entrar con tu clave"; vivo == null -> "Comprobando"; vivo == true -> "Encendida, solo para este teléfono"; else -> "El servidor está descansando" }, icono = Ico.CHAT, alTocar = { if (f.ajeno) capas.pedirEntrada() else nav.ir(Ruta.Charla(p.slug)) })
             Renglon("Cómo te trata", nota = "Celos, coqueteo, límites" + if (v.clave.isNotEmpty()) " · modo íntimo activado" else "", icono = Ico.CORAZON, alTocar = ir("trato"))
             Renglon("Ánimo", nota = if (!k.animoActivo) "Apagado" else "Ahora: ${Emociones.enPalabras(c.animo ?: Animo(), k.celos, t)}", icono = Ico.CARA, alTocar = ir("animo"))
             Renglon("Memoria", nota = if (c.recuerdos.size == 1) "1 recuerdo" else "${c.recuerdos.size} recuerdos", icono = Ico.CHISPA, alTocar = { nav.ir(Ruta.Recuerdos(p.slug)) })
@@ -92,15 +92,15 @@ private fun PantallaTrato() {
 }
 
 /** El servidor es privado: solo atiende a un teléfono. Con la clave, pasa a ser este. */
-fun Capas.pedirEntrada() = hoja("Tu servidor") { c ->
+fun Capas.pedirEntrada(alEntrar: () -> Unit = {}) = hoja("Tu servidor") { c ->
     val f = LocalFame.current; val s = rememberCoroutineScope(); val clave = rememberTextFieldState(); var ocupado by remember { mutableStateOf(false) }; var falla by remember { mutableStateOf<String?>(null) }
-    CuerpoHoja("Tu servidor", "Es privado y ahora atiende a otro teléfono. Escribe tu clave para usarlo en este; el otro dejará de entrar.") {
+    CuerpoHoja("Tu servidor", "Es privado y no reconoce esta app: pasa al reinstalarla o cambiar de teléfono. Escribe tu clave una sola vez. Si la usabas en otro teléfono, allá dejará de entrar.") {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Campo(clave, "Tu clave", icono = Ico.CANDADO, maximo = 60, fondo = color.hundida, teclas = KeyboardOptions(KeyboardCapitalization.Characters, autoCorrectEnabled = false))
             falla?.let { Texto(it, Modifier.padding(horizontal = 6.dp), Letra.menor, Senal.rojo) }
             Boton(if (ocupado) "Comprobando" else "Entrar", Modifier.fillMaxWidth(), activo = clave.text.isNotBlank() && !ocupado, ocupado = ocupado) {
                 ocupado = true; falla = null
-                s.launch { falla = f.entrarAlServidor(clave.text.toString()); ocupado = false; if (falla == null) { c.cerrar(); avisar(Ico.PALOMA, "Listo, el servidor es solo de este teléfono") } }
+                s.launch { falla = f.entrarAlServidor(clave.text.toString()); ocupado = false; if (falla == null) { c.cerrar(); alEntrar(); avisar(Ico.PALOMA, "Listo, el servidor es solo de este teléfono") } }
             }
         }
     }

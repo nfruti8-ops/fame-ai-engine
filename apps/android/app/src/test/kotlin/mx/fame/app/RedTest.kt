@@ -64,6 +64,15 @@ class RedTest {
     }
 
     /** De punta a punta, cifrado, contra un servidor de verdad: `FAME_SERVIDOR=http://127.0.0.1:8085`. */
+    /** Con el servidor en privado (ABIERTO=0): la app vieja es la dueña, la reinstalada llega con otro pase. */
+    @Test fun `tras reinstalar, la clave devuelve la red`() {
+        val s = System.getProperty("fame.servidor").orEmpty(); val clave = System.getenv("FAME_CLAVE").orEmpty(); assumeTrue(s.isNotEmpty() && clave.isNotEmpty())
+        con("$s/conexion.json") { vieja -> vieja.entrarAlServidor(clave); vieja.red.refrescar(); assertNull(vieja.red.fallo, vieja.red.fallo) }
+        con("$s/conexion.json") { f ->
+            f.red.refrescar(); assertTrue(f.red.ajeno); assertTrue(f.red.feed.isEmpty()); assertEquals("Esa clave no es.", f.entrarAlServidor("otra cosa")); assertTrue(f.red.ajeno)
+            assertNull(f.entrarAlServidor(clave)); assertFalse(f.red.ajeno); f.red.refrescar(); assertNull(f.red.fallo, f.red.fallo); assertTrue(f.red.feed.isNotEmpty())
+        }
+    }
     @Test fun `con el servidor de verdad`() {
         val s = System.getProperty("fame.servidor").orEmpty(); assumeTrue(s.isNotEmpty())
         con("$s/conexion.json") { f ->

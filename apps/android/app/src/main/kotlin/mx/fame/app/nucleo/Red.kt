@@ -64,6 +64,8 @@ class Red(/** Pide una ruta al servidor, ya cifrada. */ internal var manda: susp
     /** null: aún no se sabe. false: el servidor todavía no trae la red. */
     var hay by mutableStateOf<Boolean?>(null); private set
     var fallo by mutableStateOf<String?>(null)
+    /** El servidor no reconoce esta instalación: pasa al reinstalar la app o cambiar de teléfono. Se arregla con la clave. */
+    var ajeno by mutableStateOf(false); internal set
     var cargando by mutableStateOf(false); private set
     /** El feed que se está viendo: «todo» o «sigo». */
     var modo by mutableStateOf("todo"); private set
@@ -77,8 +79,8 @@ class Red(/** Pide una ruta al servidor, ya cifrada. */ internal var manda: susp
 
     private suspend fun <T> pide(ruta: String, como: DeserializationStrategy<T>, cuerpo: JsonObjectBuilder.() -> Unit = {}): T = Motor.JSON.decodeFromJsonElement(como, crudo(ruta, cuerpo))
     private suspend fun crudo(ruta: String, cuerpo: JsonObjectBuilder.() -> Unit): JsonObject = try {
-        manda(ruta, buildJsonObject { put("nombre", nombre().take(40)); cuerpo() }).also { hay = true }
-    } catch (e: Fallo) { if (e.codigo == SIN_RUTA) hay = false; throw e }
+        manda(ruta, buildJsonObject { put("nombre", nombre().take(40)); cuerpo() }).also { hay = true; ajeno = false }
+    } catch (e: Fallo) { if (e.codigo == SIN_RUTA) hay = false; if (e.codigo == 403) ajeno = true; throw e }
 
     /** Corre algo y deja el motivo a la vista si falla. Devuelve null si no se pudo. */
     suspend fun <T> intenta(f: suspend Red.() -> T): T? = try { f().also { fallo = null } } catch (e: CancellationException) { throw e } catch (e: Exception) { fallo = if (e is Fallo) (if (e.codigo == SIN_RUTA) SIN_RED else e.message) else "No se pudo cargar."; null }
