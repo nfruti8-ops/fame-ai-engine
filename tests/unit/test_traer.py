@@ -92,7 +92,7 @@ def test_tar_que_se_sale(casa):
         i.size = 1
         t.addfile(i, io.BytesIO(b"x"))
     original(casa, "m.tar.gz", b.getvalue())
-    with pytest.raises(Exception):
+    with pytest.raises(T.Falla, match="fuera"):
         T.copiar("m")
     assert not list(casa.rglob("fuera.txt"))
 

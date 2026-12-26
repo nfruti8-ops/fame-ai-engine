@@ -236,7 +236,10 @@ def copiar(nombre: str) -> pathlib.Path:
         with tarfile.open(orig) as t:
             ms = t.getmembers()
             cabe(sum(m.size for m in ms), len(ms), tmp)
-            t.extractall(tmp, filter="data")
+            try:
+                t.extractall(tmp, filter="data")
+            except tarfile.FilterError as e:
+                raise Falla(f"Intenta escribir fuera de su carpeta: {e}") from e
     else:
         cabe(orig.stat().st_size, 1, tmp)
         shutil.copyfile(orig, tmp / orig.name)

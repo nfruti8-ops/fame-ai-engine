@@ -24,7 +24,7 @@ Una API pequeña con el modelo adentro para la [APK](../android-prueba/README.md
 
 Cada mensaje puede traer `visto` (lo que devolvió `/v1/ver`), `menores` y `sexual`: el modelo lo lee como contenido de la foto, no como palabras de la persona. `/v1/responder` y `/v1/escribir` aceptan además ánimo, trato, temas a evitar, clave, y `siente` y `pausa` tal como los devolvió la respuesta anterior.
 
-**Dos modelos.** Con 16 GB de memoria y 15 GB libres de disco se descarga también Gemma 4 26B-A4B y se usa ese. Al encender se mide un turno: si pasa de 30 segundos (`LENTO`), se usa el chico. Un tercer modelo de 0.13 GB busca recuerdos por significado; sin él, se buscan por palabras.
+**Dos modelos.** Con 16 GB de memoria y 15 GB libres de disco se descarga también Gemma 4 26B-A4B y se usa ese. Al encender se mide un turno: si el primer mensaje pasa de 20 segundos (`LENTO`), se usa el chico. Un tercer modelo de 0.13 GB busca recuerdos por significado; sin él, se buscan por palabras.
 
 La clave no está en el código: `acceso.json` guarda solo su huella (scrypt). Para cambiarla, `node apps/nube/cambiar_clave.cjs` y reiniciar. Una clave corta se puede adivinar con la huella pública y paciencia; usa una larga si te importa.
 

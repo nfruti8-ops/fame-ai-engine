@@ -45,7 +45,7 @@ La tabla de arriba es del motor completo con base de datos. El servidor de la ap
 | Primer mensaje en pantalla (1 prueba) | — | 7.5 s |
 | Memoria del contenedor | — | 10.5 GiB de 14 |
 
-Al encender, el servidor mide un turno; si el grande pasa de 30 s, usa el chico. Detalles en [EVALUATION.md](EVALUATION.md#motor-de-plática-3).
+Al encender, el servidor mide un turno; si el primer mensaje del grande pasa de 20 s, usa el chico. Detalles en [EVALUATION.md](EVALUATION.md#motor-de-plática-3).
 
 ## Objetivos
 
