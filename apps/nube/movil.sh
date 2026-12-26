@@ -6,7 +6,8 @@ cd "$(dirname "$0")"
 if [ -n "${CODESPACE_NAME:-}" ] && [ -z "${AL_DIA:-}" ]; then git pull -q --ff-only 2>/dev/null || true; AL_DIA=1 exec bash movil.sh "$@"; fi
 for _ in $(seq 20); do docker info >/dev/null 2>&1 && break; sleep 2; done
 docker info >/dev/null 2>&1 || { echo "Docker no está encendido. Espera un momento y ejecuta:  bash apps/nube/movil.sh"; exit 1; }
-export LLAVE="$PWD/.llave" MODELOS HILOS UID_ GID_
+export LLAVE="$PWD/.llave" CASA="$PWD/.casa" MODELOS HILOS UID_ GID_
+mkdir -p -m 700 "$CASA"  # aquí queda la huella del teléfono dueño
 MODELOS=$(realpath -m "${MODELS_DIR:-../../models}"); HILOS=${HILOS:-$(getconf _NPROCESSORS_ONLN)}; UID_=$(id -u) GID_=$(id -g)
 [ "${1:-}" = llave-nueva ] && rm -f "$LLAVE"
 [ -s "$LLAVE" ] || (umask 077; head -c 96 /dev/urandom | base64 | tr -d '\n' > "$LLAVE")
@@ -41,4 +42,6 @@ else
   echo "FALTA UN PASO para que la app pueda entrar: abre la pestaña PORTS (Puertos), clic derecho en 8085 → Port Visibility → Public."
 fi
 # GitHub apaga el equipo si la terminal no muestra actividad: aquí sale una línea por mensaje, sin su contenido.
-echo; echo "Actividad (deja esta ventana abierta mientras se use la app):"; exec docker compose logs -f --since 1s --no-log-prefix motor
+# Si GitHub vuelve a cerrar el puerto mientras se usa, se abre otra vez.
+if [ "$abierto" = si ]; then (while sleep 120; do [ "$(curl -s -m 15 "$url/conexion.json")" = "$publica" ] || gh codespace ports visibility 8085:public -c "$CODESPACE_NAME" >/dev/null 2>&1 || true; done) & trap 'kill $! 2>/dev/null' EXIT; fi
+echo; echo "Actividad (deja esta ventana abierta mientras se use la app):"; docker compose logs -f --since 1s --no-log-prefix motor

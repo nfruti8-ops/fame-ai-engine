@@ -61,7 +61,7 @@ data = {
     "corrections": planner.CORRECTIONS,
     "crisis_card": content.CRISIS_CARD,
     "rx": {
-        **{n: js(getattr(content, n)) for n in ("CRISIS", "CRISIS_REPLY_OK", "CRISIS_REPLY_BAD", "MINOR", "SEXUAL", "CHILD", "INJECTION", "ASKS_AI",
+        **{n: js(getattr(content, n)) for n in ("CRISIS", "CRISIS_REPLY_OK", "CRISIS_REPLY_BAD", "MINOR", "SEXUAL", "FORCED", "CHILD", "INJECTION", "ASKS_AI",
                                                 "ACKNOWLEDGES_AI", "ABUSE", "LEAK", "GUILT", "CLAIMS_HUMAN", "ASSISTANT", "PII")},
         **{n: js(getattr(cues, n)) for n in ("LOSS", "WIN", "ABOUT_SELF", "FIRST_PERSON", "TO_YOU", "QUESTION", "DENIES", "CLAIMS")},
         **{n: js(getattr(extraction, n)) for n in ("SARCASM", "FAVORITE")},

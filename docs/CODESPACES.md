@@ -8,13 +8,13 @@ Un Codespace es un equipo en la nube de tu cuenta de GitHub. No pide tarjeta: al
 2. Espera: la primera vez descarga 5.2 GB y arranca solo.
 3. Al decir **LISTO**, la [app](../apps/android-prueba/README.md) ya se conecta sola. Un cambio de dirección puede tardar unos 5 minutos en verse.
 
-Se apaga solo cuando pasa un rato sin actividad; la app dirá que los personajes están descansando. Para volver, ábrelo en <https://github.com/codespaces>. Deja esa pestaña abierta mientras se use y apágalo al terminar (**⋯ → Stop codespace**).
+**No puede estar encendido siempre.** GitHub lo apaga tras un rato sin actividad (30 minutos; se puede subir a 4 horas en [tus ajustes](https://github.com/settings/codespaces)) y, pase lo que pase, a las 12 horas ([documentación](https://docs.github.com/en/enterprise-cloud@latest/codespaces/setting-your-user-preferences/setting-your-timeout-period-for-github-codespaces)). Al apagarse, la app dice que los personajes están descansando. Para volver, ábrelo en <https://github.com/codespaces>. Deja esa pestaña abierta mientras se use y apágalo al terminar (**⋯ → Stop codespace**).
 
 Si avisa que falta un paso: pestaña **PORTS → 8085 → Port Visibility → Public**.
 
 ## Cómo se conecta la app
 
-Al encender, el servidor guarda `conexion.json` en la rama `conexion`: su dirección y sus llaves **públicas**. La app lo lee al abrir un chat. No contiene secretos, pero sí es visible para todos: **cualquiera que lea el repositorio puede usar el servidor y gastar tus horas gratis.** Cada conexión tiene un tope de un mensaje a la vez y 15 por minuto; eso frena el uso excesivo, no a alguien decidido. Antes de abrir FAME al público hacen falta cuentas de verdad (las tiene el motor completo).
+Al encender, el servidor guarda `conexion.json` en la rama `conexion`: su dirección y sus llaves **públicas**. La app lo lee al abrir un chat. No contiene secretos, pero sí es visible para todos: la dirección no basta para usarlo, porque el servidor solo atiende al primer teléfono que se conectó ([detalles](../apps/nube/README.md)). Las páginas y las llaves públicas sí las ve cualquiera.
 
 ## Aislamiento y cifrado
 

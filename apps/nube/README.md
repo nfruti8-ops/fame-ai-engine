@@ -15,10 +15,22 @@ Una API pequeña con el modelo adentro para la [APK](../android-prueba/README.md
 | `/v1/preparar` | lee la ficha del personaje por adelantado |
 | `/v1/responder` | recibe el chat y devuelve `{"burbujas": […]}` |
 | `/v1/escribir` | el personaje escribe primero, según lo último que hablaron. Mismo cuerpo que `/v1/responder`; da 400 si hay un mensaje sin contestar y 409 si hubo una crisis en las últimas 24 horas |
+| `/v1/entrar` | con la clave, este teléfono pasa a ser el único atendido |
+| `/v1/clave` | dice si la clave del modo íntimo es correcta; 10 errores por hora como máximo |
+| `/v1/investigar` | recibe una pregunta y hasta 6 extractos y devuelve un informe; quita lo que los extractos no respaldan. El servidor no sale a internet: los baja el teléfono |
+| `/v1/resumir` | resume un tramo del chat en hechos cortos |
 
-`GET /conexion.json` publica las llaves públicas. No hay cuentas: cualquiera que conozca la dirección puede usarlo, con un tope por conexión.
+`/v1/responder` y `/v1/escribir` aceptan además ánimo, trato, temas a evitar y clave.
 
-Pruebas, con el servidor encendido: `node prueba_api.cjs URL` y `node ../android-prueba/pruebas/interfaz.cjs URL apk|web carpeta`.
+La clave no está en el código: `acceso.json` guarda solo su huella (scrypt). Para cambiarla, `node apps/nube/cambiar_clave.cjs` y reiniciar. Una clave corta se puede adivinar con la huella pública y paciencia; usa una larga si te importa.
+
+`GET /conexion.json` publica las llaves públicas.
+
+**Es privado: atiende a un solo teléfono.** Cada app crea al azar un pase y lo manda cifrado en cada petición; el servidor guarda solo su huella en `.casa/telefono`. El primero que llega queda como dueño y los demás reciben 403. Para cambiar de teléfono, `/v1/entrar` con la clave. Para empezar de cero, borra `.casa/telefono` y reinicia. `ABIERTO=1` quita el candado para las pruebas.
+
+**Se recupera solo** si el modelo se cierra, deja de dar señales o no entrega tres respuestas seguidas. No puede evitar que el equipo donde vive se apague.
+
+Pruebas: `node prueba_privado.cjs` (sola); con el servidor encendido con `ABIERTO=1`, `node prueba_api.cjs URL` y `node ../android-prueba/pruebas/interfaz.cjs URL apk|web carpeta`.
 
 `../android-prueba/www/pq.js` se genera así:
 

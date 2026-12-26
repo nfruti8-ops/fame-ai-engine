@@ -35,12 +35,14 @@
   /** Todo va cifrado. text/plain evita la consulta previa del navegador, que algunos túneles rechazan. */
   async function exchange(route, body) {
     if (!link) await connect();
-    const { url, ses } = link, m = await X.pedir(ses, JSON.stringify(body), route), stop = new AbortController(), t = setTimeout(() => stop.abort(), 280000);
+    const { url, ses } = link, m = await X.pedir(ses, JSON.stringify({ ...body, pase: pase() }), route), stop = new AbortController(), t = setTimeout(() => stop.abort(), 280000);
     try {
       const r = await fetch(url + route, { method: "POST", headers: { "Content-Type": "text/plain" }, body: m.datos, signal: stop.signal });
       return JSON.parse(await X.leer(ses, await r.text(), route, m.id));
     } catch { return null; } finally { clearTimeout(t); }
   }
+  /** Identifica a este navegador ante el servidor, que solo atiende a un teléfono. Se crea aquí, al azar. */
+  const pase = () => { let p = load("pase", ""); if (!p) { p = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, ""); save("pase", p); } return p; };
   async function api(route, body) {
     let j = await exchange(route, body);
     if (!j) { link = null; j = await exchange(route, body); } // el servidor pudo cambiar de dirección o de llave: la busca otra vez
