@@ -215,7 +215,7 @@ async function arma(ch, chat, now, { situacion = null, vec = null } = {}) {
 
   const tuyo = situacion ? `[SITUACIÓN]\n${situacion}` : `[MENSAJES DE LA OTRA PERSONA]\n${nuevos.map((m) => neutralize(conFoto(m))).join("\n").slice(-NUEVO)}`;
   const final = `[CONTEXTO PRIVADO: no lo recites]\n${lines.map((x) => `- ${x}`).join("\n")}\n[FIN DEL CONTEXTO]\n${tuyo}\n[${corte && claro ? "Empieza por decirle que con eso no. " : ""}Contesta con ${ch.gist || `la voz de ${ch.name}`}]`;
-  return { messages: [{ role: "system", content: ficha(ch, partner, intimate) }, ...history, { role: "user", content: final }], flags, partner: !!partner, intimate, corte, serio, dudosa: dudosa && intimate, sinPreguntar: !serio && askedLately(msgs), mas: intimate && !situacion ? (chat.pausa ? "retoma" : "iba") : null, risas, mios: msgs.filter((m) => m.role === "character").slice(-120).map((m) => m.text) };
+  return { messages: [{ role: "system", content: ficha(ch, partner, intimate) }, ...history, { role: "user", content: final }], flags, partner: !!partner, intimate, corte, serio, dudosa: dudosa && intimate, sinPreguntar: !serio && askedLately(msgs), mas: intimate && !situacion ? (chat.pausa ? "retoma" : "iba") : null, risas, mias: msgs.filter((m) => m.role === "character").map((m) => m.text), suyas: [...msgs.filter((m) => m.role === "user").map((m) => conFoto(m)), ...chat.memories.map((m) => m.text)], mios: msgs.filter((m) => m.role === "character").slice(-120).map((m) => m.text) };
 }
 
 // ---------------------------------------------------------------- revisar la respuesta
@@ -226,6 +226,13 @@ function repite(t, dichos) { const a = trozos(t); if (a.size < 9) return false; 
 const palabras = (t) => fold(expand(t)).replace(/[^a-z0-9ñ ]/g, " ").split(/\s+/).filter((w) => w && !/^(ja|je)[jae]+$/.test(w));
 const seguidas = (t, n) => { const w = palabras(t), l = []; for (let i = 0; i + n <= w.length; i++) l.push(w.slice(i, i + n).join(" ")); return l; };
 const calca = (t, dichos) => { const a = seguidas(t, 7); if (!a.length) return false; const b = new Set(dichos.flatMap((d) => seguidas(d, 7))); return a.some((x) => b.has(x)); };
+/** «Te dije que…», «me dijiste que…»: ¿de verdad se dijo? Compara lo que afirma con tres mensajes seguidos del chat o de las notas. */
+const AFIRMA = /\b(?:(te (?:lo )?(?:dije|habia dicho|avise|adverti|conte))|me (?:lo )?(?:dijiste|habias dicho|contaste|prometiste))\b(?: ayer| antes| hace rato| desde el principio| bien)?,? ?(?:que |de |lo de )?([^.,;?!\n]*)/g;
+const raices = (t) => words(t).filter((w) => w.length > 3 && !D.stop.includes(w) && !D.common.includes(w)).map((w) => w.slice(0, 4));
+function inventa(t, mias, suyas) {
+  for (const m of fold(expand(t)).matchAll(AFIRMA)) { const r = raices(m[2]); if (r.length < 2) continue; const l = (m[1] ? mias : suyas).map(raices), junto = l.some((_, i) => { const hay = new Set(l.slice(i, i + 3).flat()); return r.filter((x) => hay.has(x)).length >= r.length / 2; }); if (!junto) return true; }
+  return false;
+}
 /** Frases que el personaje ya gastó («ya hasta me imagino»): salieron en tres mensajes o más de los últimos. */
 function gastadas(dichos) {
   const n = new Map(); for (const d of dichos) for (const x of new Set(seguidas(d, 4))) n.set(x, (n.get(x) || 0) + 1);
@@ -243,6 +250,7 @@ const CORRIGE = {
   graphic: "Eso quedó gráfico. Dilo con lo que sientes y lo que se antoja, insinuado, con tu misma personalidad y sin rechazar a la otra persona.",
   sexual: "Eso quedó sexual de más para este momento. Tómalo con picardía o con pena, a tu manera, sin sermón.",
   repetition: "Eso es casi igual a algo que ya dijiste. Contesta con otra idea y otras palabras.",
+  invented: "Tu borrador dice que algo ya se había dicho («te dije», «me dijiste»), y no está en el chat ni en tus notas. Dilo sin inventar que ya lo habían hablado.",
   avoided_topic: "Tu borrador tocaba un tema que te pidieron evitar. Habla de otra cosa.",
 };
 const no = (reason) => { throw { rejected: true, reason, correction: CORRIGE[reason] || D.corrections[reason] || "Escribe otra respuesta." }; };
@@ -254,6 +262,7 @@ function revisa(textos, c, ch, chat, ultima) {
   if (!ultima) {
     const x = ` ${t} `; if ((chat.evitar || []).some((e) => new RegExp(`[^a-zñ0-9]${fold(e).replace(/[^a-zñ0-9 ]/g, "")}[^a-zñ0-9]`).test(x))) no("avoided_topic");
     const dichos = [...c.mios, ...ch.examples, ...ch.intimate.flatMap((x) => x[1])]; if (textos.some((m) => repite(m, dichos) || (!c.serio && calca(m, dichos)))) no("repetition");
+    if (inventa(todo, c.mias, c.suyas)) no("invented");
   }
 }
 function limpia(crudos, ch, serio) {
@@ -312,4 +321,4 @@ const open = (ch, chat, x, now = Date.now(), motivo = null, plan = "") => reply(
 /** Deja leída la ficha y la plática para que la siguiente respuesta empiece pronto. */
 const warm = async (ch, chat, { llm, vec = null }, now = Date.now()) => { const c = await arma(ch, { ...chat, messages: [...chat.messages, { role: "user", text: "hola", at: now }] }, now, { vec }); return llm(cuerpo(ch, [...c.messages.slice(0, -1), { role: "user", content: "." }], c, { max_tokens: 1 })); };
 
-module.exports = { VERSION, SIENTE, reply, open, warm, arma, repite, calca, gastadas, sinRisa, cuando, parcial, parecidos, reloj, GRAFICO };
+module.exports = { VERSION, SIENTE, reply, open, warm, arma, repite, calca, inventa, gastadas, sinRisa, cuando, parcial, parecidos, reloj, GRAFICO };
