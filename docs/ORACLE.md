@@ -5,6 +5,8 @@ La parte gratuita de Oracle Cloud incluye una máquina Ampere A1 de [2 núcleos 
 1. Crea la cuenta en <https://www.oracle.com/cloud/free/>. No pases a **Pay As You Go**: eso activa los cobros.
 2. **Con botones, lo recomendado en un celular:** [crear el servidor](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/nfruti8-ops/fame-ai-engine/archive/refs/heads/oracle.zip). Acepta las condiciones, **Next**, **Next**, deja marcado **Run apply** y **Create**. La dirección sale en **Outputs**; sigue en el paso 5. El paquete está en `apps/nube/oracle` y se publica en la rama `oracle`. Validado con el proveedor oficial 10.1.0 y un Oracle simulado, no en una cuenta real.
 
+   **Si falla con «Out of host capacity»**, no hay máquinas gratuitas libres. Se puede repetir después (**Stack → Apply**) y, mientras, usar los créditos de prueba con [este otro paquete](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/nfruti8-ops/fame-ai-engine/archive/refs/heads/oracle-prueba.zip) (`apps/nube/oracle-prueba`, rama `oracle-prueba`). Dura lo que la prueba, 30 días: después [Oracle retira lo que no es gratuito](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier.htm).
+
    **Con un renglón:** abre [Cloud Shell](https://cloud.oracle.com/?cloudshell=true), que ya trae tu sesión, y pega un renglón. Crea la red, abre solo el puerto 8085 y crea la máquina, sin pasarse de lo gratuito. Al final da la dirección; sigue en el paso 5.
 
    ```bash
