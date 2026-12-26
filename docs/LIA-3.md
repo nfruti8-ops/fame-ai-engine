@@ -65,8 +65,8 @@ Ninguna fase necesita claves de pago. Firebase y ElevenLabs no están configurad
 | Memoria | recuerdos y plática vieja por significado (`multilingual-e5-small`) y por palabras; por fecha: «anoche», «ayer», «el viernes». Si no hay nada de ese día, se le dice que no lo invente |
 | Estado emocional | el modelo escoge `siento` entre 17; la app lo guarda y lo devuelve en el siguiente mensaje. Lía conserva además su ánimo con topes |
 | Personalidad | recordatorio de su voz en cada turno, sucesos de su día sacados de su ficha y estilo íntimo propio |
-| Repetición y calidad | rechaza lo casi igual a algo ya dicho, el voseo, lo gráfico, la presión y los temas evitados; hasta tres intentos. Tras preguntar mucho, «preguntar» deja de estar disponible |
-| Privacidad y consentimiento | «parar» lo entiende el modelo, no una lista: esa respuesta se tira, se contesta de nuevo fuera de lo íntimo y queda en pausa hasta que la persona vuelva a pedirlo. Los datos sensibles no se guardan como recuerdos |
+| Repetición y calidad | rechaza lo casi igual a algo ya dicho, las frases calcadas, el voseo, lo gráfico, la presión, los temas evitados y parte de los «te dije que…» falsos; quita el «jajaj» de más; hasta tres intentos. Tras preguntar mucho, «preguntar» deja de estar disponible |
+| Privacidad y consentimiento | «parar» lo entiende el modelo, no una lista: esa respuesta se tira, se contesta de nuevo fuera de lo íntimo y queda en pausa hasta que la persona vuelva a pedirlo. Un alto directo («alto», «ya no») se respeta aunque el modelo lo lea de otra forma. Si titubea, se le pregunta. Imaginar menores o algo a la fuerza corta la escena. Los datos sensibles no se guardan como recuerdos |
 | Entrega por partes | `/v1/charla`: cada mensaje llega cifrado en cuanto está revisado |
 | Voz | sin cambios. La llamada en vivo no está hecha |
 

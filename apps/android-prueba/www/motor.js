@@ -348,6 +348,8 @@
   const limpiar = (t) => neutralize(t).split(/(?<=[.!?])\s+|\n+/).filter((x) => x.trim() && !has(R.INJECTION, fold(x))).join(" ").replace(/\s+/g, " ").trim();
   const cifras = (t) => (t.match(/\d+(?:[.,]\d+)*/g) || []).map((x) => x.replace(/[.,](?=\d{3}(?!\d))/g, "").replace(",", "."));
   const sosten = (t) => [...new Set(words(t).filter((w) => w.length > 4 && !D.stop.includes(w)).map((w) => w.slice(0, 5)))];
+  /** «Mide 330 metros (1).»: la cita ya va aparte; aquí parecería una cifra inventada. */
+  const sinCita = (x) => String(x || "").replace(/\s*[[(](?:(?:fuentes?|f)\.?\s*)?\d(?:\s*(?:,|y|-)\s*\d)*[\])]/gi, "").trim();
   /** Un dato se queda solo si cita una fuente que existe, sus cifras están ahí y comparte palabras con ella. */
   function respaldado(t, citas, fuentes) {
     const f = citas.map((n) => fuentes[n - 1]).filter(Boolean); if (!f.length) return false;
@@ -363,9 +365,9 @@
     ];
     for (let i = 0; i < 2; i++) {
       const raw = await llm({ messages, max_tokens: 1000, temperature: i ? 0.4 : 0.2, stream: false, chat_template_kwargs: { enable_thinking: false }, response_format: { type: "json_schema", json_schema: { name: "informe", schema: INFORME } } });
-      let j; try { j = JSON.parse(raw); } catch { continue; }
+      let j; try { j = JSON.parse(raw); } catch { continue; } j.resumen = sinCita(j.resumen); for (const k of ["comparaciones", "ventajas", "desventajas", "recomendaciones", "dudas"]) j[k] = (Array.isArray(j[k]) ? j[k] : []).map(sinCita);
       const fijos = (l) => (Array.isArray(l) ? l : []).filter((x) => typeof x === "string" && x.trim() && respaldado(x, todas, fuentes)), h = (Array.isArray(j.hallazgos) ? j.hallazgos : []);
-      const hallazgos = h.map((x) => ({ texto: String(x.texto || "").trim(), fuentes: [...new Set((x.fuentes || []).filter((n) => fuentes[n - 1]))] })).filter((x) => x.texto && respaldado(x.texto, x.fuentes, fuentes));
+      const hallazgos = h.map((x) => ({ texto: sinCita(x.texto), fuentes: [...new Set((x.fuentes || []).filter((n) => fuentes[n - 1]))] })).filter((x) => x.texto && respaldado(x.texto, x.fuentes, fuentes));
       if (!hallazgos.length) continue;
       const resumen = respaldado(String(j.resumen || ""), todas, fuentes) ? j.resumen.trim() : hallazgos[0].texto;
       return { resumen, hallazgos, comparaciones: fijos(j.comparaciones), ventajas: fijos(j.ventajas), desventajas: fijos(j.desventajas), recomendaciones: (j.recomendaciones || []).filter((x) => typeof x === "string" && x.trim() && cifras(x).every((n) => new Set(cifras(fuentes.map((f) => f.texto).join(" "))).has(n))), dudas: (j.dudas || []).filter((x) => typeof x === "string" && x.trim()), descartados: h.length - hallazgos.length };
@@ -389,5 +391,5 @@
 
   /** Piezas que comparte el motor de plática del servidor (apps/nube/platica.cjs). */
   const util = { D, R, has, first, norm, words, terms, expand, neutralize, minor, tidy, life, local, hints, GLOSSARY, EMOJI, MOTIVOS, puedeIntimo, askedLately, ANIMO, TRATO, elegidas, fold };
-  G.Motor = { util, mirar, investigar, resumir, respaldado, limpiar, MOTIVOS: Object.keys(MOTIVOS), asksAboutSelf, reply, open, warm, inspectInput, isCrisis, remember, build, parsePlan, life, fold, missesToldFact, inspectOutput, stylize, characters: D.characters, card: D.crisis_card };
+  G.Motor = { util, mirar, investigar, resumir, respaldado, sinCita, limpiar, MOTIVOS: Object.keys(MOTIVOS), asksAboutSelf, reply, open, warm, inspectInput, isCrisis, remember, build, parsePlan, life, fold, missesToldFact, inspectOutput, stylize, characters: D.characters, card: D.crisis_card };
 })(globalThis);

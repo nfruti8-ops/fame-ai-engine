@@ -35,6 +35,18 @@ Velocidad media 5.6 tokens/s por ranura con carga mixta (8–9 con una sola). Co
 
 Sin limitar la caché, el proceso del modelo llegó a 9.9 GB.
 
+## Servidor de la app con el motor de plática 3
+
+La tabla de arriba es del motor completo con base de datos. El servidor de la app (`apps/nube`) atiende a un solo teléfono y de uno en uno. En la misma máquina, el 26 de diciembre de 2026:
+
+| | Modelo chico, motor anterior | Modelo grande, motor nuevo |
+|---|---|---|
+| Un turno: mediana / 95 % | 4.1 / 7.1 s | 13.6 / 29.0 s |
+| Primer mensaje en pantalla (1 prueba) | — | 7.5 s |
+| Memoria del contenedor | — | 10.5 GiB de 14 |
+
+Al encender, el servidor mide un turno; si el grande pasa de 30 s, usa el chico. Detalles en [EVALUATION.md](EVALUATION.md#motor-de-plática-3).
+
 ## Objetivos
 
 | Objetivo inicial | Resultado en esta CPU |
