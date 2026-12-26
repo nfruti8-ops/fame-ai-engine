@@ -26,7 +26,7 @@ import mx.fame.app.lia.Informe
 
 class Fallo(message: String, val codigo: Int = 0) : Exception(message)
 
-/** Cliente del servidor que ya existe (`apps/nube`). Rutas: estado, entrar, charla, responder, escribir, clave, investigar y resumir. */
+/** Cliente del servidor que ya existe (`apps/nube`). Rutas: estado, entrar, charla, responder, escribir, clave, investigar, resumir y las de la red de IA. */
 class Servidor(private val donde: String, private val guardada: () -> Conexion?, private val guardar: (Conexion) -> Unit, private val pase: () -> String = { "" }) {
     private var enlace: Pair<String, Sesion>? = null
     private val conectar = Mutex()
@@ -77,6 +77,20 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
         val estado = j.getValue("estado").jsonPrimitive.int
         if (estado == 200) return j.getValue("cuerpo").jsonObject
         throw Fallo(if (estado == 502) "No pude contestar esta vez." else j["cuerpo"]?.jsonObject?.get("error")?.jsonPrimitive?.content ?: "Algo falló.", estado)
+    }
+
+    /**
+     * Las rutas de la red de IA contestan sin pasar por el modelo: no hacen fila con los chats ni tocan su enlace.
+     * Lanza [Fallo] con [Red.SIN_RUTA] si el servidor todavía es una versión sin red.
+     */
+    suspend fun red(ruta: String, cuerpo: JsonObject): JsonObject {
+        val r = "/v1/red/$ruta"; val t = JsonObject(cuerpo + ("pase" to JsonPrimitive(pase()))).toString(); var falta = false
+        suspend fun una(): JsonObject? = try {
+            val (url, ses) = enlace()
+            withContext(Dispatchers.IO) { val p = ses.pedir(t, r); val (s, x) = leer(url + r, p.datos, 45_000); if (s == 404) { falta = true; null } else Motor.JSON.parseToJsonElement(ses.leer(x, r, p.id)).jsonObject }
+        } catch (e: IOException) { null } catch (e: java.security.GeneralSecurityException) { null } catch (e: IllegalArgumentException) { null }
+        val j = una() ?: run { if (falta) throw Fallo(Red.SIN_RED, Red.SIN_RUTA); enlace = null; una() } ?: throw Fallo(if (falta) Red.SIN_RED else "No hay conexión con tu servidor.", if (falta) Red.SIN_RUTA else 0)
+        return abrir(j)
     }
 
     private var sinCharla = false // el servidor aún no tiene la ruta que entrega mensaje por mensaje

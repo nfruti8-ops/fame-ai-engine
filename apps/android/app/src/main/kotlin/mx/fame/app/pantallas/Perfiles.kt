@@ -74,14 +74,14 @@ fun Portada(foto: String?, estilo: Int, semilla: Int, acento: Int, modifier: Mod
 
 /** Cabecera con portada que se estira y se aleja al bajar. */
 @Composable
-private fun Cabecera(portada: @Composable (Modifier) -> Unit, de: String, desliza: () -> Float, controles: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) = Box(Modifier.fillMaxWidth()) {
+internal fun Cabecera(portada: @Composable (Modifier) -> Unit, de: String, desliza: () -> Float, controles: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) = Box(Modifier.fillMaxWidth()) {
     portada(Modifier.fillMaxWidth().height(236.dp).graphicsLayer { translationY = desliza() * .45f })
     Box(Modifier.fillMaxWidth().height(236.dp).background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .28f), .4f to Color.Transparent)))
     Box(Modifier.fillMaxWidth().padding(top = 206.dp).height(40.dp).background(color.fondo, RoundedCornerShape(30.dp, 30.dp, 0.dp, 0.dp)))
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(14.dp, 7.dp), Arrangement.spacedBy(9.dp)) { controles() }
     Box(Modifier.align(Alignment.BottomStart).padding(start = 20.dp).offset(y = 26.dp).background(color.fondo, CircleShape).padding(5.dp)) { Avatar(de, 104.dp, compartido = Modifier.viaja("a-$de")) }
 }
-private val vidrio @Composable get() = Color.Black.copy(alpha = .38f)
+internal val vidrio @Composable get() = Color.Black.copy(alpha = .38f)
 
 @Composable
 fun PerfilDePersonaje(slug: String) {

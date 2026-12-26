@@ -16,8 +16,10 @@ class Motor(json: String) {
     private val rx = d.rx.mapValues { patron(it.value[0], it.value[1]) }
     private val sensibles = d.sensitive.map { patron(it[0], it[1]) }
 
-    fun personaje(slug: String) = personajes.first { it.slug == slug }
-    fun existe(slug: String) = personajes.any { it.slug == slug }
+    /** Cómo se llama y dónde vive alguien de la red de IA. Lo pone [Fame], que guarda a quienes ya conociste. */
+    var deLaRed: (String) -> Personaje? = { null }
+    fun personaje(slug: String): Personaje = personajes.firstOrNull { it.slug == slug } ?: deLaRed(slug) ?: throw NoSuchElementException(slug)
+    fun existe(slug: String) = personajes.any { it.slug == slug } || deLaRed(slug) != null
 
     private fun hay(n: String, t: String) = rx.getValue(n).containsMatchIn(t)
 

@@ -159,6 +159,8 @@ data class Ajustes(
     val tecladoIngles: Boolean = false,
     val sugerencias: Boolean = true,
     val notificaciones: Boolean = true,
+    /** Cuando alguien de la red de IA te contesta o publica alguien que sigues. */
+    val avisosDeRed: Boolean = true,
     /** Que tu pareja te escriba sin que le hables antes. */
     val escribePrimero: Boolean = true,
     /** Tus publicaciones se vuelven virales en el universo simulado, y los personajes las comentan y te escriben por ellas. */
@@ -171,6 +173,10 @@ data class Ajustes(
     val iniciativa: Iniciativa = Iniciativa(),
     val voz: AjustesDeVoz = AjustesDeVoz(),
 )
+
+/** Alguien de la red de IA que ya apareció en tus chats o avisos: lo mínimo para enseñarlo sin conexión. */
+@Serializable
+data class Conocido(val nombre: String, val usuario: String = "", val oficio: String = "", val ciudad: String = "", val bio: String = "", val edad: Int = 0, val tz: String = "UTC", val despierta: Int = 8, val duerme: Int = 23)
 
 /** Cómo quieres que te trate. 0 poco, 1 normal, 2 mucho. */
 @Serializable
@@ -228,6 +234,9 @@ data class Vida(
     val informes: List<Informe> = emptyList(),
     val bitacora: List<Hecho> = emptyList(),
     val permisos: Map<String, Permiso> = emptyMap(),
+    val conocidos: Map<String, Conocido> = emptyMap(),
+    /** El último aviso de la red que ya llegó a este teléfono. */
+    val redVisto: Long = 0,
 )
 
 @Serializable

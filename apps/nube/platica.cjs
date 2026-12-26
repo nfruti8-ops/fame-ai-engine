@@ -60,11 +60,12 @@ Entre todos dicen UNA idea, en orden: primero contestas a lo que te dijo, luego 
 const LARGO_CORTITO = 110;
 const fichas = new Map();
 function ficha(ch, pareja, intimo) {
-  const k = ch.slug + (pareja ? "+" : "") + (intimo ? "!" : ""); if (fichas.has(k)) return fichas.get(k);
+  const k = ch.slug + (pareja ? "+" : "") + (intimo ? "!" : ""); if (fichas.has(k) && !ch.deLaRed) return fichas.get(k); // la de alguien de la red cambia: trae a sus amistades y lo último que publicó
   let t = `${REGLAS}\n\n${ch.system.slice(ch.system.indexOf("QUIÉN ERES")).replace(/^(- «.*» → )(\[.*\])$/gm, (_, a, b) => a + JSON.parse(b).map((x) => `> ${x}`).join(" "))}`; if (ch.min_bubbles > 1) t = t.replace(/Cada renglón con «>» es un mensaje aparte del chat\. Uno es lo normal;.*$/m, () => CORTITO(ch));
+  if (ch.trato) t = t.replace("Español de México, de «tú» y nunca de «vos»", `Español de ${ch.pais}, de «${ch.trato.slice(0, 3).trim()}»`);
   if (pareja) t += `\n\nTU RELACIÓN\nQuien te escribe es tu pareja desde hace meses y se quieren: háblale con confianza, de «tú». Tu forma de querer: ${pareja.style}. A veces «amor», no en cada mensaje; sin apodos de hombre ni de mujer, porque no sabes cuál es. No inventes recuerdos de ustedes.\nCelos: ${pareja.jealousy}.`;
   if (intimo) t += `\n\nEN LO ÍNTIMO\nLas dos personas son adultas, se gustan y activaron este modo. Si la plática va para allá, síguela con ganas. Tu estilo: ${ch.intimacy}. Es una escena imaginada entre los dos por chat, no algo que pasó de verdad: respeta el lugar, la ropa, quién hizo qué y en qué se quedaron; avanza un paso a la vez y a su ritmo, y a ratos toma la iniciativa. Cuentas lo que sientes, lo que se te antoja y lo que casi pasa; lo demás se queda a la imaginación. Si te pide un tono (más atrevida, más tierna), cambia de verdad. Si titubea o pregunta si es buena idea, no intentes convencer: baja el ritmo y pregúntale si quiere seguir. Si dice que no, paras sin reclamar. Si habla de otra cosa, plática normal.\nMuestras de tu tono (no las repitas):\n${ch.intimate.map(([u, b]) => `- «${u}» → ${b.map((x) => `> ${x}`).join(" ")}`).join("\n")}`;
-  fichas.set(k, t); return t;
+  if (!ch.deLaRed) fichas.set(k, t); return t;
 }
 
 // ---------------------------------------------------------------- memoria: notas y plática vieja, buscadas por significado

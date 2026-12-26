@@ -101,6 +101,7 @@ fun Inicio() {
     val f = LocalFame.current; val nav = LocalNav.current; val ahora = ahoraVivo(); val m = motor; val taller = LocalTaller.current
     LaunchedEffect(Unit) { f.refrescarSiHaceFalta() }
     LaunchedEffect(ahora) { f.ahora = ahora }
+    LaunchedEffect(nav.feed) { if (nav.feed == 1 && f.red.feed.isEmpty()) f.red.refrescar() }
     val feed = remember(f.vida.publicaciones) { f.vida.publicaciones.filter { !it.historia }.sortedByDescending { it.a } }
     val lista = rememberLazyListState()
     // jalar para pedir una publicación nueva
@@ -114,7 +115,7 @@ fun Inicio() {
             val ya = jala.value > umbral; if (ya != listo) { listo = ya; if (ya) taller.vibrar(Toque.UMBRAL) }
             return Offset(0f, available.y)
         }
-        override suspend fun onPreFling(available: Velocity): Velocity { if (jala.value <= 0f) return Velocity.Zero; if (jala.value > umbral) { taller.sonar(Sonido.CAMBIO); f.pedirPublicacion() }; listo = false; jala.animateTo(0f, spring(.7f, 320f)); return available }
+        override suspend fun onPreFling(available: Velocity): Velocity { if (jala.value <= 0f) return Velocity.Zero; if (jala.value > umbral) { taller.sonar(Sonido.CAMBIO); if (nav.feed == 1) s.launch { f.red.refrescar() } else f.pedirPublicacion() }; listo = false; jala.animateTo(0f, spring(.7f, 320f)); return available }
     } }
     Box(Modifier.fillMaxSize().nestedScroll(oye)) {
         Graffiti(Mezcla.cabecera(color), Modifier.fillMaxWidth().height(270.dp).graphicsLayer { translationY = if (lista.firstVisibleItemIndex == 0) -lista.firstVisibleItemScrollOffset * .55f else -size.height; val e = 1f + jala.value / size.height; scaleY = e; scaleX = e; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 0f) })
@@ -127,13 +128,15 @@ fun Inicio() {
                 }
             }
             item("historias") { FilaHistorias(Modifier.padding(top = 16.dp, bottom = 10.dp)) }
+            item("cual") { Segmentos(listOf(0 to "Tu círculo", 1 to "Red de IA"), nav.feed, Modifier.padding(16.dp, 6.dp)) { nav.feed = it } }
+            if (nav.feed == 1) { feedDeRed(f, ahora, nav) { m -> s.launch { f.red.refrescar(m) } }; return@LazyColumn }
             f.generando?.let { g -> item("generando") { Escribiendose(g, Modifier.animateItem()) } }
             f.falloFeed?.let { e -> item("fallo") { Row(Modifier.animateItem().padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(Radio.medio)).background(color.superficie).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Icono(Ico.LUNA, tam = 20.dp, tinte = color.suave); Texto(e, Modifier.weight(1f), Letra.menor, color.suave); Boton("Reintentar", tono = Tono.SUAVE, alto = 40.dp) { f.pedirPublicacion() } } } }
             if (feed.isEmpty() && f.generando == null) item("vacio") { Vacio(Ico.LAPIZ, "Todavía no hay nada aquí", "Jala hacia abajo para que un personaje publique, o publica tú.", boton = "Publicar") { nav.ir(Ruta.Publicar()) } }
             itemsIndexed(feed, { _, p -> p.id }) { i, p -> TarjetaPublicacion(p, ahora, Modifier.animateItem(tween(260), m.resorte(.85f, 360f), tween(160)).then(if (i < 4) Modifier.aparece(i + 1, clave = "feed") else Modifier)) }
         }
         val giro = if (jala.value > 1f) (jala.value / umbral).coerceAtMost(1f) else 0f
-        if (giro > 0f) Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 66.dp).size(42.dp).graphicsLayer { alpha = giro; scaleX = .6f + .4f * giro; scaleY = scaleX }.background(color.boton, CircleShape), Alignment.Center) { Icono(Ico.LAPIZ, tam = 20.dp, tinte = color.enBoton, dibujo = giro) }
+        if (giro > 0f) Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 66.dp).size(42.dp).graphicsLayer { alpha = giro; scaleX = .6f + .4f * giro; scaleY = scaleX }.background(color.boton, CircleShape), Alignment.Center) { Icono(if (nav.feed == 1) Ico.GIRAR else Ico.LAPIZ, tam = 20.dp, tinte = color.enBoton, dibujo = giro) }
     }
 }
 
@@ -208,7 +211,7 @@ fun TarjetaPublicacion(p: Publicacion, ahora: Long, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun Accion(i: Ico, que: String, n: String?, activo: Boolean = false, tono: Color = color.tinta, modifier: Modifier = Modifier, alTocar: () -> Unit) = Row(modifier.heightIn(min = 46.dp).pulsable(.82f, haptica = null, que = que, alTocar = alTocar).padding(horizontal = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+internal fun Accion(i: Ico, que: String, n: String?, activo: Boolean = false, tono: Color = color.tinta, modifier: Modifier = Modifier, alTocar: () -> Unit) = Row(modifier.heightIn(min = 46.dp).pulsable(.82f, haptica = null, que = que, alTocar = alTocar).padding(horizontal = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
     Icono(i, tam = 24.dp, tinte = if (activo) tono else color.tinta, activo = activo, que = que)
     if (n != null) Contador(n, estilo = Letra.menorFuerte)
 }

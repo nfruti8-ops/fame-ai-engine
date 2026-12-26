@@ -29,6 +29,9 @@ class App : Application() {
 
     override fun onCreate() { super.onCreate(); Notis.canales(this); Ronda.cadaRato(this) }
 
+    /** Con la app cerrada: pregunta qué te tocó en la red de IA y lo avisa. */
+    suspend fun verRed() { if (fame.vida.adulto) fame.red.intenta { novedades(fame.vida.redVisto) }?.let { n -> val l = fame.recibir(n.avisos); if (enPantalla == null) Notis.red(this, fame, l) } }
+
     /** Lo que llegó a su hora se publica; si nadie está viendo la app, se avisa. */
     fun publicar() { fame.publicarDebidas().forEach { if (enPantalla == null) Notis.publicacion(this, fame, it) }; fame.recordatoriosDebidos().forEach { Notis.recordatorio(this, it) } }
 }

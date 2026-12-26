@@ -23,6 +23,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         private set
     val chats = mutableStateMapOf<String, Chat>().apply { almacen.chats().forEach { put(it.id, it) } }
     private val servidor = Servidor(donde, { vida.conexion }, { c -> alcance.launch { if (vida.conexion != c) cambiar { it.copy(conexion = c) } } }, { vida.pase })
+    val red = Red(servidor::red, alcance) { vida.perfil.nombre }
     /** El servidor es privado y atiende a otro teléfono. Se arregla con la clave. */
     var ajeno by mutableStateOf(false); private set
 
@@ -58,6 +59,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
 
     @kotlinx.serialization.Serializable private data class Primera(val de: String, val texto: String)
     init {
+        motor.deLaRed = { slug -> if (slug.esDeRed) (vida.conocidos[slug] ?: Conocido("Alguien de la red")).let { c -> Personaje(slug, c.nombre, c.edad, c.ciudad, c.oficio.ifEmpty { "personaje de la red" }, c.bio, c.tz, listOf(Bloque((0..6).toList(), hora(c.duerme), hora(c.despierta), "descansando", "sleep"), Bloque((0..6).toList(), hora(c.despierta), hora(c.duerme), "en la red", "free"))) } else null }
         if (vida.pase.isEmpty()) cambiar { it.copy(pase = nuevoPase()) }
         // El feed nace con publicaciones que el mismo motor escribió antes; no llevan hora ni cifras.
         if (primeras != null) runCatching { Motor.JSON.decodeFromString<List<Primera>>(primeras) }.getOrNull()?.let { l ->
@@ -65,6 +67,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
             vida = vida.copy(publicaciones = if (vida.publicaciones.isEmpty()) todas else vida.publicaciones.map { p -> todas.find { it.id == p.id && it.de == p.de }?.let { p.copy(texto = it.texto) } ?: p })
         }
     }
+    private fun hora(h: Int) = "%02d:00".format(h % 24)
     private fun nuevoId() = UUID.randomUUID().toString().take(13)
 
     fun cambiar(f: (Vida) -> Vida) { vida = f(vida); almacen.guardar(vida) }
@@ -513,6 +516,20 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     }
 
     fun publicacion(id: String, f: (Publicacion) -> Publicacion?) = cambiar { v -> v.copy(publicaciones = v.publicaciones.mapNotNull { if (it.id == id) f(it) else it }) }
+
+    // ---------------------------------------------------------------- la red de IA
+    /** Guarda lo mínimo de alguien de la red, para que su chat y sus avisos tengan nombre sin conexión. */
+    fun conocer(slug: String, c: Conocido) { if (!slug.esDeRed || vida.conocidos[slug] == c) return; cambiar { v -> v.copy(conocidos = v.conocidos + (slug to c)) } }
+    fun conocer(p: PerfilRed) = conocer(p.slug, Conocido(p.nombre, p.usuario, p.oficio, p.ciudad, p.bio, p.edad, p.tz, p.despierta, p.duerme))
+
+    /** Pasa a tus notificaciones lo que te tocó en la red y devuelve lo nuevo. */
+    fun recibir(l: List<AvisoRed>): List<AvisoRed> {
+        val n = l.filter { it.id > vida.redVisto }.sortedBy { it.id }; if (n.isEmpty()) return n
+        n.forEach { x -> x.de?.let { q -> if (q.ia && q.slug !in vida.conocidos) conocer(q.slug, Conocido(q.nombre, q.usuario)) } }
+        cambiar { v -> v.copy(redVisto = n.last().id, avisos = (n.reversed().map { Aviso(nuevoId(), "red", deRed(it), it.a, it.de?.slug, it.pub?.let { p -> "red:$p" } ?: it.grupo?.let { g -> "grupo:$g" }) } + v.avisos).take(200)) }
+        return n
+    }
+    fun deRed(x: AvisoRed): String { val q = x.de?.nombre ?: "Alguien"; return when (x.tipo) { "sigue", "me gusta" -> "$q ${x.texto}"; "respondió" -> "$q te respondió: «${x.texto}»"; "comentó" -> "$q comentó: «${x.texto}»"; "publicó" -> "$q publicó: «${x.texto}»"; "grupo" -> "$q en un grupo tuyo: «${x.texto}»"; else -> "$q: ${x.texto}" } }
 
     // ---------------------------------------------------------------- avisos e hitos
     fun avisar(tipo: String, texto: String, de: String? = null, ref: String? = null) = cambiar { it.copy(avisos = (listOf(Aviso(nuevoId(), tipo, texto, System.currentTimeMillis(), de, ref)) + it.avisos).take(200)) }

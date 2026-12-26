@@ -109,6 +109,7 @@ import mx.fame.app.nucleo.Fame
 import mx.fame.app.nucleo.Mensaje
 import mx.fame.app.nucleo.Motor
 import mx.fame.app.nucleo.YO
+import mx.fame.app.nucleo.esDeRed
 
 val REACCIONES = listOf("❤️", "😂", "😮", "😢", "🔥", "👍")
 private val ENLACE = Regex("https?://[^\\s]+")
@@ -237,7 +238,7 @@ private fun Cabecera(c: Chat, ahora: Long, alMas: () -> Unit) {
                 AnimatedContent(t, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) }, label = "") { Texto(it, estilo = Letra.nota, color = color.suave, lineas = 1) }
             }
         }
-        if (!c.esGrupo) BotonRedondo(Ico.TELEFONO, "Llamar") { nav.ir(Ruta.Llamada(c.id)) }
+        if (!c.esGrupo && !c.id.esDeRed) BotonRedondo(Ico.TELEFONO, "Llamar") { nav.ir(Ruta.Llamada(c.id)) }
         BotonRedondo(Ico.PUNTOS, "Opciones", alTocar = alMas)
     }
 }
@@ -249,6 +250,7 @@ private fun InicioDeCharla(c: Chat, modifier: Modifier, alElegir: (String) -> Un
         if (c.esGrupo) AvatarGrupo(c.foto, c.miembros, 104.dp, Modifier.aparece()) else Avatar(c.id, 104.dp, Modifier.aparece())
         Texto(f.titulo(c), Modifier.padding(top = 6.dp).aparece(1), Letra.titulo)
         if (!c.esGrupo) Texto("${f.motor.personaje(c.id).occupation.replaceFirstChar { it.uppercase() }} · ${f.motor.personaje(c.id).city}", Modifier.aparece(2), Letra.menor, color.suave, centro = true)
+        if (c.id.esDeRed) Texto("Es un personaje de la red: una inteligencia artificial. Lo que platiquen aquí es privado y nunca se publica allá.", Modifier.padding(top = 4.dp).aparece(2), Letra.nota, color.tenue, centro = true)
         Row(Modifier.padding(top = 14.dp).aparece(3), Arrangement.spacedBy(8.dp)) { for (t in listOf("Hola, ¿cómo vas?", "¿Qué haces?")) Ficha(t, false) { alElegir(t) } }
     }
 }

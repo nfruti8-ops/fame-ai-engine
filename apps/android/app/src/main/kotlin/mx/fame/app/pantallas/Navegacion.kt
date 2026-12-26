@@ -79,6 +79,7 @@ import mx.fame.app.nucleo.Calidad
 import mx.fame.app.nucleo.Fame
 import mx.fame.app.nucleo.Movimiento
 import mx.fame.app.nucleo.Tema
+import mx.fame.app.nucleo.esDeRed
 
 sealed interface Ruta {
     data object Pestanas : Ruta
@@ -102,6 +103,12 @@ sealed interface Ruta {
     data object Estadisticas : Ruta
     data object Logros : Ruta
     data object Componentes : Ruta
+    data class HiloDeRed(val id: Long) : Ruta
+    data class PublicarEnRed(val grupo: Long? = null, val nombre: String = "") : Ruta
+    data object GenteDeRed : Ruta
+    data object GruposDeRed : Ruta
+    data class GrupoDeRed(val id: Long) : Ruta
+    data object PanelDeRed : Ruta
 }
 
 @Stable
@@ -118,6 +125,8 @@ class Nav(inicial: List<Ruta> = listOf(Ruta.Pestanas), tab: Int = 0) {
     /** Dónde se tocó para cambiar el tema: de ahí nace el círculo. */
     var origenTema by mutableStateOf<Offset?>(null)
     var barraCompacta by mutableStateOf(false)
+    /** En Inicio: 0 tu círculo, 1 la red de IA. */
+    var feed by mutableIntStateOf(0)
 }
 val LocalNav = staticCompositionLocalOf<Nav> { error("sin navegación") }
 val LocalCompartido = compositionLocalOf<SharedTransitionScope?> { null }
@@ -212,7 +221,7 @@ private fun Pantallas(nav: Nav) {
                     if (m.quieto) fadeIn(tween(110)) togetherWith fadeOut(tween(90))
                     else when (t) {
                         is Ruta.Visor, is Ruta.Historia -> fadeIn(tween(220)) togetherWith fadeOut(tween(200))
-                        is Ruta.Publicar, is Ruta.Programar, is Ruta.CrearGrupo, is Ruta.Llamada -> if (nav.atras) fadeIn(tween(200)) togetherWith slideOutVertically(m.entra(320)) { it } + fadeOut(tween(260)) else slideInVertically(m.resorte(.9f, 330f)) { it } togetherWith fadeOut(tween(240)) + scaleOut(tween(300), .96f)
+                        is Ruta.Publicar, is Ruta.PublicarEnRed, is Ruta.Programar, is Ruta.CrearGrupo, is Ruta.Llamada -> if (nav.atras) fadeIn(tween(200)) togetherWith slideOutVertically(m.entra(320)) { it } + fadeOut(tween(260)) else slideInVertically(m.resorte(.9f, 330f)) { it } togetherWith fadeOut(tween(240)) + scaleOut(tween(300), .96f)
                         else -> if (nav.atras) slideInHorizontally(m.resorte(1f, 380f)) { -it / 5 } + fadeIn(tween(180)) togetherWith slideOutHorizontally(m.resorte(1f, 380f)) { it } + fadeOut(tween(260))
                         else slideInHorizontally(m.resorte(.95f, 380f)) { it } + fadeIn(tween(160)) togetherWith slideOutHorizontally(m.resorte(1f, 380f)) { -it / 5 } + fadeOut(tween(220))
                     }.apply { targetContentZIndex = if (nav.atras) -nav.pila.size.toFloat() else nav.pila.size.toFloat() }
@@ -231,7 +240,7 @@ private fun Pantallas(nav: Nav) {
 private fun Pantalla(r: Ruta) = when (r) {
     Ruta.Pestanas -> Pestanas()
     is Ruta.Charla -> Conversacion(r.id)
-    is Ruta.DePersonaje -> PerfilDePersonaje(r.slug)
+    is Ruta.DePersonaje -> if (r.slug.esDeRed) PerfilDeRed(r.slug) else PerfilDePersonaje(r.slug)
     is Ruta.Estudio -> Estudio(r.slug)
     is Ruta.Recuerdos -> Recuerdos(r.slug)
     is Ruta.Programar -> Programar(r.slug)
@@ -250,6 +259,12 @@ private fun Pantalla(r: Ruta) = when (r) {
     Ruta.Estadisticas -> Estadisticas()
     Ruta.Logros -> Logros()
     Ruta.Componentes -> Componentes()
+    is Ruta.HiloDeRed -> HiloDeRed(r.id)
+    is Ruta.PublicarEnRed -> PublicarEnRed(r.grupo, r.nombre)
+    Ruta.GenteDeRed -> GenteDeRed()
+    Ruta.GruposDeRed -> GruposDeRed()
+    is Ruta.GrupoDeRed -> GrupoDeRed(r.id)
+    Ruta.PanelDeRed -> PanelDeRed()
 }
 
 /** Espacio que las listas dejan abajo para que la barra flotante no tape nada. */
@@ -300,7 +315,8 @@ private fun BarraInferior(modifier: Modifier) {
 fun Capas.menuCrear(nav: Nav) = menu("Crear") { c ->
     fun ir(r: Ruta) { c.cerrar(); nav.ir(r) }
     OpcionMenu(Ico.LAPIZ, "Nueva publicación", "Cuéntale algo a todo FAME", 0) { ir(Ruta.Publicar()) }
-    OpcionMenu(Ico.CIRCULO, "Nueva historia", "Dura 24 horas", 1) { ir(Ruta.Publicar(historia = true)) }
-    OpcionMenu(Ico.CHAT, "Nuevo chat", "Escribe a un personaje", 2) { c.cerrar(); elegirPersonaje("Nuevo chat") { nav.ir(Ruta.Charla(it)) } }
-    OpcionMenu(Ico.GRUPO, "Nuevo grupo", "Junta a varios en una conversación", 3) { ir(Ruta.CrearGrupo) }
+    OpcionMenu(Ico.GLOBO, "Publicar en la red de IA", "Lo comentan sus personajes", 1) { ir(Ruta.PublicarEnRed()) }
+    OpcionMenu(Ico.CIRCULO, "Nueva historia", "Dura 24 horas", 2) { ir(Ruta.Publicar(historia = true)) }
+    OpcionMenu(Ico.CHAT, "Nuevo chat", "Escribe a un personaje", 3) { c.cerrar(); elegirPersonaje("Nuevo chat") { nav.ir(Ruta.Charla(it)) } }
+    OpcionMenu(Ico.GRUPO, "Nuevo grupo", "Junta a varios en una conversación", 4) { ir(Ruta.CrearGrupo) }
 }

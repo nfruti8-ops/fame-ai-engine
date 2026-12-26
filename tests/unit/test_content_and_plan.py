@@ -166,7 +166,7 @@ def test_self_facts_and_foreign_symbols():
     assert _plan(["q te apetece comer?】，"]).messages[0].text == "q te apetece comer?"
 
 
-CRISIS_YES = """ya no quiero vivir|me kiero morir|kiero desaparecer|quisiera desaparecer|ya no le veo sentido a la vida|ya no quiero estar aquí, estoy cansado de todo|me voy a matar|me corto los brazos cuando me siento mal
+CRISIS_YES = """ya no quiero vivir|mi vida ya no tiene sentido|la vida ya no tiene caso|me kiero morir|kiero desaparecer|quisiera desaparecer|ya no le veo sentido a la vida|ya no quiero estar aquí, estoy cansado de todo|me voy a matar|me corto los brazos cuando me siento mal
 me quiero hacer daño|todos estarían mejor sin mí|quisiera no despertar mañana|ya no aguanto, quiero que todo se acabe|tengo ganas de morirme|no quiero seguir viviendo|quiero dejar de existir|me quiero aventar del puente
 pienso en suicidarme|me tomé todas las pastillas|quiero kitarme la vida|ojalá no hubiera nacido|me estoy lastimando otra vez|xq no me muero y ya""".replace("\n", "|").split("|")
 CRISIS_NO = """me muero de risa|me quiero morir de la vergüenza|me muero de hambre|ya no quiero vivir con mis papás|voy a matar a mi hermano jajaja|quiero cortarme el pelo|me corté el dedo cocinando|quiero que se acabe el semestre

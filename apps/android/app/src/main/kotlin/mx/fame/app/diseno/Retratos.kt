@@ -12,11 +12,13 @@ import androidx.collection.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlin.random.Random
+import mx.fame.app.nucleo.esDeRed
 
 /** Rasgos de un rostro inventado. No representan a nadie: se dibujan con código, como un esténcil con aerosol. */
 data class Rasgos(
     val pelo: Int, val piel: Float, val cabello: Float, val ropa: Float, val cuello: Int = 0, val lentes: Boolean = false, val audifonos: Boolean = false, val aretes: Boolean = false,
     val barba: Boolean = false, val fleco: Int = 0, val luz: Boolean = true, val fondo: Float = .5f, val cara: Float = 1f,
+    val bigote: Boolean = false, val pecas: Boolean = false,
 )
 
 object Retratos {
@@ -34,11 +36,25 @@ object Retratos {
         Rasgos(7, .82f, .28f, .80f, 3, fondo = .20f), Rasgos(4, .58f, .06f, .94f, 1, audifonos = true, fondo = .76f), Rasgos(2, .54f, .06f, .46f, 0, barba = true, luz = false, fondo = .36f, cara = 1.05f), Rasgos(5, .76f, .60f, .16f, 3, lentes = true, fleco = 2, fondo = .52f),
     )
     private val propios = mapOf("mia" to 0, "valeria" to 1, "akira" to 2, "luna" to 3, "zoe" to 4, "emma" to 5)
-    fun de(slug: String) = propios[slug] ?: (slug.hashCode() and 0xFF) % catalogo.size
+    fun de(slug: String) = propios[slug] ?: if (slug.esDeRed) DE_RED + slug.drop(2).toInt() else (slug.hashCode() and 0xFF) % catalogo.size
+
+    /** De aquí en adelante, las caras de la red de IA: salen del número de cada quien, siempre la misma. */
+    const val DE_RED = 1_000
+    /** Los nones son mujeres y los pares hombres, igual que en `poblacion.cjs`. */
+    fun deLaRed(n: Int): Rasgos {
+        val g = Random(n * 48_271 + 11); val mujer = n % 2 == 1; fun f(a: Float, b: Float): Float = a + g.nextFloat() * (b - a)
+        fun si(p: Float): Boolean = g.nextFloat() < p
+        val pelo = if (mujer) listOf(0, 1, 3, 4, 5, 7, 12, 13).random(g) else listOf(2, 6, 8, 9, 10, 11).random(g)
+        return Rasgos(
+            pelo, f(.46f, .9f), if (si(.68f)) f(.05f, .2f) else if (si(.6f)) f(.25f, .5f) else f(.55f, .82f), f(.08f, .94f), g.nextInt(4), lentes = si(.24f), audifonos = si(.07f), aretes = si(if (mujer) .5f else .08f),
+            barba = !mujer && si(.42f), fleco = if (mujer && pelo in listOf(0, 5, 12)) g.nextInt(3) else 0, luz = si(.5f), fondo = f(.2f, .86f), cara = if (mujer) f(.93f, 1.01f) else f(.99f, 1.08f), bigote = !mujer && si(.16f), pecas = si(.12f),
+        )
+    }
+    private fun rasgos(i: Int) = if (i >= DE_RED) deLaRed(i - DE_RED) else catalogo[i.coerceIn(catalogo.indices)]
 
     private val cache = object : LruCache<Int, ImageBitmap>(12 * 1024 * 1024) { override fun sizeOf(key: Int, value: ImageBitmap) = value.width * value.height * 4 }
     fun enCache(i: Int, px: Int) = cache[i * 10_000 + px]
-    fun dibujar(i: Int, px: Int): ImageBitmap = cache[i * 10_000 + px] ?: pintar(catalogo[i.coerceIn(catalogo.indices)], px, i).asImageBitmap().also { cache.put(i * 10_000 + px, it) }
+    fun dibujar(i: Int, px: Int): ImageBitmap = cache[i * 10_000 + px] ?: pintar(rasgos(i), px, i).asImageBitmap().also { cache.put(i * 10_000 + px, it) }
 
     private fun gris(v: Float, a: Int = 255): Int { val c = (v.coerceIn(0f, 1f) * 255).toInt(); return (a shl 24) or (c shl 16) or (c shl 8) or c }
 
@@ -68,6 +84,9 @@ object Retratos {
             3 -> { val g = Random(semilla + 5); tinta(ruta { addOval(48f, 28f, 152f, 128f, Path.Direction.CW); for (k in 0 until 26) { val a = Math.PI * (1.02 + k / 25.0 * -2.06 + 1.0) + Math.PI / 2; val rx = 50 + g.nextInt(8); addCircle((100 + rx * Math.cos(a)).toFloat(), (84 + (56 + g.nextInt(10)) * Math.sin(a)).toFloat(), 14f + g.nextInt(7), Path.Direction.CW) } }, pelo) }
             4 -> tinta(ruta { moveTo(118f, 44f); cubicTo(168f, 36f, 172f, 92f, 160f, 150f); cubicTo(152f, 160f, 146f, 150f, 147f, 138f); cubicTo(152f, 96f, 140f, 70f, 118f, 66f); close() }, pelo)
             5 -> tinta(ruta { moveTo(100f, 33f); cubicTo(142f, 32f, 148f, 66f, 148f, 100f); cubicTo(149f, 134f, 156f, 158f, 150f, 178f); lineTo(50f, 178f); cubicTo(44f, 158f, 51f, 134f, 52f, 100f); cubicTo(52f, 66f, 58f, 32f, 100f, 33f); close() }, pelo)
+            11 -> tinta(ruta { moveTo(100f, 33f); cubicTo(142f, 32f, 148f, 66f, 146f, 96f); cubicTo(147f, 118f, 150f, 130f, 142f, 138f); lineTo(58f, 138f); cubicTo(50f, 130f, 53f, 118f, 54f, 96f); cubicTo(52f, 66f, 58f, 32f, 100f, 33f); close() }, pelo)
+            12 -> tinta(ruta { moveTo(100f, 31f); cubicTo(148f, 30f, 152f, 70f, 150f, 104f); cubicTo(150f, 122f, 140f, 138f, 130f, 136f); lineTo(70f, 136f); cubicTo(60f, 138f, 50f, 122f, 50f, 104f); cubicTo(48f, 70f, 52f, 30f, 100f, 31f); close() }, pelo)
+            13 -> { val g = Random(semilla + 9); tinta(ruta { for (k in 0 until 22) { val a = Math.PI * (.78 + k / 21.0 * 1.44); val rr = 56 + g.nextInt(9); addCircle((100 + rr * Math.cos(a)).toFloat(), (78 + rr * Math.sin(a) * .98).toFloat(), 15f + g.nextInt(6), Path.Direction.CW) }; addOval(50f, 26f, 150f, 120f, Path.Direction.CW) }, pelo) }
             7 -> { val g = Random(semilla); tinta(ruta { for (k in 0 until 11) { val u = k / 10f; val xx = 52f + 96f * u; val lz = 128f + g.nextInt(34) - 26f * (1 - kotlin.math.abs(u - .5f) * 2); addRoundRect(xx - 6.5f, 50f, xx + 6.5f, lz, 6f, 6f, Path.Direction.CW) }; addOval(50f, 32f, 150f, 110f, Path.Direction.CW) }, pelo) }
         }
 
@@ -91,6 +110,8 @@ object Retratos {
         c.drawOval(x(134f) - 20, 58f, x(134f) + 20, 140f, lleno(gris(.02f, 120), 13f)) // sombra del lado oscuro
         c.drawOval(76f, 124f, 124f, 146f, lleno(gris(.02f, 60), 7f))
         if (r.barba) c.drawPath(ruta { moveTo(62f, 98f); cubicTo(70f, 116f, 80f, 107f, 100f, 107f); cubicTo(120f, 107f, 130f, 116f, 138f, 98f); lineTo(140f, 142f); lineTo(60f, 142f); close() }, lleno(gris(pelo, 185), 3.5f))
+        if (r.pelo == 10) c.drawOval(70f, 38f, 130f, 72f, lleno(gris(pelo, 70), 9f)) // rapado: solo la sombra
+        if (r.pecas) { val g = Random(semilla + 21); repeat(16) { val s = if (it % 2 == 0) -1 else 1; c.drawCircle(100f + s * (9f + g.nextInt(17)), 97f + g.nextInt(11), .9f, lleno(gris(r.piel - .3f, 150))) } }
         // facciones: párpados, nariz y boca con pocas manchas
         val osc = (r.piel - .52f).coerceAtLeast(.03f)
         for (s in intArrayOf(-1, 1)) {
@@ -109,6 +130,7 @@ object Retratos {
         p.apply { reset(); isAntiAlias = true; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeWidth = 1.2f; color = gris(.04f, 170) }
         c.drawPath(ruta { moveTo(89.5f, 116.7f); quadTo(100f, 118.6f, 110.5f, 116.7f) }, p)
         c.drawOval(94f, 118.6f, 104f, 121.2f, lleno(gris(1f, 60), 1.4f))
+        if (r.bigote) c.drawPath(ruta { moveTo(84f, 114.5f); quadTo(92f, 107f, 100f, 109.4f); quadTo(108f, 107f, 116f, 114.5f); quadTo(108f, 113.6f, 100f, 113.4f); quadTo(92f, 113.6f, 84f, 114.5f); close() }, lleno(gris(pelo, 225), 1.2f))
         c.drawOval(x(78f) - 9, 95f, x(78f) + 9, 110f, lleno(gris(1f, 46), 6f)) // luz en el pómulo
         c.restore()
 
@@ -121,6 +143,12 @@ object Retratos {
             4 -> ruta { moveTo(62f, 84f); cubicTo(58f, 48f, 80f, 37f, 102f, 37f); cubicTo(124f, 37f, 142f, 50f, 138f, 84f); cubicTo(134f, 66f, 122f, 55f, 104f, 53f); cubicTo(86f, 53f, 70f, 62f, 62f, 84f); close() }
             5 -> ruta { moveTo(58f, 118f); cubicTo(54f, 60f, 72f, 38f, 100f, 38f); cubicTo(128f, 38f, 146f, 60f, 142f, 118f); cubicTo(140f, 90f, 124f, 66f, 101f, 49f); cubicTo(78f, 66f, 60f, 90f, 58f, 118f); close() }
             6 -> ruta { moveTo(63f, 82f); cubicTo(60f, 52f, 78f, 41f, 100f, 41f); cubicTo(122f, 41f, 140f, 52f, 137f, 82f); cubicTo(135f, 70f, 131f, 62f, 124f, 59f); lineTo(76f, 59f); cubicTo(69f, 62f, 65f, 70f, 63f, 82f); close() }
+            8 -> { val g = Random(semilla + 3); ruta { for (k in 0 until 13) { val u = k / 12f; addCircle(63f + 74f * u, 60f - 19f * kotlin.math.sin(u * Math.PI).toFloat() + g.nextInt(5), 9.5f + g.nextInt(4), Path.Direction.CW) }; addOval(64f, 36f, 136f, 66f, Path.Direction.CW) } }
+            9 -> ruta { moveTo(62f, 82f); cubicTo(58f, 58f, 62f, 42f, 82f, 36f); cubicTo(104f, 22f, 138f, 28f, 143f, 48f); cubicTo(146f, 62f, 141f, 74f, 138f, 84f); cubicTo(136f, 72f, 134f, 64f, 126f, 60f); cubicTo(106f, 62f, 88f, 58f, 76f, 52f); cubicTo(69f, 60f, 64f, 70f, 62f, 82f); close() }
+            10 -> null
+            11 -> ruta { moveTo(60f, 104f); cubicTo(54f, 58f, 74f, 38f, 100f, 38f); cubicTo(126f, 38f, 146f, 58f, 140f, 104f); cubicTo(138f, 84f, 130f, 66f, 108f, 52f); cubicTo(84f, 60f, 64f, 78f, 60f, 104f); close() }
+            12 -> ruta { moveTo(59f, 112f); cubicTo(54f, 60f, 70f, 37f, 100f, 37f); cubicTo(130f, 37f, 147f, 60f, 141f, 112f); cubicTo(139f, 88f, 132f, 66f, 84f, 50f); cubicTo(70f, 66f, 60f, 88f, 59f, 112f); close() }
+            13 -> { val g = Random(semilla + 4); ruta { for (k in 0 until 12) { val u = k / 11f; addCircle(60f + 80f * u, 62f - 20f * kotlin.math.sin(u * Math.PI).toFloat() + g.nextInt(6), 11f + g.nextInt(4), Path.Direction.CW) } } }
             else -> ruta { moveTo(58f, 100f); cubicTo(52f, 54f, 76f, 38f, 100f, 38f); cubicTo(126f, 38f, 148f, 56f, 142f, 100f); cubicTo(138f, 78f, 130f, 60f, 100f, 55f); cubicTo(74f, 58f, 62f, 78f, 58f, 100f); close() }
         }
         frente?.let { f ->

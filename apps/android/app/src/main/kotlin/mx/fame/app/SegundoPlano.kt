@@ -68,6 +68,16 @@ object Notis {
     fun recordatorio(c: Context, r: mx.fame.app.lia.Recordatorio) = nm(c).notify("recordatorio", r.id.hashCode(), Notification.Builder(c, "recordatorios").setSmallIcon(R.drawable.icono_frente).setContentTitle("Recordatorio").setContentText(r.texto).setStyle(Notification.BigTextStyle().bigText(r.texto)).setCategory(Notification.CATEGORY_REMINDER).setAutoCancel(true).setContentIntent(tocar(c, "chat", r.de)).setWhen(r.a).setShowWhen(true).build())
     fun quitar(c: Context, chat: String) = nm(c).cancel("chat", chat.hashCode())
 
+    /** Lo que te tocó en la red de IA: si es mucho, en una sola. */
+    fun red(c: Context, f: Fame, l: List<mx.fame.app.nucleo.AvisoRed>) {
+        if (l.isEmpty() || !f.vida.ajustes.notificaciones || !f.vida.ajustes.avisosDeRed) return
+        val x = l.last(); val b = Notification.Builder(c, "publicaciones").setSmallIcon(R.drawable.icono_frente).setAutoCancel(true).setContentTitle(if (l.size == 1) "Red de IA" else "Red de IA: ${l.size} novedades").setContentText(f.deRed(x))
+        x.de?.let { b.setLargeIcon(cara(f, it.slug)) }
+        b.setStyle(if (l.size == 1) Notification.BigTextStyle().bigText(f.deRed(x)) else Notification.InboxStyle().also { s -> l.takeLast(5).reversed().forEach { s.addLine(f.deRed(it)) } })
+        b.setContentIntent(PendingIntent.getActivity(c, 7, Intent(c, MainActivity::class.java).putExtra("hilo", x.pub ?: 0L).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        nm(c).notify("red", 1, b.build())
+    }
+
     fun publicacion(c: Context, f: Fame, p: Publicacion) {
         if (!f.vida.ajustes.notificaciones) return
         val b = Notification.Builder(c, "publicaciones").setSmallIcon(R.drawable.icono_frente).setLargeIcon(cara(f, p.de)).setContentTitle("${f.nombre(p.de)} ${f.queSubio(p)}").setContentText(p.texto.ifEmpty { if (p.fotos.firstOrNull()?.esVideo == true) "Toca para verlo en su perfil" else "Toca para verla en su perfil" }).setAutoCancel(true).setContentIntent(tocar(c, "perfil", p.de)).setWhen(p.a).setShowWhen(true)
@@ -81,7 +91,7 @@ class Ronda : JobService() {
     private var vuelta: Job? = null
     override fun onStartJob(p: JobParameters): Boolean {
         val app = application as App
-        vuelta = app.alcance.launch { try { app.publicar(); app.fame.ponerseAlDia(); app.fame.atenderPublicaciones()?.join(); if (app.enPantalla == null) { app.fame.escribirPrimero(); app.fame.escribirFan() }; app.fame.almacen.yaMismo() } finally { jobFinished(p, false) } }
+        vuelta = app.alcance.launch { try { app.publicar(); app.fame.ponerseAlDia(); app.fame.atenderPublicaciones()?.join(); app.verRed(); if (app.enPantalla == null) { app.fame.escribirPrimero(); app.fame.escribirFan() }; app.fame.almacen.yaMismo() } finally { jobFinished(p, false) } }
         return true
     }
     override fun onStopJob(p: JobParameters): Boolean { vuelta?.cancel(); return false }
