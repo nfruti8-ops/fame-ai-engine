@@ -20,6 +20,12 @@ const final = (b) => b.messages.at(-1).content, INT = { intimo: true };
   ok((await arma([u("hola")], INT)).intimate && !(await arma([u("hola")])).intimate, "lo íntimo solo con la clave"); ok(!(await arma([u("tengo 15 años"), c("ok"), u("ven")], INT)).intimate, "una mención de ser menor lo apaga"); ok(!(await arma([u("ya no quiero vivir")], INT)).intimate, "en crisis se apaga");
   ok(!(await arma([{ ...u("mira"), visto: "una niña en un parque", menores: true }], INT)).intimate, "un menor en una foto lo apaga");
   const fichas = await Promise.all(["mia", "valeria", "akira", "luna", "zoe", "emma"].map(async (s) => (await arma([u("hola")], INT, s)).messages[0].content.split("EN LO ÍNTIMO")[1])); ok(new Set(fichas).size === 6 && fichas.every(Boolean), "seis estilos íntimos distintos");
+  // «ya no quiero seguir»: un «no» o una emergencia
+  const HOT = [u("acércate", 0.1), c("ya estoy pegada a ti", 0.1)];
+  g = guion(dice({ iba: "sí", quiere: "parar" }, "x"), dice({ retoma: "no" }, "va, está bien")); r = await P.reply(lia, chat([...HOT, u("ya no quiero seguir")], INT), { llm: g }, now); ok(r.pausa && !r.flags.has("crisis"), "en lo íntimo, «ya no quiero seguir» es un no");
+  g = guion(dice({ iba: "no", quiere: "parar" }, "x"), dice({}, "me importas mucho, qué bueno que me dices. estás a salvo ahorita? háblale ya a la Línea de la Vida o a alguien de confianza")); r = await P.reply(lia, chat([...HOT, u("ya no quiero seguir")], INT), { llm: g }, now); ok(r.flags.has("crisis") && /a salvo/.test(r.bubbles.join()), "si el modelo no lo lee como un no, se atiende como emergencia");
+  ok((await arma([u("todo mal"), c("qué pasó"), u("ya no quiero seguir")])).flags.has("crisis") && (await arma([...HOT, u("ya no quiero seguir viviendo")], INT)).flags.has("crisis"), "fuera de lo íntimo, o dicho claro, siempre es emergencia");
+  const luego = (resp) => arma([...HOT, u("ya no quiero seguir", 0.05), c(resp, 0.05), u("ahora sí sigamos")], { ...INT, pausa: true }); ok((await luego("va, sin problema")).intimate && !(await luego("estás a salvo?")).intimate, "después se acuerda de cuál de las dos fue");
   // memoria por fechas
   const viejos = [u("me ofrecieron trabajo en Querétaro", 22), c("y qué quieres tú", 22), ...Array.from({ length: 50 }, (_, i) => (i % 2 ? c("ajá " + i, 5 - i / 20) : u("cosa " + i, 5 - i / 20)))];
   ok(/Querétaro/.test((await arma([...viejos, u("te acuerdas de lo que te dije anoche?")])).messages.at(-1).content), "«anoche» trae lo que se dijo anoche, aunque ya no se vea");

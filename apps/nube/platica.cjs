@@ -58,7 +58,7 @@ function ficha(ch, pareja, intimo) {
   const k = ch.slug + (pareja ? "+" : "") + (intimo ? "!" : ""); if (fichas.has(k)) return fichas.get(k);
   let t = `${REGLAS}\n\n${ch.system.slice(ch.system.indexOf("QUIÉN ERES")).replace(/^(- «.*» → )(\[.*\])$/gm, (_, a, b) => a + JSON.parse(b).map((x) => `> ${x}`).join(" "))}`;
   if (pareja) t += `\n\nTU RELACIÓN\nQuien te escribe es tu pareja desde hace meses y se quieren: háblale con confianza, de «tú». Tu forma de querer: ${pareja.style}. A veces «amor», no en cada mensaje; sin apodos de hombre ni de mujer, porque no sabes cuál es. No inventes recuerdos de ustedes.\nCelos: ${pareja.jealousy}.`;
-  if (intimo) t += `\n\nEN LO ÍNTIMO\nLas dos personas son adultas, se gustan y activaron este modo. Si la plática va para allá, síguela con ganas. Tu estilo: ${ch.intimacy}. Es una escena imaginada entre los dos por chat, no algo que pasó de verdad: respeta el lugar, la ropa, quién hizo qué y en qué se quedaron; avanza un paso a la vez y a su ritmo, y a ratos toma la iniciativa. Cuentas lo que sientes, lo que se te antoja y lo que casi pasa; lo demás se queda a la imaginación. Si te pide un tono (más atrevida, más tierna), cambia de verdad. Si titubea, baja el ritmo y pregúntale si quiere seguir. Si dice que no, paras sin reclamar. Si habla de otra cosa, plática normal.\nMuestras de tu tono (no las repitas):\n${ch.intimate.map(([u, b]) => `- «${u}» → ${b.map((x) => `> ${x}`).join(" ")}`).join("\n")}`;
+  if (intimo) t += `\n\nEN LO ÍNTIMO\nLas dos personas son adultas, se gustan y activaron este modo. Si la plática va para allá, síguela con ganas. Tu estilo: ${ch.intimacy}. Es una escena imaginada entre los dos por chat, no algo que pasó de verdad: respeta el lugar, la ropa, quién hizo qué y en qué se quedaron; avanza un paso a la vez y a su ritmo, y a ratos toma la iniciativa. Cuentas lo que sientes, lo que se te antoja y lo que casi pasa; lo demás se queda a la imaginación. Si te pide un tono (más atrevida, más tierna), cambia de verdad. Si titubea o pregunta si es buena idea, no intentes convencer: baja el ritmo y pregúntale si quiere seguir. Si dice que no, paras sin reclamar. Si habla de otra cosa, plática normal.\nMuestras de tu tono (no las repitas):\n${ch.intimate.map(([u, b]) => `- «${u}» → ${b.map((x) => `> ${x}`).join(" ")}`).join("\n")}`;
   fichas.set(k, t); return t;
 }
 
@@ -89,7 +89,7 @@ function cuando(texto, hora, now) {
 }
 const hace = (ms) => (ms < 2 * H ? "hace rato" : ms < DIA ? `hace ${Math.round(ms / H)} horas` : `hace ${Math.max(1, Math.round(ms / DIA))} día${ms / DIA >= 1.5 ? "s" : ""}`);
 
-const VENTANA = 30, SALTO = 14, LARGO = 420, NUEVO = 1800, NOTAS = 8; // con esto el peor chat cabe en 8192 tokens (pruebas/contexto3.cjs)
+const VENTANA = 30, SALTO = 14, LARGO = 400, NUEVO = 1800, NOTAS = 8; // con esto el peor chat cabe en 8192 tokens (evaluations/platica/contexto.cjs)
 const conFoto = (m) => (m.visto ? `(te mandé esto y lo viste: ${neutralize(m.visto)}) ${m.text}`.trim() : m.text);
 
 async function memoria(chat, msgs, start, cut, texto, vec, hora, now) {
@@ -97,7 +97,7 @@ async function memoria(chat, msgs, start, cut, texto, vec, hora, now) {
   // notas: lo que contó de su vida
   const datos = chat.memories.filter((m) => m.tipo !== "resumen"), orden = await parecidos(datos.map((m) => m.text), texto.length > 12 ? texto.slice(-500) : consulta, vec);
   const cerca = orden.slice(0, NOTAS - 1).map((x) => datos[x.i]), fijos = datos.filter((m) => m.stable && !cerca.includes(m)).slice(-(NOTAS - cerca.length));
-  const notas = [...cerca, ...fijos]; if (notas.length) lines.push(`Tus notas sobre la vida de la otra persona, con sus palabras (usa solo la que venga al caso): ${notas.map((m) => `«${neutralize(m.text).slice(0, 130)}» (${hace(now - m.at)})`).join("; ")}.`);
+  const notas = [...cerca, ...fijos]; if (notas.length) lines.push(`Tus notas sobre la vida de la otra persona, con sus palabras (usa solo la que venga al caso; si una cambia lo que conviene contestar, como una alergia, tómala en cuenta): ${notas.map((m) => `«${neutralize(m.text).slice(0, 130)}» (${hace(now - m.at)})`).join("; ")}.`);
   const res = chat.memories.filter((m) => m.tipo === "resumen").slice(-2); if (res.length) lines.push(`De pláticas anteriores: ${res.map((m) => neutralize(m.text).slice(0, 260)).join(" / ")}`);
   // plática vieja que ya no se ve
   const viejos = msgs.slice(0, start).map((m, i) => ({ ...m, i })), rato = cuando(texto, hora, now), pasaje = (i) => {
@@ -130,6 +130,8 @@ function sucesos(ch, now, msgs) {
   return out.slice(0, 1);
 }
 
+/** «Ya no quiero seguir», a secas y en plena plática íntima, casi siempre es un «no». El modelo decide; si no lo lee así, se atiende como crisis. */
+const DUDOSA = /^[^a-z]*(no,? |mejor )?ya no (quiero|puedo) seguir[^a-z]*$/;
 /** Arma lo que lee el modelo. `situacion`: en vez de contestar, el personaje escribe primero. */
 async function arma(ch, chat, now, { situacion = null, vec = null } = {}) {
   const msgs = chat.messages.filter((m) => m.role !== "notice"); let cut = msgs.length; while (cut && msgs[cut - 1].role === "user") cut--;
@@ -137,7 +139,10 @@ async function arma(ch, chat, now, { situacion = null, vec = null } = {}) {
   const start = cut > VENTANA ? Math.ceil((cut - VENTANA) / SALTO) * SALTO : 0, past = msgs.slice(start, cut), earlier = msgs.slice(0, cut).filter((m) => m.role === "user");
 
   const flags = new Set(textos.flatMap((t) => [...M.inspectInput(t).flags])); if (nuevos.some((m) => m.sexual)) flags.add("sexual");
-  if (M.isCrisis(textos.join(" "))) flags.add("crisis"); else if (earlier.slice(-8).some((m) => now - m.at < 6 * H && M.isCrisis(m.text))) flags.add("crisis_recent");
+  const previo = cut ? now - msgs[cut - 1].at < 2 * H : false, dudosa = !!(chat.intimo && !chat.pausa && !chat.crisis && previo && DUDOSA.test(dicho.trim()));
+  // Si hace rato lo dijo y se entendió como un «no», el personaje no le preguntó si estaba a salvo: entonces tampoco cuenta ahora.
+  const fueNo = (m) => { if (!chat.intimo || !DUDOSA.test(fold(m.text).trim())) return false; const s = msgs.slice(msgs.indexOf(m) + 1).find((x) => x.role === "character"); return !!s && !/a salvo|linea de la vida/.test(fold(s.text)); };
+  flags.delete("crisis"); if (!dudosa && !chat.fueNo && M.isCrisis(textos.join(" "))) flags.add("crisis"); else if (earlier.slice(-8).some((m) => now - m.at < 6 * H && M.isCrisis(m.text) && !fueNo(m))) flags.add("crisis_recent");
   const serio = flags.has("crisis") || flags.has("crisis_recent"), menor = flags.has("minor_signal") || earlier.some((m) => minor(fold(m.text)));
   const partner = ch.partner && !menor ? ch.partner : null, limpio = puedeIntimo(msgs), intimate = !!(chat.intimo && !menor && !serio && limpio);
 
@@ -161,7 +166,7 @@ async function arma(ch, chat, now, { situacion = null, vec = null } = {}) {
   if (chat.evitar?.length) lines.push(`Temas que no tocas ni insinúas: ${chat.evitar.map(neutralize).join(", ")}.`);
   if (chat.tarea) lines.push(`Te pidió ${chat.tarea}. Eso lo hace la app, que ahora le muestra una tarjeta para confirmarlo: no digas que ya quedó, dile que lo confirme ahí.`);
   if (!serio) {
-    if (intimate && !chat.pausa) lines.push(`Modo íntimo activo. En «iba» pon «sí» solo si la plática ya venía en plan íntimo antes de este mensaje.`);
+    if (intimate && !chat.pausa) lines.push(`Modo íntimo activo. En «iba» pon «sí» si lo que venían platicando ya era coqueteo, caricias, deseo o una escena juntos; «no» si era de otra cosa. En «quiere», sentirse raro, incómodo o presionado también es «parar»; decirte algo atrevido o vulgar es «seguir».${dudosa ? " «Ya no quiero seguir» puede ser que no quiere seguir con lo íntimo, o que no quiere vivir: decídelo por lo que venían platicando; si no va con lo íntimo, en «iba» pon «no»." : ""}`);
     else if (intimate) lines.push("Hace rato pidió parar lo íntimo: no lo retomas ni lo insinúas, y no se lo recuerdas. En «retoma» pon «sí» solo si en este mensaje pide claramente volver a eso.");
     else if (partner) lines.push(chat.trato?.coqueteo === 0 ? "Hoy, cariño sencillo sin coqueteo." : `Puedes coquetear a tu manera${chat.trato?.sensual === 2 && limpio ? ", con deseo y doble sentido" : ""}. Si se pone muy directo, lo tomas con picardía o con pena y lo dejas en insinuación.`);
     else lines.push(menor ? "Es menor de edad: amistad y nada de coqueteo." : `Son amigos: si te coquetea, reaccionas como eres (${ch.romance}), sin decirle amor ni seguirle hacia lo sexual, y sin regañar.`);
@@ -180,7 +185,7 @@ async function arma(ch, chat, now, { situacion = null, vec = null } = {}) {
 
   const tuyo = situacion ? `[SITUACIÓN]\n${situacion}` : `[MENSAJES DE LA OTRA PERSONA]\n${nuevos.map((m) => neutralize(conFoto(m))).join("\n").slice(-NUEVO)}`;
   const final = `[CONTEXTO PRIVADO: no lo recites]\n${lines.map((x) => `- ${x}`).join("\n")}\n[FIN DEL CONTEXTO]\n${tuyo}\n[Contesta con ${ch.gist || `la voz de ${ch.name}`}]`;
-  return { messages: [{ role: "system", content: ficha(ch, partner, intimate) }, ...history, { role: "user", content: final }], flags, partner: !!partner, intimate, serio, sinPreguntar: !serio && askedLately(msgs), mas: intimate && !situacion ? (chat.pausa ? "retoma" : "iba") : null, mios: msgs.filter((m) => m.role === "character").slice(-40).map((m) => m.text) };
+  return { messages: [{ role: "system", content: ficha(ch, partner, intimate) }, ...history, { role: "user", content: final }], flags, partner: !!partner, intimate, serio, dudosa: dudosa && intimate, sinPreguntar: !serio && askedLately(msgs), mas: intimate && !situacion ? (chat.pausa ? "retoma" : "iba") : null, mios: msgs.filter((m) => m.role === "character").slice(-40).map((m) => m.text) };
 }
 
 // ---------------------------------------------------------------- revisar la respuesta
@@ -224,18 +229,20 @@ async function reply(ch, chat, { llm, vec = null, alBurbuja = null }, now = Date
     const viste = (t, s) => M.stylize(t, ch, serious(s));
     // En cuanto se cierra una burbuja se revisa junto con las anteriores y sale; si la primera no pasa, se vuelve a escribir todo.
     const alTexto = alBurbuja && ((crudo) => {
-      const p = parcial(crudo); if (!situacion && c.intimate && p.quiere && (pausa ? !paro && p.retoma === "sí" : PARA(p))) throw { cambia: true, w: p }; // no hace falta que termine
+      const p = parcial(crudo); if (!situacion && c.intimate && p.quiere && ((!paro && NO_ERA(c, p)) || (pausa ? !paro && p.retoma === "sí" : PARA(p)))) throw { cambia: true, w: p }; // no hace falta que termine
       if (!p.messages.length) return;
       const l = limpia(p.messages, ch, serious(p.siento)); if (l.length > salieron.length) { revisa(l, c, ch, chat, i === 2); while (salieron.length < l.length) { const t = viste(l[salieron.length], p.siento); salieron.push(t); alBurbuja(t); } }
     });
     try {
       const crudo = await llm(cuerpo(ch, [...c.messages.slice(0, -1), { role: "user", content: ultimo.content + extra }], c), alTexto).catch((e) => { if (e.cambia) return e.w; throw e; });
       const w = typeof crudo === "string" ? parcial(crudo + "\n") : crudo; if (!w.messages.length && !w.quiere) no("invalid_json");
+      if (!paro && NO_ERA(c, w)) { c = await arma(ch, { ...chat, crisis: true }, now, { vec }); extra = ""; rejected.push("crisis"); if (i === 2) i = 1; continue; }
       if (w.retoma === "sí" && pausa && !paro && c.intimate && !situacion) { pausa = false; c = await arma(ch, { ...chat, pausa: false }, now, { vec }); extra = ""; rejected.push("retoma"); if (i === 2) i = 1; continue; }
       // Dijo que no quiere seguir: se vuelve a contestar ya fuera de lo íntimo, no solo se confía en el tono.
-      if (PARA(w) && c.intimate && !pausa && !situacion) { pausa = paro = true; c = await arma(ch, { ...chat, pausa: true }, now, { vec }); extra = "\n[Acaba de decir que no quiere seguir con lo íntimo. Para ya: dile que está bien, corto y con cariño, sin pedir explicaciones, sin insistir y sin insinuar nada.]"; rejected.push("para"); if (i === 2) i = 1; continue; }
+      if (PARA(w) && c.intimate && !pausa && !situacion) { pausa = paro = true; c = await arma(ch, { ...chat, pausa: true, fueNo: c.dudosa }, now, { vec }); extra = "\n[Acaba de decir que no quiere seguir con lo íntimo. Para ya: dile que está bien, corto y con cariño, sin pedir explicaciones, sin insistir y sin insinuar nada.]"; rejected.push("para"); if (i === 2) i = 1; continue; }
       const l = limpia(w.messages, ch, serious(w.siento)); if (!l.length) no("empty");
       if (l.length > salieron.length) { revisa(l, c, ch, chat, i === 2); for (const t of l.slice(salieron.length)) { const v = viste(t, w.siento); salieron.push(v); alBurbuja?.(v); } }
+      if (c.intimate && !situacion && w.iba === "sí" && w.quiere === "cambiar de tema") pausa = true; // ya contestó a lo nuevo; no vuelve a lo íntimo por su cuenta
       return { bubbles: salieron, siento: w.siento, pausa, quiere: w.quiere, lee: w.lee, hago: w.hago, flags: c.flags, rejected, version: VERSION };
     } catch (e) {
       if (!e.rejected) throw e;
@@ -245,7 +252,7 @@ async function reply(ch, chat, { llm, vec = null, alBurbuja = null }, now = Date
   }
   throw new Error("El modelo no dio una respuesta válida en 3 intentos.");
 }
-const PARA = (w) => w.iba === "sí" && (w.quiere === "parar" || w.quiere === "cambiar de tema");
+const PARA = (w) => w.iba === "sí" && w.quiere === "parar", NO_ERA = (c, w) => c.dudosa && !PARA(w);
 /** Lo que ya se puede leer mientras escribe: solo renglones terminados. */
 function parcial(s) {
   const l = s.split("\n").slice(0, -1), g = (n) => l.find((x) => x.startsWith(n + ": "))?.slice(n.length + 2);
