@@ -13,9 +13,9 @@ scripts/start.sh                                                    # Mac y Linu
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1          # Windows (escrito, sin probar en un Windows real)
 ```
 
-¿Sin computadora potente, o quieres usarlo desde el celular? [Enciende tu servidor gratis en GitHub Codespaces](docs/CODESPACES.md) (preparado, sin probar todavía ahí).
+¿Sin computadora potente, o quieres usarlo desde el celular? [Enciende tu servidor gratis en GitHub Codespaces](docs/CODESPACES.md).
 
-Para probar los personajes en un teléfono hay una [APK sencilla](apps/android-prueba/README.md) y [su servidor aislado](apps/nube/README.md).
+La app está en [`apps/android`](apps/android/README.md) y habla con [un servidor aislado](apps/nube/README.md) que usa las mismas fichas y reglas. Antes hubo una [APK sencilla](apps/android-prueba/README.md).
 
 O paso a paso:
 
@@ -37,6 +37,7 @@ scripts/test.sh                 # pruebas automáticas (ver docs/DEPLOYMENT.md)
 | Documento | Contenido |
 |---|---|
 | [Arquitectura](docs/ARCHITECTURE.md) | Flujo de un turno, módulos y decisiones |
+| [LÍA 3.0](docs/LIA-3.md) | Auditoría y plan por fases |
 | [Modelos](docs/MODELS.md) | Selección, comparación medida y hardware |
 | [Evaluación](docs/EVALUATION.md) | Calidad conversacional con el modelo real |
 | [Rendimiento](docs/PERFORMANCE.md) | Mediciones y límites |
