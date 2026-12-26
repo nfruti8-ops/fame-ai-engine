@@ -126,6 +126,6 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
 
     companion object {
         const val DESCANSAN = "Los personajes están descansando ahora. Intenta más tarde."
-        val PERMITIDA = Regex("https://[a-z0-9-]+-8085\\.app\\.github\\.dev|http://127\\.0\\.0\\.1:\\d+")
+        val PERMITIDA = Regex("https://[a-z0-9-]+-8085\\.app\\.github\\.dev|http://127\\.0\\.0\\.1:\\d+|http://(\\d{1,3}\\.){3}\\d{1,3}:8085")
     }
 }

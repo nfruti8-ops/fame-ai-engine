@@ -67,6 +67,11 @@ class LiaTest {
         assertFalse(Emociones.enPalabras(m, 2, hoy).any { it.isDigit() || it == '%' })
     }
 
+    @Test fun `solo se conecta a direcciones del servidor`() {
+        for (u in listOf("https://obscure-succotash-5v9-8085.app.github.dev", "http://140.84.10.7:8085", "http://127.0.0.1:8085")) assertTrue(u, Servidor.PERMITIDA.matches(u))
+        for (u in listOf("http://ejemplo.com:8085", "http://140.84.10.7:80", "http://140.84.10.7:8085/x", "http://yo@140.84.10.7:8085", "https://ejemplo.com", "")) assertFalse(u, Servidor.PERMITIDA.matches(u))
+    }
+
     @Test fun `solo abre paginas publicas`() {
         for (u in listOf("https://es.wikipedia.org/wiki/Luna", "https://ejemplo.com:443/a?b=c")) assertTrue(u, Investigador.segura(u))
         for (u in listOf("http://ejemplo.com", "https://127.0.0.1/x", "https://192.168.1.1", "https://localhost/", "https://router.local/", "https://[::1]/", "https://ejemplo.com:8085/", "file:///etc/hosts", "https://yo:clave@ejemplo.com/", "https://casa/", "javascript:alert(1)", "")) assertFalse(u, Investigador.segura(u))

@@ -1,2 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
-<network-security-config><base-config cleartextTrafficPermitted="false" /></network-security-config>
+<!-- El servidor propio puede no tener https. Lo que va hacia él se cifra antes en la app (ML-KEM-768 + X25519 → AES-256-GCM); lo demás usa https. -->
+<network-security-config><base-config cleartextTrafficPermitted="true" /></network-security-config>
