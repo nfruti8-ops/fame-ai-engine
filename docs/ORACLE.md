@@ -28,4 +28,6 @@ La parte gratuita de Oracle Cloud incluye una máquina Ampere A1 de [2 núcleos 
 
 La conexión va por http, pero todo lo que se platica viaja cifrado de la app al servidor. Quien vigile la red ve la dirección y el tamaño de los mensajes, no su contenido.
 
+La máquina gratuita de 12 GB usa el modelo chico; una de 16 GB usa el grande si contesta un turno de prueba en menos de 30 segundos ([detalle](../apps/nube/README.md)).
+
 Se enciende solo si la máquina se reinicia y busca versiones nuevas una vez al día. Límites: a veces no hay máquinas gratuitas disponibles, Oracle puede retirar las que casi no se usan y puede cambiar lo que regala.

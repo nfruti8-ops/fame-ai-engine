@@ -1,5 +1,7 @@
 # Arquitectura
 
+> La app de Android no usa este motor, sino el de `apps/nube`: ver [LÍA 3.0](LIA-3.md#33-motor-de-plática-3).
+
 ```
 App FAME (futura) / Test Studio
         │  HTTPS + WebSocket (solo lectura, ticket de un uso)

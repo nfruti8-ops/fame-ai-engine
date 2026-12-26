@@ -76,7 +76,7 @@ def test_repetition_rejected_but_short_reactions_allowed():
         _plan(["ayer me comí unas papitas"], recent=["Ayer me comí unas papitas!"])
     assert _plan(["jajaj"], recent=["jajaj"]).messages
     with pytest.raises(PlanRejected):  # copiar un ejemplo del perfil también cuenta
-        _plan([MIA.voice.examples[1].bubbles[2]])
+        _plan([max((b for e in MIA.voice.examples for b in e.bubbles), key=len)])
 
 
 def test_emoji_budget_is_per_reply():

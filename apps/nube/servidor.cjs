@@ -1,41 +1,81 @@
 // API de FAME prueba. Ejecuta el modelo en privado (127.0.0.1) y solo atiende mensajes cifrados para su llave pública.
 // Sin base de datos: los chats viven en el teléfono y aquí no se guardan ni se registran. Solo atiende al teléfono dueño (ver «dueño»).
 "use strict";
-const http = require("http"), fs = require("fs"), path = require("path"), crypto = require("crypto"), { spawn } = require("child_process");
+const http = require("http"), os = require("os"), fs = require("fs"), path = require("path"), crypto = require("crypto"), { spawn } = require("child_process");
 const WWW = process.env.WWW || path.join(__dirname, "www");
 require(path.join(__dirname, "datos.js")); require(path.join(WWW, "motor.js")); require(path.join(WWW, "pq.js")); require(path.join(WWW, "cifrado.js")); // datos.js completo solo aquí; el público va sin fichas
 const M = globalThis.Motor, SOCKET = process.env.SOCKET, PORT = SOCKET || +process.env.PORT || 8080, LLM = "http://127.0.0.1:8099";
-const X = globalThis.Cifrado, ME = X.servidor(fs.readFileSync(process.env.LLAVE, "utf8").trim()), MODEL = process.env.MODELO;
-const VISTA = process.env.VISTA && fs.existsSync(process.env.VISTA) ? process.env.VISTA : null; // sin este archivo todo funciona, menos ver fotos
+const P = require(path.join(__dirname, "platica.cjs")); // motor de plática 3; motor.js queda para fotos, informes, resúmenes y seguridad
+const X = globalThis.Cifrado, ME = X.servidor(fs.readFileSync(process.env.LLAVE, "utf8").trim());
+const hay = (f) => (f && fs.existsSync(f) ? f : null);
+// Sin VISTA todo funciona, menos ver fotos. El modelo grande entiende mucho mejor, pero pide 16 GB de memoria; si no cabe o sale lento, se usa el chico.
+const CHICO = { nombre: "chico", modelo: process.env.MODELO, vista: hay(process.env.VISTA) }, GRANDE = { nombre: "grande", modelo: hay(process.env.MODELO_GRANDE), vista: hay(process.env.VISTA_GRANDE) };
+const LENTO = (+process.env.LENTO || 30) * 1000; // un turno normal del modelo grande no debe pasar de esto
+let cual = GRANDE.modelo && os.totalmem() > 15e9 ? GRANDE : CHICO, probado = cual === CHICO;
 
 // ---------------------------------------------------------------- modelo
-const state = { phase: "encendiendo" };
+const LLAMA = process.env.LLAMA || "/app/llama-server", state = { phase: "encendiendo" };
 let proceso = null, tardanzas = 0; // si el modelo se traba, se cierra y «start» lo vuelve a encender
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 async function start() {
   for (;;) {
     try {
       state.phase = "encendiendo";
-      const p = spawn(process.env.LLAMA || "/app/llama-server", ["-m", MODEL, "--host", "127.0.0.1", "--port", "8099", "-c", "4096", "-np", "1", "-t", process.env.HILOS || "8",
-        "--swa-full", "--reasoning", "off", "--cache-ram", "1024", ...(VISTA ? ["--mmproj", VISTA] : ["--no-mmproj"]), "--no-webui", "--no-slots"], { stdio: ["ignore", "ignore", "pipe"] });
+      const p = spawn(LLAMA, ["-m", cual.modelo, "--host", "127.0.0.1", "--port", "8099", "-c", "8192", "-np", "1", "-t", process.env.HILOS || "8",
+        "--swa-full", "--reasoning", "off", "--cache-ram", cual === GRANDE ? "384" : "1024", ...(cual.vista ? ["--mmproj", cual.vista] : ["--no-mmproj"]), "--no-webui", "--no-slots"], { stdio: ["ignore", "ignore", "pipe"] });
       proceso = p; tardanzas = 0; let tail = ""; p.stderr.on("data", (d) => (tail = (tail + d).slice(-1500)));
       const dead = new Promise((_, no) => { p.on("error", no); p.on("exit", (c) => no(new Error("el modelo se cerró (" + c + ")"))); });
       dead.catch(() => {});
       try {
         for (;;) { if (await Promise.race([fetch(LLM + "/health").then((r) => r.ok, () => false), dead])) break; await Promise.race([sleep(300), dead]); }
-        state.phase = "listo"; console.log("modelo listo");
+        if (!probado) await Promise.race([medir(), dead]);
+        state.phase = "listo"; console.log("modelo listo:", cual.nombre);
         await dead;
       } catch (e) { p.kill("SIGKILL"); console.error(tail); throw e; }
-    } catch (e) { state.phase = "error"; console.error("modelo:", e.message); await sleep(5000); }
+    } catch (e) {
+      if (e.lento) { cual = CHICO; probado = true; console.log("el modelo grande va lento en esta máquina; se usa el chico"); continue; }
+      if (cual === GRANDE && ++caidas >= 2) { cual = CHICO; probado = true; }
+      state.phase = "error"; console.error("modelo:", e.message); await sleep(5000);
+    }
   }
 }
-const llm = async (body) => {
+let caidas = 0;
+/** Un turno de verdad con el modelo grande. La primera vuelta trae el modelo del disco y no cuenta. */
+async function medir() {
+  const ch = M.characters[0], now = Date.now(), dice = (t) => ({ messages: [{ role: "user", text: "ya llegué", at: now - 9e4 }, { role: "character", text: "por fin, ya te extrañaba", at: now - 8e4 }, { role: "user", text: t, at: now }], memories: [], userName: "" }); let t = 0;
+  for (const m of ["hola", "hoy me fue bien mal en el trabajo", "mi jefe me gritó enfrente de todos"]) { t = Date.now(); await P.reply(ch, dice(m), { llm: (b) => llm(b, null, 600000), vec }); t = Date.now() - t; }
+  console.log("un turno normal tarda", (t / 1000).toFixed(1), "s"); probado = true; if (t > LENTO) throw Object.assign(new Error("lento"), { lento: true });
+}
+/** `alTexto` recibe lo que va escribiendo; si lanza, el modelo deja de escribir. */
+const llm = async (body, alTexto = null, tope = 180000) => {
+  const corta = new AbortController();
   try {
-    const r = await fetch(LLM + "/v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(120000) });
+    const r = await fetch(LLM + "/v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(alTexto ? { ...body, stream: true } : body), signal: AbortSignal.any([AbortSignal.timeout(tope), corta.signal]) });
     if (!r.ok) throw new Error("el modelo respondió " + r.status);
-    const t = (await r.json()).choices[0].message.content; tardanzas = 0; return t;
-  } catch (e) { if (e.name === "TimeoutError" && ++tardanzas >= 3) reanimar("tres respuestas seguidas sin llegar"); throw e; }
+    if (!alTexto) { const t = (await r.json()).choices[0].message.content; tardanzas = 0; return t; }
+    let t = "", resto = ""; const d = new TextDecoder();
+    for await (const c of r.body) {
+      const l = (resto + d.decode(c, { stream: true })).split("\n"); resto = l.pop(); let mas = "";
+      for (const x of l) if (x.startsWith("data: {")) { const j = JSON.parse(x.slice(6)); if (j.error) throw new Error("el modelo falló"); mas += j.choices?.[0]?.delta?.content || ""; }
+      if (mas) { t += mas; if (mas.includes("\n")) alTexto(t); }
+    }
+    tardanzas = 0; return t;
+  } catch (e) { corta.abort(); if (e.name === "TimeoutError" && ++tardanzas >= 3) reanimar("tres respuestas seguidas sin llegar"); throw e; }
 };
+// Buscador por significado: un modelo aparte, muy pequeño. Si no está, los recuerdos se buscan solo por palabras.
+const SENTIDO = hay(process.env.SENTIDO), VEC = "http://127.0.0.1:8098"; let sentido = false;
+const vectores = new Map(), sal = crypto.randomBytes(16), id = (t) => crypto.createHmac("sha256", sal).update(t).digest("base64"); // en memoria y sin el texto
+async function vec(textos) {
+  if (!sentido) return null;
+  const ids = textos.map(id), faltan = [...new Map(textos.map((t, i) => [ids[i], t]).filter(([k]) => !vectores.has(k)))];
+  for (let i = 0; i < faltan.length; i += 32) {
+    const l = faltan.slice(i, i + 32), r = await fetch(VEC + "/v1/embeddings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: l.map(([, t]) => t.slice(0, 600)) }), signal: AbortSignal.timeout(20000) });
+    if (!r.ok) return null; const { data } = await r.json(); data.forEach((d) => vectores.set(l[d.index][0], Float32Array.from(d.embedding)));
+  }
+  const out = ids.map((k) => vectores.get(k)); while (vectores.size > 6000) vectores.delete(vectores.keys().next().value); return out;
+}
+(async () => { while (SENTIDO) { const p = spawn(LLAMA, ["-m", SENTIDO, "--embedding", "--pooling", "mean", "--host", "127.0.0.1", "--port", "8098", "-c", "2048", "-b", "512", "-ub", "512", "-np", "4", "-t", "2", "--no-webui", "--no-slots"], { stdio: "ignore" }); const fin = new Promise((ok) => { p.on("error", ok); p.on("exit", ok); }); let vivo = true; fin.then(() => (vivo = sentido = false));
+  while (vivo && !sentido) { sentido = await fetch(VEC + "/health").then((r) => r.ok, () => false); await sleep(300); } if (sentido) console.log("buscador de recuerdos listo"); await fin; await sleep(5000); } })();
 const reanimar = (por) => { console.error("reinicio el modelo:", por); proceso?.kill("SIGKILL"); };
 (async () => { // un proceso vivo que ya no contesta también cuenta como caído
   for (let mal = 0; ; await sleep(+process.env.VIGILA || 20000)) {
@@ -54,7 +94,7 @@ const list = (v, max) => { if (!Array.isArray(v) || v.length > max) throw new Ba
 const when = (v, now) => (Number.isFinite(v) ? Math.min(v, now) : now);
 const nivel = (o, claves) => { const r = {}; if (o && typeof o === "object") for (const k of claves) if ([0, 1, 2].includes(o[k])) r[k] = o[k]; return r; };
 const ANIMO = ["carino", "celos", "alegria", "curiosidad", "confianza", "frustracion", "emocion", "energia", "interes"], TRATO = ["coqueteo", "romance", "sensual", "lenguaje"];
-const TAREAS = { recordatorio: "que le recuerdes algo", investigar: "que investigues algo", publicar: "programar una publicación", recordar: "que guardes un recuerdo", olvidar: "que olvides algo" };
+const DE_ANIMO = new Set(P.SIENTE), TAREAS = { recordatorio: "que le recuerdes algo", investigar: "que investigues algo", publicar: "programar una publicación", recordar: "que guardes un recuerdo", olvidar: "que olvides algo" };
 /**
  * Clave del modo íntimo. En el repositorio solo está su huella (scrypt), nunca la clave: quien la sabe la escribe en la app.
  * Comprobarla cuesta segundos a propósito, y hay un tope de intentos para todos juntos.
@@ -96,7 +136,7 @@ function chatFrom(b) {
   const messages = list(b.mensajes, 1000).map((m) => { if (m?.role !== "user" && m?.role !== "character") throw new Bad(400, "petición no válida"); return { role: m.role, text: str(m.text, 1200), at: when(m.at, now), visto: str(m.visto ?? "", 1500).trim(), menores: m.menores === true, sexual: m.sexual === true }; });
   const memories = list(b.recuerdos ?? [], 300).map((m) => ({ text: str(m?.text, 300), at: when(m.at, now), tipo: m.tipo === "resumen" ? "resumen" : "dato", stable: m.stable === true }));
   const evitar = list(b.evitar ?? [], 8).map((t) => str(t, 40).trim()).filter(Boolean), tarea = typeof b.tarea === "string" && Object.hasOwn(TAREAS, b.tarea) ? TAREAS[b.tarea] : null;
-  return { ch, chat: { messages, memories, userName: str(b.nombre ?? "", 40), animo: nivel(b.animo, ANIMO), trato: nivel(b.trato, TRATO), evitar, tarea } };
+  return { ch, chat: { messages, memories, userName: str(b.nombre ?? "", 40), siente: DE_ANIMO.has(b.siente?.e) ? { e: b.siente.e, a: when(b.siente.a, now) } : null, pausa: b.pausa === true, animo: nivel(b.animo, ANIMO), trato: nivel(b.trato, TRATO), evitar, tarea } };
 }
 const ready = () => { if (state.phase !== "listo") throw new Bad(503, "encendiendo"); if (waiting >= 6) throw new Bad(429, "Hay mucha gente chateando ahora. Intenta en un momento."); };
 /** Cada conexión tiene un tope: un mensaje a la vez y 15 por minuto. */
@@ -108,21 +148,25 @@ async function fair(who, job) {
   p.busy = true; p.at.push(now); people.delete(who); people.set(who, p); if (people.size > 5000) people.delete(people.keys().next().value);
   try { return await job(); } finally { p.busy = false; }
 }
+const salida = (r) => ({ burbujas: r.bubbles, siente: r.siento, pausa: r.pausa, motor: P.VERSION });
+async function contestar(b, who, alBurbuja = null) {
+  const { ch, chat } = chatFrom(b), last = [];
+  for (let i = chat.messages.length - 1; i >= 0 && chat.messages[i].role === "user"; i--) last.push(chat.messages[i].text);
+  if (!last.length) throw new Bad(400, "no hay mensaje que contestar");
+  if (last.some((t) => M.inspectInput(t).block)) throw new Bad(422, "ese contenido no está permitido");
+  ready();
+  chat.intimo = b.clave !== undefined && (await clave(b.clave));
+  return salida(await fair(who, () => queued(() => P.reply(ch, chat, { llm, vec, alBurbuja }))));
+}
 const routes = {
   /** Con la clave, este teléfono pasa a ser el dueño y el anterior deja de serlo. */
   "/v1/entrar": async (b, who) => { const h = huella(b); if (!h) throw new Bad(400, "petición no válida"); const si = await fair(who, () => clave(b.clave, "fuera")); if (si && !ABIERTO) mudar(h); return { valida: si }; },
   /** Espera hasta 20 s a que el modelo encienda. */
   "/v1/estado": async () => { for (let i = 0; i < 40 && state.phase !== "listo"; i++) await sleep(500); return { fase: state.phase }; },
-  "/v1/preparar": async (b, who) => { const { ch, chat } = chatFrom(b); ready(); await fair(who, () => queued(() => M.warm(ch, chat, llm))); return {}; },
-  "/v1/responder": async (b, who) => {
-    const { ch, chat } = chatFrom(b), last = [];
-    for (let i = chat.messages.length - 1; i >= 0 && chat.messages[i].role === "user"; i--) last.push(chat.messages[i].text);
-    if (!last.length) throw new Bad(400, "no hay mensaje que contestar");
-    if (last.some((t) => M.inspectInput(t).block)) throw new Bad(422, "ese contenido no está permitido");
-    ready();
-    chat.intimo = b.clave !== undefined && (await clave(b.clave));
-    return { burbujas: (await fair(who, () => queued(() => M.reply(ch, chat, llm)))).bubbles };
-  },
+  "/v1/preparar": async (b, who) => { const { ch, chat } = chatFrom(b); ready(); await fair(who, () => queued(() => P.warm(ch, chat, { llm, vec }))); return {}; },
+  "/v1/responder": contestar,
+  /** Igual que «responder», pero cada mensaje llega en cuanto está escrito y revisado. */
+  "/v1/charla": contestar,
   /** El personaje escribe primero. Mismo cuerpo que «responder», pero sin nada pendiente de contestar. */
   "/v1/escribir": async (b, who) => {
     const { ch, chat } = chatFrom(b), last = chat.messages[chat.messages.length - 1];
@@ -131,7 +175,7 @@ const routes = {
     if (chat.messages.some((m) => m.role === "user" && Date.now() - m.at < 24 * 3600e3 && M.isCrisis(m.text))) throw new Bad(409, "ahora no");
     ready();
     const motivo = M.MOTIVOS.includes(b.motivo) ? b.motivo : null, plan = str(b.plan ?? "", 300);
-    return { burbujas: (await fair(who, () => queued(() => M.open(ch, chat, llm, Date.now(), motivo, plan)))).bubbles };
+    return salida(await fair(who, () => queued(() => P.open(ch, chat, { llm, vec }, Date.now(), motivo, plan))));
   },
   /** ¿La clave abre el modo íntimo? */
   "/v1/clave": async (b, who) => ({ valida: await fair(who, () => clave(b.clave)) }),
@@ -150,7 +194,7 @@ const routes = {
   "/v1/ver": async (b, who) => {
     const imagenes = list(b.imagenes, 4).map((i) => { if (!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(str(i, 400000))) throw new Bad(400, "petición no válida"); return i; }); // solo JPEG
     if (!imagenes.length) throw new Bad(400, "petición no válida");
-    if (!VISTA) throw new Bad(501, "Este servidor todavía no puede ver fotos.");
+    if (!cual.vista) throw new Bad(501, "Este servidor todavía no puede ver fotos.");
     ready();
     const v = await fair(who, () => queued(() => M.mirar(imagenes, b.video === true, llm)));
     if (v.menores && v.sexual) throw new Bad(422, "ese contenido no está permitido");
@@ -176,14 +220,14 @@ async function read(req) {
   return Buffer.concat(parts).toString("latin1");
 }
 /** Todo lo que pasa después de abrir el mensaje, errores incluidos, vuelve cifrado. */
-async function answer(url, { text, quien }) {
+async function answer(url, { text, quien }, alBurbuja) {
   const t = Date.now();
   try {
     let b = null; try { b = JSON.parse(text); } catch { /* abajo */ }
     if (!b || typeof b !== "object") throw new Bad(400, "petición no válida");
     if (url !== "/v1/entrar") pasar(b);
-    const cuerpo = await routes[url](b, quien);
-    if (url === "/v1/responder" || url === "/v1/escribir") console.log(new Date().toISOString().slice(11, 19), "mensaje contestado en", ((Date.now() - t) / 1000).toFixed(1), "s"); // sin contenido
+    const cuerpo = await routes[url](b, quien, alBurbuja);
+    if (url === "/v1/responder" || url === "/v1/charla" || url === "/v1/escribir") console.log(new Date().toISOString().slice(11, 19), "mensaje contestado en", ((Date.now() - t) / 1000).toFixed(1), "s"); // sin contenido
     return { estado: 200, cuerpo };
   } catch (e) {
     if (e instanceof Bad) return { estado: e.code, cuerpo: { error: e.message } };
@@ -200,6 +244,11 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET") { const f = Object.hasOwn(FILES, url) && FILES[url]; if (!f) throw new Bad(404, "no existe"); return res.writeHead(200, { "Content-Type": f[1] + "; charset=utf-8" }).end(fs.readFileSync(path.join(WWW, f[0]))); }
     if (req.method !== "POST" || !Object.hasOwn(routes, url)) throw new Bad(404, "no existe");
     const m = await open(await read(req), url);
+    if (url === "/v1/charla") { // un renglón cifrado por mensaje; cada uno atado a su lugar, y el último dice que terminó
+      let n = 0, fila = Promise.resolve(); res.writeHead(200, { "Content-Type": "text/plain" }); res.flushHeaders();
+      const manda = (o) => { const k = n++; fila = fila.then(async () => { res.write((await X.responder(m.ses, JSON.stringify(o), url, m.id + "|" + k)) + "\n"); }); };
+      const fin = await answer(url, m, (t) => manda({ burbuja: t })); manda({ fin: true, ...fin }); await fila; return res.end();
+    }
     const out = await X.responder(m.ses, JSON.stringify(await answer(url, m)), url, m.id);
     res.writeHead(200, { "Content-Type": "text/plain" }).end(out);
   } catch (e) {

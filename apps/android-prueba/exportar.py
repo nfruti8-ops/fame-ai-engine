@@ -50,6 +50,8 @@ def character(slug: str) -> dict:
         "system": system_prompt(p, cfg), "examples": [b for e in p.voice.examples for b in e.bubbles],
         "schedule": [b.model_dump(mode="json") for b in p.schedule],
         "grammar": to_gbnf(wire_schema(cfg["max_bubbles"])),
+        "events": [{"key": e.key, "title": e.title, "outcome": e.outcome, "days": e.weekdays, "start": e.start.strftime("%H:%M") if hasattr(e.start, "strftime") else e.start, "minutes": e.minutes, "chance": e.chance} for e in p.event_templates],
+        "gist": p.voice.gist, "intimacy": p.romance.intimacy, "romance": p.romance.style, "intimate": [[e.user, e.bubbles] for e in p.romance.intimate_examples],
         **({"partner": {"style": p.romance.style, "jealousy": p.romance.jealousy.strip()}} if p.romance.partner else {}),
     }  # fmt: skip
 
@@ -84,7 +86,7 @@ def escribir(out: Path, d: dict) -> None:
 
 escribir(raiz.parent / "nube" / "datos.js", data)
 # La página y la APK no necesitan las fichas ni las gramáticas: se quedan en el servidor.
-publicos = [{k: v for k, v in c.items() if k not in ("system", "grammar", "examples", "partner")} for c in data["characters"]]
+publicos = [{k: v for k, v in c.items() if k not in ("system", "grammar", "examples", "partner", "gist", "intimacy", "romance", "intimate", "events")} for c in data["characters"]]
 escribir(raiz / "www" / "datos.js", {**{k: v for k, v in data.items() if k != "grammar_one"}, "characters": publicos})
 # La app nativa solo decide qué se puede enviar y qué se recuerda; responder es cosa del servidor.
 nativa = {

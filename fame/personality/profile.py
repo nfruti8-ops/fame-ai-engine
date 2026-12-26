@@ -31,6 +31,11 @@ class Traits(Strict):
     initiative: float = Unit
 
 
+class Example(Strict):
+    user: str
+    bubbles: list[str] = Field(min_length=1, max_length=4)
+
+
 class Romance(Strict):
     open: bool
     min_trust: float = Field(ge=0.3, le=1)
@@ -38,14 +43,14 @@ class Romance(Strict):
     # Solo los usa el servidor de prueba (apps/nube): ya son pareja desde el principio. El motor completo sigue pidiendo edad verificada y confianza.
     partner: bool = False
     jealousy: str = ""
-
-
-class Example(Strict):
-    user: str
-    bubbles: list[str] = Field(min_length=1, max_length=4)
+    # Cómo es en lo íntimo, siempre sin describir nada gráfico. Solo se usa con personas adultas que lo activaron.
+    intimacy: str = ""
+    intimate_examples: list[Example] = []  # muestras de tono, insinuadas; solo viajan al modelo con el modo activo
 
 
 class Voice(Strict):
+    # Una línea que se le recuerda al modelo en cada turno: en pláticas largas la personalidad se va borrando.
+    gist: str = ""
     summary: str
     emoji: float = Unit
     length: Literal["short", "medium", "long"]

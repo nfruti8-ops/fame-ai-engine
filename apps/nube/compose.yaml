@@ -16,7 +16,7 @@ services:
     network_mode: none
     pids_limit: 200
     mem_limit: 14g
-    environment: {SOCKET: /enlace/motor.sock, MODELO: /modelos/gemma-4-E4B_q4_0-it.gguf, VISTA: /modelos/gemma-4-E4B-it-mmproj.gguf, LLAVE: /llave, HILOS: "${HILOS:-4}", CASA: /casa, ABIERTO: "${ABIERTO:-}"}
+    environment: {SOCKET: /enlace/motor.sock, MODELO: /modelos/gemma-4-E4B_q4_0-it.gguf, VISTA: /modelos/gemma-4-E4B-it-mmproj.gguf, MODELO_GRANDE: /modelos/gemma-4-26B-A4B-it-UD-Q2_K_XL.gguf, VISTA_GRANDE: /modelos/gemma-4-26B-mmproj-F16.gguf, SENTIDO: /modelos/multilingual-e5-small-q8_0.gguf, LENTO: "${LENTO:-}", LLAVE: /llave, HILOS: "${HILOS:-4}", CASA: /casa, ABIERTO: "${ABIERTO:-}"}
     volumes: ["${MODELOS:?}:/modelos:ro", "${LLAVE:?}:/llave:ro", "${CASA:?}:/casa", "enlace:/enlace"]
   puerta:
     <<: *cerrado
