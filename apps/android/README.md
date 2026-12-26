@@ -70,8 +70,8 @@ Todo se guarda en el teléfono: un archivo por conversación, escrito completo a
 ## Lo que falta
 
 - Notas de voz. La plática por voz usa los motores del teléfono; si no los tiene, la pantalla lo dice.
-- Videos en el chat, archivos, GIF y stickers. Los videos solo van en publicaciones programadas.
-- Que los personajes vean las fotos: el modelo que corre es solo de texto.
+- Archivos, GIF y stickers.
+- Oír los videos: se miran 4 momentos de cada uno, sin sonido.
 - Contactos, solicitudes y eventos.
 - Cuentas y copia de seguridad.
 
@@ -83,12 +83,13 @@ Todo se guarda en el teléfono: un archivo por conversación, escrito completo a
 |---|---|
 | Reglas de seguridad iguales a las de Python y JavaScript | 3339 frases, 0 distintas |
 | Intercambio cifrado con el servidor; una llave equivocada se rechaza | pasa |
-| Estado: reinicio, archivo dañado, crisis, sin servidor, apariencia, recuerdos aparte, importación, borrado (`EstadoTest`) | 10 de 10 |
+| Estado: reinicio, archivo dañado, crisis, sin servidor, apariencia, recuerdos aparte, importación, borrado, lo visto en fotos y modo viral (`EstadoTest`) | 13 de 13 |
 | Pantallas en claro y oscuro, letra al doble y teléfono de 320 dp (`Capturas`) | 47 pruebas; las pantallas nuevas y cambiadas, revisadas a ojo |
 | Emulador con Android 11: instalar encima de la 0.4, conservar el chat, escribir con el teclado propio, recibir respuesta real, cerrar de golpe y volver | pasa |
 | Emulador, 1.1 encima de la 1.0: programar un video, cerrar la app y recibirlo a su hora (24 s después) con su aviso; Lía escribe primero con la app cerrada; con el servidor apagado no llega nada; el video se reproduce; una programada vuelve a ponerse con la señal de arranque | pasa |
-| Módulos de LÍA: ánimo, memoria, fechas, tareas, investigación, iniciativa, modo íntimo (`LiaTest`) | 11 de 11 |
+| Módulos de LÍA: ánimo, memoria, fechas, tareas, investigación, iniciativa, modo íntimo (`LiaTest`) | 13 de 13 |
 | Investigación con internet y el modelo de verdad | hizo informes con titulares; Wikipedia limitó a esta computadora (error 429) y contestó solo a ratos |
+| Emulador, 3.2 encima de la 3.x: manda un video y Lía comenta lo que se ve; una publicación con foto recibe seis comentarios sobre la foto y un mensaje privado; las cifras suben | pasa. Con el emulador y el modelo peleando por los mismos núcleos, ver el video pasó de 7 s a más de 2 minutos y se venció |
 | Servidor privado y recuperación (`apps/nube/prueba_privado.cjs`) | 18 de 18, con un modelo de mentira |
 | Emulador, 3.0 encima de la 1.1: conserva chats y publicaciones; un recordatorio llega con la app cerrada, menos de 20 s después de su hora; una clave equivocada se rechaza y la buena activa el modo íntimo; con el servidor asignado a otro teléfono, la app pide la clave, entra y manda sola lo pendiente | pasa |
 
