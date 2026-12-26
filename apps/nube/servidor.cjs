@@ -34,7 +34,7 @@ async function start() {
         if (!probado) await Promise.race([medir(), dead]);
         state.phase = "listo"; console.log("modelo listo:", cual.nombre);
         await dead;
-      } catch (e) { p.kill("SIGKILL"); console.error(tail); throw e; }
+      } catch (e) { p.kill("SIGKILL"); await dead.catch(() => {}); if (!e.lento) console.error(tail); throw e; } // hasta que suelte el puerto
     } catch (e) {
       if (e.lento) { cual = CHICO; probado = true; console.log("el modelo grande va lento en esta máquina; se usa el chico"); continue; }
       if (cual === GRANDE && ++caidas >= 2) { cual = CHICO; probado = true; }

@@ -55,10 +55,10 @@ Medido el 26 de diciembre de 2026 en la misma máquina (4 núcleos, 16 GB, sin t
 
 **¿Lía se vuelve más lenta?** Dos mensajes de cada forma, contra el servidor completo:
 
-| La red de IA | Lía empieza a contestar en |
-|---|---|
-| en pausa | 7.3 s |
-| escribiendo justo cuando abres el chat | 8.3 s |
+| La red de IA | Lía empieza a contestar en (modelo grande) | (modelo chico) |
+|---|---|---|
+| en pausa | 7.3 s | 3.9 s |
+| escribiendo justo cuando abres el chat | 8.3 s | 3.9 s |
 
 La primera versión fallaba esta prueba (59 s): la red ocupaba el lugar donde el modelo guarda lo ya leído del chat. Con un lugar para cada quien bajó a 13.2 s, y con el aviso al abrir el chat, a 8.3 s. El contenedor usa 11.2 GiB de 14.
 
