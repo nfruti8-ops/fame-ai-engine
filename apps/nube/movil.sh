@@ -11,7 +11,7 @@ mkdir -p -m 700 "$CASA"  # aquí queda la huella del teléfono dueño
 MODELOS=$(realpath -m "${MODELS_DIR:-../../models}"); HILOS=${HILOS:-$(getconf _NPROCESSORS_ONLN)}; UID_=$(id -u) GID_=$(id -g)
 [ "${1:-}" = llave-nueva ] && rm -f "$LLAVE"
 [ -s "$LLAVE" ] || (umask 077; head -c 96 /dev/urandom | base64 | tr -d '\n' > "$LLAVE")
-echo "1/4  Modelo (5.2 GB la primera vez)"; ../../scripts/download_model.sh "$MODELOS"
+echo "1/4  Modelo (6.2 GB la primera vez)"; ../../scripts/download_model.sh "$MODELOS"
 echo "2/4  Servidor aislado"; mkdir -p www; cp ../android-prueba/www/* www/
 docker compose up -d --build --quiet-pull --force-recreate 2>&1 | tail -3
 echo "3/4  Encendiendo el modelo…"
