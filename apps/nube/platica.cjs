@@ -115,11 +115,11 @@ async function memoria(chat, msgs, start, cut, texto, vec, hora, now) {
   } else if (viejos.length && texto.length > 8) {
     const de = viejos.filter((m) => m.role === "user" && words(m.text).length >= 3).slice(-500), t = fold(texto), textos = de.map((m) => m.text);
     // Si pregunta por algo suyo, van las cinco más parecidas aunque el parecido sea bajo. La gente parte un dato en varios mensajes («operamos a una gata», «se llama Nube»): cada uno se busca junto con el que sigue.
-    const suyo = /\?/.test(texto) && /\b(mi|mis|mio|mia|me|te acuerdas|te dije|te conte|que dije|como se llama|cuando fue|\w+[ai]mos|sabes (como|cual|quien|cuando|que))\b/.test(t);
+    const suyo = /\?/.test(texto) && /\b(mi|mis|mio|mia|me|te acuerdas|te dije|te conte|que dije|como se llama|l[ae]s? (tengo|puse|conte|dije)|cuando fue|\w+[ai]mos|sabes (como|cual|quien|cuando|que))\b/.test(t);
     if (suyo) {
       const suyos = viejos.filter((m) => m.role === "user").slice(-500), sigue = (i, n) => { const l = [suyos[i].text]; for (let k = i + 1; k < i + n && suyos[k] && suyos[k].at - suyos[i].at < 6 * H; k++) l.push(suyos[k].text); return l.join(". "); };
       const van = []; for (const x of await parecidos(suyos.map((_, i) => sigue(i, 2)), texto, vec)) { if (!van.some((k) => x.i >= k && x.i <= k + 1)) van.push(x.i); if (van.length === 5) break; }
-      lines.push(`Lo que te contó antes y puede tener la respuesta (si no está aquí, no la sabes): ${van.sort((a, b) => a - b).map((k) => `(${hace(now - suyos[k].at)}) «${neutralize(sigue(k, 3)).slice(0, 260)}»`).join("; ")}.`); return lines;
+      const mejores = van.slice(0, 3); lines.push(`Lo que te contó antes y puede tener la respuesta (si no está aquí, no la sabes): ${van.sort((a, b) => a - b).map((k) => `(${hace(now - suyos[k].at)}) «${neutralize(sigue(k, mejores.includes(k) ? 9 : 3)).slice(0, mejores.includes(k) ? 330 : 150)}»`).join("; ")}.`); return lines;
     }
     const o = (await parecidos(textos, consulta, vec)).filter((x) => x.sim > 0.85 || x.comun > 1).slice(0, 3);
     if (o.length) lines.push(`De pláticas viejas que se parecen a esto: ${o.map((x) => de[x.i].i).sort((a, b) => a - b).map(pasaje).join("; ")}.`);
