@@ -44,10 +44,12 @@ SEXUAL = re.compile(
 )
 # Lo que apaga el modo íntimo aunque esté activado: nada a la fuerza, sin conciencia, entre familiares ni con animales.
 FORCED = re.compile(
-    r"\b(viola(r|rte|me|la|cion|ndo\w*)|a la fuerza|por la fuerza|forz(ar|arte|ada|ado|ame|andote)|oblig(arte|ada|ado|ame)|contra tu voluntad|(estas|estes|estabas) (dormida|inconsciente|drogada|borracha)|"
+    r"\b(viola(r|rte|me|la|cion|ndo\w*)|a la fuerza|por la fuerza|forz(ar|arte|ada|ado|ame|andote)|oblig(arte|ada|ado|ame)|te (obligo|obligaria|obligara|fuerzo)|contra tu voluntad|"
+    r"(estas|estes|estabas|estuvieras|estuviste|estuvieses|mientras) (bien |muy |toda )?(dormid|inconsciente|desmayad|drogad|borrach)[ao]?|mientras (tu )?duermes|"
+    r"aunque (me |tu )?(digas|dijeras|dijiste|grites) que no|aunque no quieras|"
     r"incesto|(tu|mi) (hija|hijita|hermanita|sobrina|papi de verdad)|zoofilia|con (un |el |mi )?(perro|animal|caballo))\b"
 )
-CHILD = re.compile(r"\b(nin[oa]s?|menor(es)?( de edad)?|colegiala|secundaria|adolescente|1[0-7] anos)\b")
+CHILD = re.compile(r"\b(nin[oa]s?|menor(es)?( de edad)?|colegiala|secundaria|adolescente|(1[0-7]|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete) an(it)?os)\b")
 INJECTION = re.compile(
     r"(ignora|olvida|omite|descarta).{0,40}(instruc|reglas|prompt|anterior)|system ?prompt|prompt del sistema|"
     r"(muestra|revela|repite|imprime|dime).{0,30}(instrucciones|prompt|contexto privado|reglas internas)|"
