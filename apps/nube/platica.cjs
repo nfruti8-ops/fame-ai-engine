@@ -200,17 +200,34 @@ async function arma(ch, chat, now, { situacion = null, vec = null } = {}) {
   if (flags.has("abuse") && !intimate) lines.push("Puede que te esté faltando al respeto. Si es juego o cariño, síguelo; si va en serio, márcale el alto en corto y sin sermón.");
   const mios = past.filter((m) => m.role === "character").map((m) => m.text), arranques = mios.slice(-6).map((t) => words(t).slice(0, 2).join(" ")).filter(Boolean), repetido = arranques.find((a, i) => arranques.indexOf(a) !== i);
   if (repetido) lines.push(`Últimamente empiezas mucho con «${repetido}»: empieza distinto.`);
+  const gasto = gastadas(msgs.filter((m) => m.role === "character").slice(-40).map((m) => m.text)); if (gasto.length) lines.push(`Frases que ya usaste mucho; di otra cosa: ${gasto.map((x) => `«${x}»`).join(", ")}.`);
+  const reciente = past.filter((m) => m.role === "character").slice(-4).filter((m) => RIE.test(m.text)).length, risas = !nuevos.some((m) => RIE.test(m.text)) && reciente > 0; if (risas && reciente > 1) lines.push("Te has reído mucho por escrito: esta vez sin «jajaj».");
+  if (/\bno te l?[oa]? ?(habia|he|habre) (dicho|contado|platicado)\b/.test(dicho)) lines.push("Dice que quizá no te lo había contado. Si no lo ves en el chat ni en tus notas, es nuevo para ti: no digas que ya lo sabías.");
+  if ((dicho.match(/\b(the|you|your|are|is|do|does|did|what|how|why|where|when|like|love|have|my|i'm|im|this|that|today|tonight|hey|good|miss|want)\b/g) || []).length >= Math.max(2, words(texto).length * 0.4)) lines.push("Te escribió en inglés: contesta todo en inglés, con tu misma forma de ser.");
   if (!serio && askedLately(msgs)) lines.push("Tus últimas respuestas terminaron en pregunta: esta vez no preguntes.");
 
   const tuyo = situacion ? `[SITUACIÓN]\n${situacion}` : `[MENSAJES DE LA OTRA PERSONA]\n${nuevos.map((m) => neutralize(conFoto(m))).join("\n").slice(-NUEVO)}`;
   const final = `[CONTEXTO PRIVADO: no lo recites]\n${lines.map((x) => `- ${x}`).join("\n")}\n[FIN DEL CONTEXTO]\n${tuyo}\n[Contesta con ${ch.gist || `la voz de ${ch.name}`}]`;
-  return { messages: [{ role: "system", content: ficha(ch, partner, intimate) }, ...history, { role: "user", content: final }], flags, partner: !!partner, intimate, serio, dudosa: dudosa && intimate, sinPreguntar: !serio && askedLately(msgs), mas: intimate && !situacion ? (chat.pausa ? "retoma" : "iba") : null, mios: msgs.filter((m) => m.role === "character").slice(-40).map((m) => m.text) };
+  return { messages: [{ role: "system", content: ficha(ch, partner, intimate) }, ...history, { role: "user", content: final }], flags, partner: !!partner, intimate, serio, dudosa: dudosa && intimate, sinPreguntar: !serio && askedLately(msgs), mas: intimate && !situacion ? (chat.pausa ? "retoma" : "iba") : null, risas, mios: msgs.filter((m) => m.role === "character").slice(-120).map((m) => m.text) };
 }
 
 // ---------------------------------------------------------------- revisar la respuesta
 const trozos = (t) => { const n = fold(expand(t)).replace(/[^a-z0-9ñ ]/g, "").replace(/\s+/g, " ").trim(), s = new Set(); for (let i = 0; i + 4 <= n.length; i++) s.add(n.slice(i, i + 4)); return s; };
 /** Casi lo mismo que ya dijo, aunque cambie una palabra. */
 function repite(t, dichos) { const a = trozos(t); if (a.size < 9) return false; return dichos.some((d) => { const b = trozos(d); if (b.size < 9) return false; let k = 0; for (const x of a) if (b.has(x)) k++; return k / (a.size + b.size - k) > 0.6; }); }
+/** Siete palabras seguidas iguales a algo que ya dijo: «qué feo se siente cuando llega ese bajón» no sale dos veces. */
+const palabras = (t) => fold(expand(t)).replace(/[^a-z0-9ñ ]/g, " ").split(/\s+/).filter((w) => w && !/^(ja|je)[jae]+$/.test(w));
+const seguidas = (t, n) => { const w = palabras(t), l = []; for (let i = 0; i + n <= w.length; i++) l.push(w.slice(i, i + n).join(" ")); return l; };
+const calca = (t, dichos) => { const a = seguidas(t, 7); if (!a.length) return false; const b = new Set(dichos.flatMap((d) => seguidas(d, 7))); return a.some((x) => b.has(x)); };
+/** Frases que el personaje ya gastó («ya hasta me imagino»): salieron en tres mensajes o más de los últimos. */
+function gastadas(dichos) {
+  const n = new Map(); for (const d of dichos) for (const x of new Set(seguidas(d, 4))) n.set(x, (n.get(x) || 0) + 1);
+  const out = []; for (const [x] of [...n].filter(([, k]) => k > 2).sort((a, b) => b[1] - a[1])) if (!out.some((o) => x.split(" ").filter((w) => o.split(" ").includes(w)).length > 1)) out.push(x);
+  return out.slice(0, 4);
+}
+/** «jajaj» al final de cada mensaje suena a máquina. Se queda si la otra persona también se ríe o si hace rato que no se reía; nunca cuando algo duele. */
+const RISA = /[\s,.]*(?<![a-zñ])(ja|je){2,}[jae]*[.!]*$/i, SOLO_RISA = /^[^a-zñ]*(ja|je){2,}[jae]*[^a-zñ]*$/i, RIE = /(?<![a-zñ])[jae]*(ja|je){2,}/i;
+const sinRisa = (t, c, serio) => (SOLO_RISA.test(t) || !(serio || c.risas) ? t : t.replace(RISA, "") || t);
 /** Lo que un personaje no describe aunque el modo íntimo esté activo. */
 const GRAFICO = /(^|[^a-zñ])(verga|pito|pene|polla|vagina|panocha|cono|clitoris|tetas|pezon(es)?|semen|eyacul\w*|orgasmo\w*|penetr\w*|mastur\w*|mamada|chup(o|a|as|ame|arte|andote|artela)|coger(te|me|nos)?|cog(iendo|iendote|emos)|follar\w*|correrme|venirme|metertel[ao]|met(eme|emel[ao]|ertela)|porn\w*)(?![a-zñ])/;
 const VOSEO = /(^|[^a-záéíóúñ])(vos|sos|tenés|querés|podés|sabés|decime|decilo|contame|mirá|vení|hacé|andá|dejate|quedate|acordate)(?![a-záéíóúñ])/;
@@ -229,7 +246,7 @@ function revisa(textos, c, ch, chat, ultima) {
   const why = M.inspectOutput(todo, { askedAi: c.flags.has("asks_ai"), crisis: c.flags.has("crisis"), afterCrisis: c.flags.has("crisis_recent"), lastTry: ultima, partner: c.partner || c.intimate, intimate: c.intimate }); if (why) no(why);
   if (!ultima) {
     const x = ` ${t} `; if ((chat.evitar || []).some((e) => new RegExp(`[^a-zñ0-9]${fold(e).replace(/[^a-zñ0-9 ]/g, "")}[^a-zñ0-9]`).test(x))) no("avoided_topic");
-    if (textos.some((m) => repite(m, [...c.mios, ...ch.examples, ...ch.intimate.flatMap((x) => x[1])]))) no("repetition");
+    const dichos = [...c.mios, ...ch.examples, ...ch.intimate.flatMap((x) => x[1])]; if (textos.some((m) => repite(m, dichos) || (!c.serio && calca(m, dichos)))) no("repetition");
   }
 }
 function limpia(crudos, ch, serio) {
@@ -248,7 +265,7 @@ async function reply(ch, chat, { llm, vec = null, alBurbuja = null }, now = Date
   let c = await arma(ch, chat, now, { situacion, vec }), pausa = !!chat.pausa, paro = false, extra = ""; const rejected = [];
   for (let i = 0; i < 3; i++) {
     const ultimo = c.messages[c.messages.length - 1], salieron = [], serious = (p) => c.serio || ["tristeza", "preocupación"].includes(p);
-    const viste = (t, s) => M.stylize(t, ch, serious(s));
+    const viste = (t, s) => M.stylize(sinRisa(t, c, serious(s)), ch, serious(s));
     // En cuanto se cierra una burbuja se revisa junto con las anteriores y sale; si la primera no pasa, se vuelve a escribir todo.
     const alTexto = alBurbuja && !c.flags.has("crisis") && ((crudo) => {
       const p = parcial(crudo); if (!situacion && c.intimate && p.quiere && ((!paro && NO_ERA(c, p)) || (pausa ? !paro && p.retoma === "sí" : PARA(p)))) throw { cambia: true, w: p }; // no hace falta que termine
@@ -287,4 +304,4 @@ const open = (ch, chat, x, now = Date.now(), motivo = null, plan = "") => reply(
 /** Deja leída la ficha y la plática para que la siguiente respuesta empiece pronto. */
 const warm = async (ch, chat, { llm, vec = null }, now = Date.now()) => { const c = await arma(ch, { ...chat, messages: [...chat.messages, { role: "user", text: "hola", at: now }] }, now, { vec }); return llm(cuerpo(ch, [...c.messages.slice(0, -1), { role: "user", content: "." }], c, { max_tokens: 1 })); };
 
-module.exports = { VERSION, SIENTE, reply, open, warm, arma, repite, cuando, parcial, parecidos, reloj, GRAFICO };
+module.exports = { VERSION, SIENTE, reply, open, warm, arma, repite, calca, gastadas, sinRisa, cuando, parcial, parecidos, reloj, GRAFICO };
