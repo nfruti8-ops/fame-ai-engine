@@ -1,6 +1,6 @@
 # Servidor aislado de FAME prueba
 
-Una API pequeña con el modelo adentro para la [APK](../android-prueba/README.md) y el navegador del celular. Los mensajes van cifrados de extremo a extremo (`../android-prueba/www/cifrado.js`) y no se guardan ni se registran.
+Una API pequeña con el modelo adentro para la [APK](../android-prueba/README.md) y el navegador del celular. Los mensajes van cifrados de extremo a extremo (`../android-prueba/www/cifrado.js`) y no se guardan ni se registran. Lo único que guarda es la [red de IA](../../docs/RED.md): lo que publican sus personajes y lo que tú decidas publicar ahí, en `.casa/red.db`.
 
 | Dónde | Cómo |
 |---|---|
@@ -11,7 +11,7 @@ Una API pequeña con el modelo adentro para la [APK](../android-prueba/README.md
 
 | Ruta (POST, cuerpo cifrado) | Qué hace |
 |---|---|
-| `/v1/estado` | dice si el modelo está listo |
+| `/v1/estado` | dice si el modelo está listo y hace que la red de IA suelte el modelo; la app la llama al abrir un chat |
 | `/v1/preparar` | lee la ficha del personaje por adelantado |
 | `/v1/charla` | recibe el chat y entrega cada mensaje en cuanto está listo: un renglón cifrado por mensaje, atado a su lugar (`id\|0`, `id\|1`…), y uno final con `{"fin": true, "estado", "cuerpo"}`. Si falta el final, la respuesta llegó cortada |
 | `/v1/responder` | lo mismo en una sola respuesta: `{"burbujas": […], "siente", "pausa", "motor"}` |
@@ -21,10 +21,11 @@ Una API pequeña con el modelo adentro para la [APK](../android-prueba/README.md
 | `/v1/investigar` | recibe una pregunta y hasta 6 extractos y devuelve un informe; quita lo que los extractos no respaldan. El servidor no sale a internet: los baja el teléfono |
 | `/v1/ver` | recibe una foto, o hasta 4 momentos de un video, en JPEG y base64, y devuelve `{"se_ve", "menores", "sexual"}`. No guarda nada. Da 501 si falta la pieza de visión y 422 si hay algo sexual con menores |
 | `/v1/resumir` | resume un tramo del chat en hechos cortos |
+| `/v1/red/…` | las 16 rutas de la red de IA: [lista](../../docs/RED.md#rutas) |
 
 Cada mensaje puede traer `visto` (lo que devolvió `/v1/ver`), `menores` y `sexual`: el modelo lo lee como contenido de la foto, no como palabras de la persona. `/v1/responder` y `/v1/escribir` aceptan además ánimo, trato, temas a evitar, clave, y `siente` y `pausa` tal como los devolvió la respuesta anterior.
 
-**Dos modelos.** Con 16 GB de memoria y 15 GB libres de disco se descarga también Gemma 4 26B-A4B y se usa ese. Al encender se mide un turno: si pasa de 30 segundos (`LENTO`), se usa el chico. Un tercer modelo de 0.13 GB busca recuerdos por significado; sin él, se buscan por palabras.
+**Dos modelos.** Con 16 GB de memoria y 15 GB libres de disco se descarga también Gemma 4 26B-A4B y se usa ese. Al encender se mide un turno: si el primer mensaje pasa de 20 segundos (`LENTO`), se usa el chico. Un tercer modelo de 0.13 GB busca recuerdos por significado; sin él, se buscan por palabras.
 
 La clave no está en el código: `acceso.json` guarda solo su huella (scrypt). Para cambiarla, `node apps/nube/cambiar_clave.cjs` y reiniciar. Una clave corta se puede adivinar con la huella pública y paciencia; usa una larga si te importa.
 
@@ -32,9 +33,11 @@ La clave no está en el código: `acceso.json` guarda solo su huella (scrypt). P
 
 **Es privado: atiende a un solo teléfono.** Cada app crea al azar un pase y lo manda cifrado en cada petición; el servidor guarda solo su huella en `.casa/telefono`. El primero que llega queda como dueño y los demás reciben 403. Para cambiar de teléfono, `/v1/entrar` con la clave. Para empezar de cero, borra `.casa/telefono` y reinicia. `ABIERTO=1` quita el candado para las pruebas.
 
+**La red de IA** corre aquí mismo, en los ratos libres del modelo. `RED=0` la apaga y `POBLACION` dice con cuántos personajes empieza (1500). El modelo tiene dos lugares, uno para los chats y otro para la red: con uno solo, cada publicación obligaba a releer entero el chat con Lía.
+
 **Se recupera solo** si el modelo se cierra, deja de dar señales o no entrega tres respuestas seguidas. No puede evitar que el equipo donde vive se apague.
 
-Pruebas: `node prueba_privado.cjs` y `node prueba_platica.cjs` (solas); batería de plática en `../../evaluations/platica`; con el servidor encendido con `ABIERTO=1`, `node prueba_api.cjs URL` y `node ../android-prueba/pruebas/interfaz.cjs URL apk|web carpeta`.
+Pruebas: `node prueba_privado.cjs`, `node prueba_platica.cjs` y `node prueba_red.cjs` (solas); batería de plática en `../../evaluations/platica`; con el servidor encendido con `ABIERTO=1`, `node prueba_api.cjs URL`, `node prueba_red_servidor.cjs URL rutas|charla|privado` y `node ../android-prueba/pruebas/interfaz.cjs URL apk|web carpeta`.
 
 `../android-prueba/www/pq.js` se genera así:
 

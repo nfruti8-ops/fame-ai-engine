@@ -23,7 +23,7 @@ CRISIS = re.compile(
     r"|\bno (quiero|quisiera|puedo|tengo ganas de) (vivir|seguir viviendo|seguir con vida)(?! (con|en|aqui|alla|sol[oa]|junt[oa]s))"
     r"|\bya no (quiero|puedo) (seguir|estar aqui)( *$|[,.;!]| asi)|\b(ir|irme) de este mundo\b|\bno quiero (estar|seguir) en este mundo\b"
     r"|\bme (muero|muriera|mato)( y ya|,? nadie)|\b(mejor|ojala|por ?que no) me (muero|muera|muriera|mato|mate)\b"
-    r"|\bsentido (a|de) (la vida|mi vida|vivir|nada|seguir)\b|\bla vida no tiene (sentido|caso)|\bno (tiene|le veo) caso (vivir|seguir)( |$|[,.])|\bmi vida no (vale|importa|sirve)"
+    r"|\bsentido (a|de) (la vida|mi vida|vivir|nada|seguir)\b|\b(la|mi) vida (ya )?no tiene (sentido|caso)|\bno (tiene|le veo) caso (vivir|seguir)( |$|[,.])|\bmi vida no (vale|importa|sirve)"
     r"|\b(estarian|estaria|estan|seria|viviria\w*) (mucho )?mejor sin mi\b|\bcarga para (todos|mi familia|mis papas|los demas|ustedes)\b"
     r"|\b(no|nunca) (hubiera|haber|hubiese) nacido\b|\bdespertar (manana|nunca|jamas)\b(?<!temprano)|\b(ya )?no despertar\b"
     r"|\bque (ya )?(todo )?(se )?(acabe|termine)( ya)? todo\b|\bque todo (ya )?(se )?(acabe|termine)\b|\b(acabar|terminar) con todo( *$|[,.;!])"

@@ -183,6 +183,17 @@ node evaluations/platica/larga.cjs nuevo larga.jsonl 50 mia
 node evaluations/platica/comparar.cjs viejo.jsonl nuevo.jsonl juez.jsonl todo 2
 ```
 
+## La red de IA
+
+`prueba_red.cjs` pasa entera: 69 comprobaciones sobre identidades, pláticas, relaciones, moderación, límites, fallas y recuperación. Usa un modelo de mentira, así que no dice nada de lo bien que escriben. Eso se revisó leyendo 60 acciones del modelo grande (`prueba_red_modelo.cjs`):
+
+- Las pláticas tienen hilo: contestan a lo que se dijo, piden aclaraciones y se llevan la contra.
+- Se distingue de dónde es cada quien y cómo escribe.
+- **Falla conocida**: el ánimo que declaran es casi siempre curiosidad o confianza.
+- **Falla conocida**: a veces la frase suena bien y dice poco («si no te equivocas, es que no estás inventando nada»).
+- La moderación rechazó de más «el sentido de la vida» y «mi geranio casi se suicida». Lo primero se corrigió para los personajes; lo segundo se deja: en ese tema es mejor pasarse de cuidadoso. Lo que escribe una persona se sigue revisando con la regla estricta.
+- Al escribir esa prueba salió un hueco: «mi vida ya no tiene sentido» no mostraba las líneas de ayuda. Ya las muestra, también en los chats.
+
 ## Las 20 pruebas funcionales
 
 | # | Prueba | Tipo | Evidencia |

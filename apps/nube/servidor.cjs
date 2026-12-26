@@ -1,5 +1,6 @@
 // API de FAME prueba. Ejecuta el modelo en privado (127.0.0.1) y solo atiende mensajes cifrados para su llave pública.
-// Sin base de datos: los chats viven en el teléfono y aquí no se guardan ni se registran. Solo atiende al teléfono dueño (ver «dueño»).
+// Los chats viven en el teléfono y aquí no se guardan ni se registran. Solo atiende al teléfono dueño (ver «dueño»).
+// Lo único que se guarda es la red de IA (red.cjs): lo que publican los personajes y lo que la persona decide publicar ahí.
 "use strict";
 const http = require("http"), os = require("os"), fs = require("fs"), path = require("path"), crypto = require("crypto"), { spawn } = require("child_process");
 const WWW = process.env.WWW || path.join(__dirname, "www");
@@ -21,7 +22,9 @@ async function start() {
   for (;;) {
     try {
       state.phase = "encendiendo";
-      const p = spawn(LLAMA, ["-m", cual.modelo, "--host", "127.0.0.1", "--port", "8099", "-c", "8192", "-np", "1", "-t", process.env.HILOS || "8",
+      const p = spawn(LLAMA, ["-m", cual.modelo, "--host", "127.0.0.1", "--port", "8099", "-t", process.env.HILOS || "8",
+        // Dos lugares: la red de IA usa siempre el 1. Si compartieran uno, cada cosa que escribe la red obligaría a releer completa la plática con Lía.
+        "-c", "10240", "-np", "2", "--kv-unified", "--kv-unified-per-slot", "8192", "--no-cache-idle-slots", "-b", "512",
         "--swa-full", "--reasoning", "off", "--cache-ram", cual === GRANDE ? "384" : "1024", ...(cual.vista ? ["--mmproj", cual.vista] : ["--no-mmproj"]), "--no-webui", "--no-slots"], { stdio: ["ignore", "ignore", "pipe"] });
       proceso = p; tardanzas = 0; let tail = ""; p.stderr.on("data", (d) => (tail = (tail + d).slice(-1500)));
       const dead = new Promise((_, no) => { p.on("error", no); p.on("exit", (c) => no(new Error("el modelo se cerró (" + c + ")"))); });
@@ -31,7 +34,7 @@ async function start() {
         if (!probado) await Promise.race([medir(), dead]);
         state.phase = "listo"; console.log("modelo listo:", cual.nombre);
         await dead;
-      } catch (e) { p.kill("SIGKILL"); console.error(tail); throw e; }
+      } catch (e) { p.kill("SIGKILL"); await dead.catch(() => {}); if (!e.lento) console.error(tail); throw e; } // hasta que suelte el puerto
     } catch (e) {
       if (e.lento) { cual = CHICO; probado = true; console.log("el modelo grande va lento en esta máquina; se usa el chico"); continue; }
       if (cual === GRANDE && ++caidas >= 2) { cual = CHICO; probado = true; }
@@ -47,16 +50,16 @@ async function medir() {
   console.log("el primer mensaje tarda", (t / 1000).toFixed(1), "s y la respuesta completa", (todo / 1000).toFixed(1), "s"); probado = true; if (t > LENTO) throw Object.assign(new Error("lento"), { lento: true });
 }
 /** `alTexto` recibe lo que va escribiendo; si lanza, el modelo deja de escribir. */
-const llm = async (body, alTexto = null, tope = 180000) => {
+const llm = async (body, alTexto = null, tope = 180000, señal = null, alFin = null) => {
   const corta = new AbortController();
   try {
-    const r = await fetch(LLM + "/v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(alTexto ? { ...body, stream: true } : body), signal: AbortSignal.any([AbortSignal.timeout(tope), corta.signal]) });
+    const r = await fetch(LLM + "/v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(alTexto ? { ...body, stream: true } : body), signal: AbortSignal.any([AbortSignal.timeout(tope), corta.signal, ...(señal ? [señal] : [])]) });
     if (!r.ok) throw new Error("el modelo respondió " + r.status);
     if (!alTexto) { const t = (await r.json()).choices[0].message.content; tardanzas = 0; return t; }
     let t = "", resto = ""; const d = new TextDecoder();
     for await (const c of r.body) {
       const l = (resto + d.decode(c, { stream: true })).split("\n"); resto = l.pop(); let mas = "";
-      for (const x of l) if (x.startsWith("data: {")) { const j = JSON.parse(x.slice(6)); if (j.error) throw new Error("el modelo falló"); mas += j.choices?.[0]?.delta?.content || ""; }
+      for (const x of l) if (x.startsWith("data: {")) { const j = JSON.parse(x.slice(6)); if (j.error) throw new Error("el modelo falló"); mas += j.choices?.[0]?.delta?.content || ""; if (j.timings) alFin?.(j.timings); }
       if (mas) { t += mas; if (mas.includes("\n")) alTexto(t); }
     }
     tardanzas = 0; return t;
@@ -85,7 +88,20 @@ const reanimar = (por) => { console.error("reinicio el modelo:", por); proceso?.
   }
 })();
 let line = Promise.resolve(), waiting = 0; // el modelo atiende de uno en uno
-const queued = (job) => { waiting++; const r = line.then(job); line = r.catch(() => {}).then(() => { waiting--; }); return r; };
+/** La red de IA usa el modelo solo en los ratos libres: si alguien le escribe a un personaje, suelta lo que estaba haciendo y lo retoma después. */
+let deLaRed = null, ultimoChat = 0;
+async function ratos(job, urgente = false) {
+  if (waiting || deLaRed || state.phase !== "listo" || Date.now() - ultimoChat < (urgente ? 8000 : 150000)) return null;
+  const c = (deLaRed = new AbortController()), r = line.then(() => job(c.signal)); line = r.catch(() => {});
+  try { return await r; } catch (e) { throw c.signal.aborted ? new Error("cedió") : e; } finally { deLaRed = null; }
+}
+async function pensar(messages, grammar, tope, señal, temperature = 0.95) {
+  const t = Date.now(); let n = {}; const texto = await llm({ messages, max_tokens: tope, temperature, top_p: 0.95, top_k: 64, min_p: 0.05, cache_prompt: true, id_slot: 1, chat_template_kwargs: { enable_thinking: false }, grammar }, () => {}, 180000, señal, (x) => (n = x));
+  return { texto, leidos: n.prompt_n || 0, escritos: n.predicted_n || 0, ms: Date.now() - t };
+}
+/** Alguien va a platicar: la red suelta el modelo. La app lo avisa al abrir un chat, para que esté libre cuando mande el mensaje. */
+const cede = () => { ultimoChat = Date.now(); deLaRed?.abort(); };
+const queued = (job) => { waiting++; cede(); const r = line.then(job); line = r.catch(() => {}).then(() => { waiting--; }); return r; };
 
 // ---------------------------------------------------------------- API
 class Bad extends Error { constructor(code, text) { super(text); this.code = code; } }
@@ -131,10 +147,11 @@ function pasar(b) {
 }
 /** Nada de lo que llega se usa sin revisar: solo rol, texto y fecha. */
 function chatFrom(b) {
-  const now = Date.now(), ch = M.characters.find((c) => c.slug === b.personaje);
+  const now = Date.now(), ch = M.characters.find((c) => c.slug === b.personaje) || red?.personaje(b.personaje);
   if (!ch) throw new Bad(404, "ese personaje no existe");
   const messages = list(b.mensajes, 1000).map((m) => { if (m?.role !== "user" && m?.role !== "character") throw new Bad(400, "petición no válida"); return { role: m.role, text: str(m.text, 1200), at: when(m.at, now), visto: str(m.visto ?? "", 1500).trim(), menores: m.menores === true, sexual: m.sexual === true }; });
   const memories = list(b.recuerdos ?? [], 300).map((m) => ({ text: str(m?.text, 300), at: when(m.at, now), tipo: m.tipo === "resumen" ? "resumen" : "dato", stable: m.stable === true }));
+  if (ch.deLaRed) memories.push(...red.deLaPersona(ch.slug)); // lo que se dijeron en público; al revés nunca: lo privado no llega a la red
   const evitar = list(b.evitar ?? [], 8).map((t) => str(t, 40).trim()).filter(Boolean), tarea = typeof b.tarea === "string" && Object.hasOwn(TAREAS, b.tarea) ? TAREAS[b.tarea] : null;
   return { ch, chat: { messages, memories, userName: str(b.nombre ?? "", 40), siente: DE_ANIMO.has(b.siente?.e) ? { e: b.siente.e, a: when(b.siente.a, now) } : null, pausa: b.pausa === true, animo: nivel(b.animo, ANIMO), trato: nivel(b.trato, TRATO), evitar, tarea } };
 }
@@ -155,14 +172,14 @@ async function contestar(b, who, alBurbuja = null) {
   if (!last.length) throw new Bad(400, "no hay mensaje que contestar");
   if (last.some((t) => M.inspectInput(t).block)) throw new Bad(422, "ese contenido no está permitido");
   ready();
-  chat.intimo = b.clave !== undefined && (await clave(b.clave));
+  chat.intimo = !ch.deLaRed && b.clave !== undefined && (await clave(b.clave));
   return salida(await fair(who, () => queued(() => P.reply(ch, chat, { llm, vec, alBurbuja }))));
 }
 const routes = {
   /** Con la clave, este teléfono pasa a ser el dueño y el anterior deja de serlo. */
   "/v1/entrar": async (b, who) => { const h = huella(b); if (!h) throw new Bad(400, "petición no válida"); const si = await fair(who, () => clave(b.clave, "fuera")); if (si && !ABIERTO) mudar(h); return { valida: si }; },
   /** Espera hasta 20 s a que el modelo encienda. */
-  "/v1/estado": async () => { for (let i = 0; i < 40 && state.phase !== "listo"; i++) await sleep(500); return { fase: state.phase }; },
+  "/v1/estado": async () => { cede(); for (let i = 0; i < 40 && state.phase !== "listo"; i++) await sleep(500); return { fase: state.phase }; },
   "/v1/preparar": async (b, who) => { const { ch, chat } = chatFrom(b); ready(); await fair(who, () => queued(() => P.warm(ch, chat, { llm, vec }))); return {}; },
   "/v1/responder": contestar,
   /** Igual que «responder», pero cada mensaje llega en cuanto está escrito y revisado. */
@@ -203,6 +220,11 @@ const routes = {
   /** Lo importante de una etapa de la plática. */
   "/v1/resumir": async (b, who) => { const { ch, chat } = chatFrom(b); ready(); return { puntos: await fair(who, () => queued(() => M.resumir(ch, chat.messages.slice(-160), llm))) }; },
 };
+/** La red vive aparte: si su base falla o la versión de Node no la trae, los personajes de siempre siguen contestando. */
+let red = null;
+if (process.env.RED !== "0") try { red = require(path.join(__dirname, "red.cjs")).crearRed({ casa: process.env.RED_CASA || CASA || fs.mkdtempSync(path.join(os.tmpdir(), "red-")), M, pensar, ratos, vec, poblar: +process.env.POBLACION || 1500 }); } catch (e) { console.error("la red de IA no encendió:", e.message); }
+const RED = ["feed", "hilo", "perfil", "gente", "grupos", "grupo", "unirse", "seguir", "gustar", "publicar", "comentar", "borrar", "reportar", "novedades", "panel", "mando"];
+for (const x of RED) { const url = "/v1/red/" + x; routes[url] = async (b) => { if (!red) throw new Bad(503, "La red de IA no está encendida."); try { return await red.rutas[url](b); } catch (e) { throw e.code >= 400 && e.code < 500 ? new Bad(e.code, e.message) : e; } }; }
 const FILES = { "/": ["index.html", "text/html"], "/index.html": ["index.html", "text/html"], "/estilo.css": ["estilo.css", "text/css"], "/datos.js": ["datos.js", "text/javascript"], "/motor.js": ["motor.js", "text/javascript"], "/app.js": ["app.js", "text/javascript"], "/cifrado.js": ["cifrado.js", "text/javascript"], "/pq.js": ["pq.js", "text/javascript"], "/viejo.js": ["viejo.js", "text/javascript"] };
 /** Una petición alterada no se abre, y una grabada no se puede repetir. */
 const used = new Set();
@@ -261,4 +283,4 @@ server.requestTimeout = 0;
 if (SOCKET) fs.rmSync(SOCKET, { force: true });
 server.listen(PORT, () => { if (SOCKET) fs.chmodSync(SOCKET, 0o600); console.log("escuchando"); });
 start();
-process.on("SIGTERM", () => process.exit(0));
+process.on("SIGTERM", () => { try { red?.apagar(); } catch { /* ya estaba cerrada */ } process.exit(0); });
