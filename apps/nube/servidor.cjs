@@ -10,7 +10,7 @@ const X = globalThis.Cifrado, ME = X.servidor(fs.readFileSync(process.env.LLAVE,
 const hay = (f) => (f && fs.existsSync(f) ? f : null);
 // Sin VISTA todo funciona, menos ver fotos. El modelo grande entiende mucho mejor, pero pide 16 GB de memoria; si no cabe o sale lento, se usa el chico.
 const CHICO = { nombre: "chico", modelo: process.env.MODELO, vista: hay(process.env.VISTA) }, GRANDE = { nombre: "grande", modelo: hay(process.env.MODELO_GRANDE), vista: hay(process.env.VISTA_GRANDE) };
-const LENTO = (+process.env.LENTO || 30) * 1000; // un turno normal del modelo grande no debe pasar de esto
+const LENTO = (+process.env.LENTO || 20) * 1000; // el primer mensaje del modelo grande no debe tardar más que esto
 let cual = GRANDE.modelo && os.totalmem() > 15e9 ? GRANDE : CHICO, probado = cual === CHICO;
 
 // ---------------------------------------------------------------- modelo
@@ -42,9 +42,9 @@ async function start() {
 let caidas = 0;
 /** Un turno de verdad con el modelo grande. La primera vuelta trae el modelo del disco y no cuenta. */
 async function medir() {
-  const ch = M.characters[0], now = Date.now(), dice = (t) => ({ messages: [{ role: "user", text: "ya llegué", at: now - 9e4 }, { role: "character", text: "por fin, ya te extrañaba", at: now - 8e4 }, { role: "user", text: t, at: now }], memories: [], userName: "" }); let t = 0;
-  for (const m of ["hola", "hoy me fue bien mal en el trabajo", "mi jefe me gritó enfrente de todos"]) { t = Date.now(); await P.reply(ch, dice(m), { llm: (b) => llm(b, null, 600000), vec }); t = Date.now() - t; }
-  console.log("un turno normal tarda", (t / 1000).toFixed(1), "s"); probado = true; if (t > LENTO) throw Object.assign(new Error("lento"), { lento: true });
+  const ch = M.characters[0], now = Date.now(), dice = (t) => ({ messages: [{ role: "user", text: "ya llegué", at: now - 9e4 }, { role: "character", text: "por fin, ya te extrañaba", at: now - 8e4 }, { role: "user", text: t, at: now }], memories: [], userName: "" }); let t = 0, todo = 0;
+  for (const m of ["hola", "hoy me fue bien mal en el trabajo", "mi jefe me gritó enfrente de todos"]) { const a = Date.now(); let uno = 0; await P.reply(ch, dice(m), { llm: (b, al) => llm(b, al, 600000), vec, alBurbuja: () => { uno ||= Date.now() - a; } }); t = uno; todo = Date.now() - a; }
+  console.log("el primer mensaje tarda", (t / 1000).toFixed(1), "s y la respuesta completa", (todo / 1000).toFixed(1), "s"); probado = true; if (t > LENTO) throw Object.assign(new Error("lento"), { lento: true });
 }
 /** `alTexto` recibe lo que va escribiendo; si lanza, el modelo deja de escribir. */
 const llm = async (body, alTexto = null, tope = 180000) => {
@@ -201,7 +201,7 @@ const routes = {
     return v;
   },
   /** Lo importante de una etapa de la plática. */
-  "/v1/resumir": async (b, who) => { const { ch, chat } = chatFrom(b); ready(); return { puntos: await fair(who, () => queued(() => M.resumir(ch, chat.messages.slice(-60), llm))) }; },
+  "/v1/resumir": async (b, who) => { const { ch, chat } = chatFrom(b); ready(); return { puntos: await fair(who, () => queued(() => M.resumir(ch, chat.messages.slice(-160), llm))) }; },
 };
 const FILES = { "/": ["index.html", "text/html"], "/index.html": ["index.html", "text/html"], "/estilo.css": ["estilo.css", "text/css"], "/datos.js": ["datos.js", "text/javascript"], "/motor.js": ["motor.js", "text/javascript"], "/app.js": ["app.js", "text/javascript"], "/cifrado.js": ["cifrado.js", "text/javascript"], "/pq.js": ["pq.js", "text/javascript"], "/viejo.js": ["viejo.js", "text/javascript"] };
 /** Una petición alterada no se abre, y una grabada no se puede repetir. */

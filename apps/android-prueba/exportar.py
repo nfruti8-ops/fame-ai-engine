@@ -46,7 +46,7 @@ def character(slug: str) -> dict:
     cfg = effective(p, CharacterSettings())
     return {
         "slug": slug, "name": p.name, "age": p.age, "city": p.city, "occupation": p.occupation, "bio": p.bio, "timezone": p.timezone,
-        "emoji": cfg["emoji"], "informality": cfg["informality"], "max_bubbles": cfg["max_bubbles"], "texting": p.voice.texting.model_dump(),
+        "emoji": cfg["emoji"], "informality": cfg["informality"], "min_bubbles": p.voice.min_bubbles, "max_bubbles": cfg["max_bubbles"], "texting": p.voice.texting.model_dump(),
         "system": system_prompt(p, cfg), "examples": [b for e in p.voice.examples for b in e.bubbles],
         "schedule": [b.model_dump(mode="json") for b in p.schedule],
         "grammar": to_gbnf(wire_schema(cfg["max_bubbles"])),

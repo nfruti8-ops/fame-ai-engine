@@ -46,7 +46,7 @@ class CharacterSettings(Model):
     informality: float | None = U
     humor: float | None = U
     length: Literal["short", "medium", "long"] | None = None
-    max_bubbles: int | None = Field(None, ge=1, le=4)
+    max_bubbles: int | None = Field(None, ge=1, le=7)
     initiative: float | None = U
     extra_interests: list[str] = Field(default=[], max_length=6)
     narrative_note: str = Field("", max_length=280)
