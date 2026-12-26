@@ -31,7 +31,9 @@ done
 # La app lee este archivo de la rama «conexion». Solo lleva la dirección y las llaves PÚBLICAS.
 json="{\"v\":2,\"url\":\"$url\",${publica#*,}"
 git fetch -q origin conexion 2>/dev/null || true
-if [ "$(git show FETCH_HEAD:conexion.json 2>/dev/null || true)" != "$json" ]; then
+actual=$(git show FETCH_HEAD:conexion.json 2>/dev/null || true)
+if [[ "$actual" == *'"url":"http://'* ]]; then echo "La app ya usa tu servidor siempre encendido. Este no hace falta: puedes detenerlo."; exit 0; fi
+if [ "$actual" != "$json" ]; then
   arbol=$(printf '100644 blob %s\tconexion.json\n' "$(printf '%s\n' "$json" | git hash-object -w --stdin)" | git mktree)
   c=$(git -c user.name="FAME servidor" -c user.email="servidor@fame.invalid" commit-tree "$arbol" -m "Dirección actual del servidor de prueba")
   git push -q --force origin "$c:refs/heads/conexion" || { echo "GitHub no permitió publicar la dirección. Mándale a Claude una captura de esta pantalla."; exit 1; }

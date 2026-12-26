@@ -25,7 +25,7 @@ services:
     environment: {SOCKET: /enlace/motor.sock, PORT: "8085"}
     pids_limit: 40
     mem_limit: 128m
-    ports: ["127.0.0.1:8085:8085"]
+    ports: ["${ABRIR:-127.0.0.1}:8085:8085"]
     volumes: ["enlace:/enlace"]
 volumes:
   enlace: {driver_opts: {type: tmpfs, device: tmpfs, o: "uid=${UID_:?},gid=${GID_:?},mode=0700"}}
