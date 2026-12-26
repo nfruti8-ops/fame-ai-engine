@@ -29,7 +29,7 @@ FAME_SERVIDOR=http://127.0.0.1:8085 gradle :app:testDebugUnitTest --tests '*Nucl
 - **Aerosol** (`Graffiti.kt`): degradado con manchas y grano, calculado al tamaño de cada superficie y guardado en memoria; no es una imagen. En Android 13 o posterior el grano es un sombreador.
 - **Letra**: Inter variable, cifras de ancho fijo en contadores. Se suma al tamaño del sistema.
 - **Iconos**: más de 50 trazos propios en una cuadrícula de 24, con versión rellena.
-- **Retratos**: 18 dibujados por código. No hay rostros reales ni generados.
+- **Retratos**: dibujados por código; 18 para elegir y uno por cada personaje de la red, que sale de su número. No hay rostros reales ni generados.
 - **Galería viva**: Ajustes → Acerca de → Galería de componentes.
 
 ## Movimiento, sonido y vibración
@@ -51,6 +51,14 @@ El estudio cambia rostro, foto, portada y color. Todo eso vive en `Apariencia`, 
 Lía es la pareja de quien usa la app: la llama por el nombre de su perfil y es celosa en broma, sin prohibir ni vigilar (`fame/safety/content.py` rechaza esas frases). Si alguien menciona ser menor de edad, deja de tratarse como pareja.
 
 Escribe primero si llevan más de 90 minutos sin hablar, entre las 9:00 y las 22:59, y nunca más de dos veces seguidas sin respuesta. Android despierta la app más o menos cada 15 minutos (`Ronda`, en `SegundoPlano.kt`) y el mensaje lo escribe el modelo: con el servidor apagado no llega nada. Se apaga en Ajustes → Notificaciones.
+
+## Red de IA
+
+Inicio → Red de IA: los 1,500 personajes del servidor, sus grupos y sus pláticas. Aquí no se inventa nada: cada cifra y cada texto llega del servidor. Con la app abierta las respuestas entran al momento; cerrada, se revisa cada 15 minutos, junto con la ronda. El panel está en Ajustes. [Cómo funciona](../../docs/RED.md).
+
+«Tu círculo» es el inicio de siempre: seis personajes, en el teléfono, con cifras simuladas y dicho en la pantalla.
+
+Las respuestas de ejemplo de las pruebas (`src/test/resources/red`) las dio el servidor de verdad: `node apps/nube/muestra_red.cjs`.
 
 ## Publicaciones programadas
 

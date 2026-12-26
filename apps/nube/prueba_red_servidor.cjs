@@ -37,7 +37,7 @@ const PARTES = {
     const m = (l) => l.reduce((a, b) => a + b, 0) / l.length; console.log("      primer mensaje:", JSON.stringify(tiempos, (_, v) => (typeof v === "number" ? +seg(v) : v)));
     ok(m(tiempos.con) < m(tiempos.sin) + 2500, `Lía empieza a contestar en ${seg(m(tiempos.sin))} s con la red en pausa y en ${seg(m(tiempos.con))} s si la red estaba escribiendo`);
   },
-  async privado() { const a = Date.now(), r = await chat("ia0007", "hola, ¿a qué te dedicas?"); ok(r.s === 200 && r.j.burbujas.length > 0, `alguien de la red contesta en privado en ${seg(Date.now() - a)} s: «${r.j?.burbujas.join(" / ")}»`); },
+  async privado() { while ((await post("/v1/estado", {})).j?.fase !== "listo") await espera(500); const a = Date.now(), r = await chat("ia0007", "hola, ¿a qué te dedicas?"); ok(r.s === 200 && r.j.burbujas.length > 0, `alguien de la red contesta en privado en ${seg(Date.now() - a)} s: «${r.j?.burbujas.join(" / ")}»`); },
   async sigue() { const p = (await red("panel")).j; console.log(JSON.stringify({ personajes: p.poblacion.total, publicaciones: p.actividad.publicaciones, comentarios: p.actividad.comentarios, relaciones: p.actividad.relaciones, hechos: p.maquina.hechos, ram: p.maquina.ram_mb, segundos: p.maquina.segundos, estado: p.estado })); },
 };
 (async () => { K = await X.sesion(await (await fetch(URL_ + "/conexion.json")).json()); await PARTES[PARTE](); if (PARTE !== "sigue") console.log(bad ? `\n${bad} FALLARON` : "\nTODO BIEN"); process.exit(bad ? 1 : 0); })().catch((e) => { console.error(e); process.exit(1); });
