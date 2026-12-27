@@ -40,3 +40,6 @@ if __name__ == "__main__":
     probar(2, "tristeza")
     probar(1, "molestia")
     probar(2, "calma", True, "Sí, te escucho.")
+    # Estas se trababan con los puntos suspensivos delante y perdían 4.5 s antes de fallar.
+    for t in ("qué padre", "qué bueno", "qué onda", "cuéntame", "pobrecito", "no"):
+        probar(1, "curiosidad", texto=t)

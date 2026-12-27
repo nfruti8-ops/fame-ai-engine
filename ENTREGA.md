@@ -21,6 +21,8 @@ El ZIP contiene el proyecto completo para revisión y despliegue. La app instala
 - **Tiempos reales.** En Voz aparece cuánto tardó en empezar a contestar la última vez. El registro del servidor guarda solo los tiempos.
 - **Audios largos.** «Cuéntame algo por audio» o «mándame un audio de tu día» da una sola nota con una historia corrida de 5 a 7 oraciones, que se graba mientras se escribe. Los 30 más recientes se guardan en el teléfono.
 - **Escribe por su cuenta.** Hasta 8 veces al día, a partir de una hora de silencio y dentro del horario elegido. Se agregaron dos motivos: lo que hará mañana y algo que le da curiosidad. Después de dos mensajes sin respuesta espera. A veces lo cuenta en un audio.
+- **Frases cortas que se perdían.** «Qué padre», «qué onda», «cuéntame» y otras parecidas trababan el motor de voz: tardaba 4.5 s y no salía nada. Ahora salen en 0.5 a 1.6 s. Si una palabra corta sale mochada, se repite la toma. La voz y su sonido son los mismos.
+- **Sin atorarse.** Si el modelo repite lo mismo o se habla a sí mismo entre paréntesis, se queda solo lo que iba antes.
 - **Llama de la nada.** Hasta dos veces al día, de 10 de la mañana a 10 de la noche, con cuatro horas o más entre una y otra. Lo primero que dice es para qué llamó. Si no se contestan dos seguidas, deja de intentarlo. No llama con el chat silenciado, en pausa, a media plática ni cerca de una crisis.
 
 La red de personajes de IA no frena las llamadas: usa otro espacio del modelo, se detiene al abrir un chat y espera dos minutos y medio después del último mensaje.
@@ -29,13 +31,13 @@ Medido en la máquina de prueba de 4 núcleos, con el modelo grande y la clave a
 
 | | Antes (3.5) | Ahora (3.6) |
 |---|---|---|
-| Texto de la primera frase, con el modo íntimo activo | 9.1 s, con una plática de 6 mensajes | 1.5 a 1.7 s, con 120 mensajes |
-| Primer audio listo | no se midió | 2.4 a 3.5 s |
+| Texto de la primera frase, con el modo íntimo activo | 9.1 s, con una plática de 6 mensajes | 1.3 a 1.8 s, con 120 mensajes |
+| Primer audio listo | no se midió | 2.0 a 3.5 s |
 | Lo mismo, si la plática va en plan íntimo | no se midió | 3.4 a 5.8 s |
 | Letras que se releen al contestar, con 300 mensajes | 818 en promedio, hasta 1,971 | 126 en promedio, hasta 608 |
-| Duración de un audio pedido | hasta 10 s | 40 a 50 s, y tarda alrededor de un minuto en llegar |
+| Duración de un audio pedido | hasta 10 s | 40 a 54 s, y tarda de 1 a 2 minutos en llegar |
 
-Con el servidor recién encendido, la primera respuesta tardó unos 20 s: el modelo tiene que leer la ficha completa. La app lo pide al abrir el chat, para que ya esté hecho cuando se llame. Los tiempos no cuentan la red móvil. Son de pocas repeticiones, y en un servidor de 2 núcleos serán más altos.
+La primera respuesta de una llamada tarda más, porque el modelo tiene que leer la plática completa: de 13 a 15 s en las pruebas, hablando a los 4 s de llamar. Para acortarlo, el servidor lee al encender la ficha del último personaje (guarda solo quién es y si iba el modo íntimo) y la app pide leer la plática al abrir el chat. Los tiempos no cuentan la red móvil. Son de pocas repeticiones, y en un servidor de 2 núcleos serán más altos.
 
 ## Revisión y publicación como 3.5
 
