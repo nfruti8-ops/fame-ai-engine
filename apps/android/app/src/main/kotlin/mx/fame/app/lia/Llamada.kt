@@ -6,6 +6,8 @@ import android.media.AudioTrack
 import android.media.PlaybackParams
 import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -46,6 +48,8 @@ class HablaLia(
     private val corriente: Corriente? = null,
     /** Cuántas veces se pide una frase. Si no sale, se queda por escrito: nunca se cambia por otra voz. */
     private val intentos: Int = 2,
+    /** En una llamada: la voz llega por pedazos conforme se hace, y se empieza a oír sin esperar la frase completa. */
+    private val seguir: (suspend (String, Int, String, Boolean, (ByteArray) -> Unit) -> Unit)? = null,
     /** La frase que se oye, y si se quedó sin audio. */
     private val alSonar: (String, Boolean) -> Unit
 ) : Habla {
@@ -63,7 +67,11 @@ class HablaLia(
     private var generacion = 0
 
     /** [entera]: la oración completa, en su último pedazo; así se guarda lo que de verdad se oyó. */
-    internal class Toma(val frase: String, val pcm: ByteArray?, val turno: Int, val entera: String? = frase)
+    internal class Toma(val frase: String, val pcm: ByteArray?, val turno: Int, val entera: String? = frase, val trozo: Corriente.Trozo? = null) {
+        val hay get() = pcm != null || trozo != null
+        /** «Hola, amor.» se acaba en menos de 1.6 s. Si apenas va llegando, se calcula por sus letras. */
+        val cortita get() = if (trozo != null) frase.length < 24 else pcm != null && pcm.size < 76_800
+    }
     internal class Suena(val toma: Toma, val trozo: Corriente.Trozo?)
 
     /** La llamada empieza: el fondo suena desde ahora y hasta colgar. */
@@ -71,39 +79,50 @@ class HablaLia(
     /** Pega la frase a lo que ya está sonando. */
     internal fun encolar(toma: Toma, velocidad: Float): Suena {
         val c = corriente
-        if (c == null || toma.pcm == null || toma.turno != generacion) return Suena(toma, null)
+        if (c == null || !toma.hay || toma.turno != generacion) return Suena(toma, null)
         c.ritmo = ritmo ?: velocidad.coerceIn(.85f, 1.15f)
-        return Suena(toma, c.poner(toma.pcm))
+        return Suena(toma, toma.trozo?.let(c::poner) ?: c.poner(toma.pcm!!))
     }
     /** Espera a que se oiga completa. Falso si se interrumpió. Una frase que no salió se lee en la pantalla y la plática sigue. */
     internal suspend fun oir(s: Suena, velocidad: Float): Boolean {
-        if (s.toma.pcm == null) { if (s.toma.turno != generacion) return false; alSonar(s.toma.frase, true); delay((s.toma.frase.length * 45L).coerceIn(900L, 4_000L)); return s.toma.turno == generacion }
-        val t = s.trozo ?: return reproducir(s.toma, velocidad)
+        if (!s.toma.hay) { if (s.toma.turno != generacion) return false; alSonar(s.toma.frase, true); delay((s.toma.frase.length * 45L).coerceIn(900L, 4_000L)); return s.toma.turno == generacion }
+        val t = s.trozo ?: return s.toma.trozo == null && reproducir(s.toma, velocidad)
         if (!t.empezo.await()) return false
         alSonar(s.toma.frase, false)
         return t.fin.await() && s.toma.turno == generacion
     }
+    internal fun callada() = corriente?.callada != false
     /** Lo último que se escribió todavía se está oyendo: si el micrófono se abre antes, la escucha a ella. */
     internal suspend fun colita() { if (corriente != null) delay(Corriente.COLITA) }
 
     internal suspend fun preparar(frase: String, emocion: String, entera: String? = frase): Toma {
         val turno = generacion
-        var pcm: ByteArray? = null
+        var pcm: ByteArray? = null; var trozo: Corriente.Trozo? = null
         for (i in 1..intentos) {
-            pcm = try {
-                pedir(frase, perfil, emocion, volumen < .5f)
+            try {
+                if (seguir != null && corriente != null) trozo = porPedazos(frase, emocion, corriente, seguir) else pcm = pedir(frase, perfil, emocion, volumen < .5f)
             } catch (e: CancellationException) { throw e }
-              catch (e: Fallo) { if (e.codigo in listOf(403, 422)) throw e else null }
-              catch (_: Exception) { null }
+              catch (e: Fallo) { if (e.codigo in listOf(403, 422)) throw e }
+              catch (_: Exception) { }
             currentCoroutineContext().ensureActive()
-            if (pcm != null || i == intentos) break
+            if (pcm != null || trozo != null || i == intentos) break
             delay(300L * i)
         }
-        return Toma(frase, pcm, turno, entera)
+        return Toma(frase, pcm, turno, entera, trozo)
+    }
+    /** Vuelve con lo primero que llega; lo demás se le va pegando aunque ya se esté oyendo. Si se corta a medias, se dice hasta ahí. Lanza si no llegó nada. */
+    private suspend fun porPedazos(frase: String, emocion: String, c: Corriente, seguir: suspend (String, Int, String, Boolean, (ByteArray) -> Unit) -> Unit): Corriente.Trozo? {
+        val t = c.nuevo(frase.length); val llego = CompletableDeferred<Boolean>()
+        CoroutineScope(currentCoroutineContext()).launch {
+            try { seguir(frase, perfil, emocion, volumen < .5f) { c.agregar(t, it); llego.complete(true) } }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { llego.completeExceptionally(e) }
+            finally { c.cerrar(t); llego.complete(false) }
+        }
+        return t.takeIf { llego.await() }
     }
 
     /** Falso si se interrumpió o si no hay audio que poner. */
-    internal suspend fun reproducir(toma: Toma, velocidad: Float): Boolean =
+    internal suspend fun reproducir(toma: Toma, velocidad: Float): Boolean = if (toma.trozo != null) oir(encolar(toma, velocidad), velocidad) else
         toma.pcm != null && toma.turno == generacion && sonar(toma.pcm, toma.frase, velocidad) && toma.turno == generacion
 
     /** Un «a ver…» ya hecho, mientras llega la respuesta. */

@@ -37,6 +37,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     private val servidor = Servidor(donde, { vida.conexion }, { c -> alcance.launch { if (vida.conexion != c) cambiar { it.copy(conexion = c) } } }, { vida.pase })
     /** Quien hace el audio de una frase: siempre la voz de Lía, en el servidor. Las pruebas ponen una de mentira. */
     internal var hacerVoz: suspend (String, Int, String, Boolean, String, String, Int) -> ByteArray = servidor::audio
+    internal var seguirVoz: suspend (String, Int, String, Boolean, String, Int, (ByteArray) -> Unit) -> Unit = servidor::audioSeguido
     val red = Red(servidor::red, alcance) { vida.perfil.nombre }
     var llaves = Llaves(servidor::llaves, servidor::conexion)
     /** El servidor es privado y atiende a otro teléfono. Se arregla con la clave. */
@@ -378,8 +379,8 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         espera?.cancel()
         espera = alcance.launch { delay(45_000); if (vida.entrante?.token == entrada.token) perdida(entrada); resolver(entrada.token, false) }
         pararNota()
-        leerAntes(id)
         saludo = prepararSaludo(id, dice)
+        leerAntes(id)
         alTimbrar(entrada)
         return true
     }
@@ -415,7 +416,12 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     fun leerAntes(id: String, llamada: Boolean = true) {
         if (leyendo?.isActive == true && leyendoLlamada == llamada || !motor.existe(id) || chat(id).esGrupo) return
         leyendoLlamada = llamada
-        leyendo = alcance.launch { val c = chat(id); intentar { servidor.adelantar(id, vida.perfil.nombre, c.recuerdos, if (llamada || c.llamada.isNotEmpty()) historialLia(c) else turnos(c, id), contexto(c), llamada) } }
+        leyendo = alcance.launch { val c = chat(id); intentar { servidor.adelantar(id, vida.perfil.nombre, c.recuerdos, porLeer(id, llamada), contexto(c), llamada) } }
+    }
+    /** Si ella marcó, lo primero que va a decir ya cuenta: si faltara, al contestarle habría que leer otra vez todo lo que sigue. */
+    internal fun porLeer(id: String, llamada: Boolean): List<Servidor.Turno> {
+        val c = chat(id); if (!llamada) return if (c.llamada.isEmpty()) turnos(c, id) else historialLia(c)
+        return historialLia(c) + saludo?.takeIf { it.de == id }?.textos.orEmpty().map { Servidor.Turno("character", it, System.currentTimeMillis()) }
     }
     private var leyendoLlamada = false
     private val leido = HashMap<String, Long>()
@@ -425,9 +431,12 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         leido[id] = t; leerAntes(id, false)
     }
 
-    fun vozEnVivo(id: String = "mia", alSonar: (String, Boolean) -> Unit) = HablaLia({ t, v, e, bajo ->
-        saludo?.takeIf { it.de == id && it.perfil == v }?.audios?.get(t)?.await() ?: hacerVoz(t, v, e, bajo, id, "", EN_LLAMADA) // el fondo lo pone la llamada, parejo de principio a fin
-    }, Corriente(), alSonar = alSonar)
+    fun vozEnVivo(id: String = "mia", alSonar: (String, Boolean) -> Unit) = enVivo(id, Corriente(), alSonar)
+    internal fun enVivo(id: String, corriente: Corriente, alSonar: (String, Boolean) -> Unit): HablaLia {
+        suspend fun saludada(t: String, v: Int) = saludo?.takeIf { it.de == id && it.perfil == v }?.audios?.get(t)?.await()
+        return HablaLia({ t, v, e, bajo -> saludada(t, v) ?: hacerVoz(t, v, e, bajo, id, "", EN_LLAMADA) }, corriente, // el fondo lo pone la llamada, parejo de principio a fin
+            seguir = { t, v, e, bajo, alPedazo -> saludada(t, v)?.let(alPedazo) ?: seguirVoz(t, v, e, bajo, id, EN_LLAMADA, alPedazo) }, alSonar = alSonar)
+    }
 
     private var lectura: Pair<Job, HablaLia>? = null
     /** Lee en voz alta, con la voz de Lía. Si ya estaba leyendo, empieza con lo nuevo. */
@@ -612,7 +621,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
                 val primera = listas.receiveCatching().also { it.exceptionOrNull()?.let { e -> throw e } }.getOrNull()
                 if (primera != null) {
                     // «Hola, amor.» se acaba en un segundo: si la que sigue ya casi está, salen juntas y no queda un hueco justo al empezar.
-                    val segunda = if ((primera.pcm?.size ?: CORTITA) < CORTITA) kotlinx.coroutines.selects.select<kotlinx.coroutines.channels.ChannelResult<HablaLia.Toma>?> { listas.onReceiveCatching { it }; onTimeout(900) { null } } else null
+                    val segunda = if (primera.cortita) kotlinx.coroutines.selects.select<kotlinx.coroutines.channels.ChannelResult<HablaLia.Toma>?> { listas.onReceiveCatching { it }; onTimeout(900) { null } } else null
                     alEmpezar(); fila.send(voz.encolar(primera, a.velocidad))
                     segunda?.also { it.exceptionOrNull()?.let { e -> throw e } }?.getOrNull()?.let { fila.send(voz.encolar(it, a.velocidad)) }
                     for (t in listas) fila.send(voz.encolar(t, a.velocidad))
@@ -623,7 +632,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         var oyo = false; var mudas = 0
         for (s in fila) {
             if (!voz.oir(s, a.velocidad)) alFallar()
-            if (s.toma.pcm != null) oyo = true else if (++mudas >= 2 && !oyo) alFallar() // no es una frase suelta: su voz no contesta
+            if (s.toma.hay) oyo = true else if (++mudas >= 2 && !oyo) alFallar() // no es una frase suelta: su voz no contesta
             val dicho = s.toma.entera ?: continue
             cambiarChat(id) { it.copy(llamada = (it.llamada + Mensaje(nuevoId(), id, dicho, System.currentTimeMillis())).takeLast(LARGA)) }
         }
@@ -1127,8 +1136,6 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     companion object {
         /** Lo más que se guarda de una llamada. */
         private const val LARGA = 300
-        /** Una frase de menos de 1.6 s, en bytes. */
-        private const val CORTITA = 76_800
         /** Cuántos mensajes viejos se quedan fuera para mandar como mucho [tope]. */
         fun sobran(n: Int, tope: Int) = if (n <= tope) 0 else (n - tope + 13) / 14 * 14
         const val SILENCIO = 60 * 60_000L

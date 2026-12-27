@@ -120,6 +120,30 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
         }
     }
 
+    /**
+     * La misma voz, por pedazos conforme se hace: se puede empezar a oír sin esperar la frase completa. Cada renglón viene cifrado y atado a su lugar.
+     * Un servidor de antes de la 3.8.4 la manda completa, en un solo renglón. Al cancelar se suelta la conexión y el servidor deja de hacerla.
+     */
+    suspend fun audioSeguido(texto: String, voz: Int, siente: String, suave: Boolean, personaje: String = "mia", espera: Int = 20_000, alPedazo: (ByteArray) -> Unit) {
+        val ruta = "/v1/decir"; var n = 0; var total = 0
+        val cuerpo = buildJsonObject { put("pase", pase()); put("personaje", personaje); put("texto", texto); put("ambiente", ""); put("voz", voz); put("siente", siente); put("suave", suave); put("seguido", true) }
+        val (url, ses) = enlace(); val p = withContext(Dispatchers.IO) { ses.pedir(cuerpo.toString(), ruta) }
+        fun pedazo(j: JsonObject) = java.util.Base64.getDecoder().decode(j.getValue("pcm").jsonPrimitive.content).let { total += it.size; require(it.size % 2 == 0 && total <= 720_000); alPedazo(it) }
+        val c = withContext(Dispatchers.IO) { mandar(url + ruta, p.datos, espera) }
+        try {
+            val estado = recibir(c) { c.responseCode }; if (estado != 200) throw Fallo("Voz no disponible", estado)
+            val r = c.inputStream.bufferedReader()
+            while (true) {
+                val l = recibir(c) { r.readLine() } ?: throw IOException("incompleto")
+                val j = Motor.JSON.parseToJsonElement(try { ses.leer(l, ruta, "${p.id}|$n") } catch (e: java.security.GeneralSecurityException) { if (n > 0) throw e; ses.leer(l, ruta, p.id) }).jsonObject; n++
+                if ("pcm" in j) pedazo(j) else { val fin = abrir(j); if ("pcm" in fin) pedazo(fin); if (total < 4800) throw Fallo("Voz no disponible", 503); return }
+            }
+        } finally { if (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == true) withContext(Dispatchers.IO) { c.disconnect() } }
+    }
+    private fun mandar(url: String, datos: String, espera: Int) = (URL(url).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 15_000; readTimeout = espera; instanceFollowRedirects = false; requestMethod = "POST"; doOutput = true; setRequestProperty("Content-Type", "text/plain"); outputStream.use { it.write(datos.toByteArray()) }
+    }
+
     /** Libera el turno aun si el servidor tarda en cerrar una lectura tras interrumpir. */
     private suspend fun <T> recibir(c: HttpURLConnection, leer: () -> T): T = suspendCancellableCoroutine { espera ->
         espera.invokeOnCancellation { Dispatchers.IO.dispatch(espera.context) { c.disconnect() } }
@@ -138,7 +162,7 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
         val t = JsonObject(cuerpo + ("pase" to JsonPrimitive(pase()))).toString()
         try {
             val (url, ses) = enlace(); val p = withContext(Dispatchers.IO) { ses.pedir(t, ruta) }
-            val c = withContext(Dispatchers.IO) { (URL(url + ruta).openConnection() as HttpURLConnection).apply { connectTimeout = 15_000; readTimeout = 280_000; instanceFollowRedirects = false; requestMethod = "POST"; doOutput = true; setRequestProperty("Content-Type", "text/plain"); outputStream.use { it.write(p.datos.toByteArray()) } } }
+            val c = withContext(Dispatchers.IO) { mandar(url + ruta, p.datos, 280_000) }
             try {
                 val estado = recibir(c) { c.responseCode }
                 if (estado == 404) { sinCharla = true; return null }; if (estado != 200) return null

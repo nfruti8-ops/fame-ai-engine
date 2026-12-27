@@ -113,7 +113,9 @@ class LlamadaTest {
             assertEquals(2, f.historialLia(f.chat("luna")).size)
             assertTrue(f.historialLia(f.chat("mia")).isEmpty())
             f.enviar("mia", "llámame")
+            assertTrue("lo que va a decir al contestar ya se lee", f.porLeer("mia", true).last().let { it.rol == "character" && it.texto.startsWith("Hola") } && f.porLeer("mia", false).none { it.rol == "character" })
             assertNull(f.resolver(f.vida.entrante!!.token, false))
+            assertTrue("si no contesta, no cuenta como dicho", f.porLeer("mia", true).none { it.rol == "character" })
             assertNull(f.vida.entrante)
             assertEquals(1, f.vida.sinContestar) // rechazarla cuenta como no contestada
             f.enviar("mia", "márcame"); assertEquals(0, f.vida.sinContestar); assertEquals("mia", f.resolver(f.vida.entrante!!.token, true)); assertEquals(0, f.vida.sinContestar)
