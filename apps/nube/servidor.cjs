@@ -1,6 +1,6 @@
 // API de FAME prueba. Ejecuta el modelo en privado (127.0.0.1) y solo atiende mensajes cifrados para su llave pública.
 // Los chats viven en el teléfono y aquí no se guardan ni se registran. Solo atiende al teléfono dueño (ver «dueño»).
-// Lo único que se guarda es la red de IA (red.cjs): lo que publican los personajes y lo que la persona decide publicar ahí.
+// Lo único que se guarda es la red de IA (red.cjs): lo que publican los personajes y lo que la persona decide publicar ahí; y con qué personaje se habló al último («ultima»), sin nada de la plática.
 "use strict";
 const http = require("http"), os = require("os"), fs = require("fs"), path = require("path"), crypto = require("crypto"), { spawn } = require("child_process");
 const WWW = process.env.WWW || path.join(__dirname, "www");
@@ -32,7 +32,7 @@ async function start() {
       try {
         for (;;) { if (await Promise.race([fetch(LLM + "/health").then((r) => r.ok, () => false), dead])) break; await Promise.race([sleep(300), dead]); }
         if (!probado) await Promise.race([medir(), dead]);
-        state.phase = "listo"; console.log("modelo listo:", cual.nombre);
+        state.phase = "listo"; console.log("modelo listo:", cual.nombre); repasar();
         await dead;
       } catch (e) { p.kill("SIGKILL"); await dead.catch(() => {}); if (!e.lento) console.error(tail); throw e; } // hasta que suelte el puerto
     } catch (e) {
@@ -43,6 +43,15 @@ async function start() {
   }
 }
 let caidas = 0;
+/** Recién encendido, el modelo tarda en leer la ficha del personaje. Se lee desde antes la de la última plática: solo se guarda quién es y si iba el modo íntimo. */
+const ULTIMA = process.env.CASA && path.join(process.env.CASA, "ultima"); let ultima = "";
+function anotar(ch, intimo) { const t = `${ch.slug} ${intimo ? 1 : 0}`; if (!ULTIMA || ch.deLaRed || t === ultima) return; ultima = t; fs.writeFile(ULTIMA, t, { mode: 0o600 }, () => {}); }
+async function repasar() {
+  try {
+    const [slug, intimo] = fs.readFileSync(ULTIMA, "utf8").split(" "), ch = M.characters.find((c) => c.slug === slug), a = Date.now(); if (!ch) return;
+    await queued(() => P.warm(ch, { messages: [], memories: [], userName: "", intimo: intimo === "1" }, { llm, vec })); console.log("ficha leída en", ((Date.now() - a) / 1000).toFixed(1), "s");
+  } catch {} // sin nadie anotado no hay qué leer
+}
 /** Un turno de verdad con el modelo grande. La primera vuelta trae el modelo del disco y no cuenta. */
 async function medir() {
   const ch = M.characters[0], now = Date.now(), dice = (t) => ({ messages: [{ role: "user", text: "ya llegué", at: now - 9e4 }, { role: "character", text: "por fin, ya te extrañaba", at: now - 8e4 }, { role: "user", text: t, at: now }], memories: [], userName: "" }); let t = 0, todo = 0;
@@ -176,7 +185,7 @@ async function contestar(b, who, alBurbuja = null, señal = null) {
   ready();
   chat.llamada = b.llamada === true; chat.quien = huella(b) || who;
   chat.intimo = !ch.deLaRed && b.clave !== undefined && (await clave(b.clave));
-  const pidio = Date.now(); let empezo = 0, primera = 0, leyo = null; const sale = alBurbuja; if (sale) alBurbuja = (...x) => { primera ||= Date.now(); return sale(...x); };
+  anotar(ch, chat.intimo); const pidio = Date.now(); let empezo = 0, primera = 0, leyo = null; const sale = alBurbuja; if (sale) alBurbuja = (...x) => { primera ||= Date.now(); return sale(...x); };
   const generar = señal ? (body, alTexto) => llm(body, alTexto, 180000, señal, (x) => (leyo ||= x)) : llm;
   const r = await fair(who, () => queued(() => { if (señal?.aborted) throw new Error("colgó"); empezo = Date.now(); return P.reply(ch, chat, { llm: generar, vec, alBurbuja }); }), chat.llamada);
   if (chat.llamada && primera) console.log("llamada: primera frase en", ((primera - pidio) / 1000).toFixed(1), "s; esperó", ((empezo - pidio) / 1000).toFixed(1), "s, leyó", leyo?.prompt_n ?? "?", "en", ((leyo?.prompt_ms || 0) / 1000).toFixed(1), "s"); // solo tiempos

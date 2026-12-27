@@ -34,6 +34,8 @@ const final = (b) => b.messages.at(-1).content, INT = { intimo: true };
     const oye = async (l) => final(await P.arma(lia, chat(l, T), now)), tibio = guion("siento: calma\n"); await P.warm(lia, chat([u("qué onda"), c("todo bien")], T), { llm: tibio }, now);
     const leido = final(tibio.vistos[0]), luego = await oye([u("qué onda"), c("todo bien"), u("ah, sale")]); ok(leido.endsWith("[MENSAJES DE LA OTRA PERSONA]\n") && luego === leido + "ah, sale", "lo leído por adelantado sirve completo para el turno que sigue");
     const minuto = final(await P.arma(lia, chat([u("qué onda"), c("todo bien"), u("ah, sale")], T), now + 60000)); let k = 0; while (minuto[k] === leido[k]) k++; ok(k > leido.length * 0.6, "si cambia el minuto no se relee todo");
+    { const ficha = async (x) => { const g = guion("> a\n"); await P.warm(lia, { messages: [], memories: [], userName: "", ...x }, { llm: g }, now); return g.vistos[0].messages[0].content; }, real = async (x) => (await P.arma(lia, chat([u("qué onda"), c("todo bien"), u("sale")], x), now)).messages[0].content;
+      ok((await ficha({ intimo: true })) === (await real({ ...T, ...INT })) && (await ficha({})) === (await real(T)) && (await real(T)) !== (await real({ ...T, ...INT })), "la ficha que se lee al encender es la misma de la llamada"); }
     // una llamada larga sobre una plática larga: en cada turno solo se lee lo nuevo
     const larga = []; for (let i = 0; i < 160; i++) larga.push(i % 4 ? c(`cosa ${i}`, 9 - i / 40) : u(`dato ${i}`, 9 - i / 40));
     const charla = chat(larga, { ...T, quien: "a", memories: [{ text: "su perro se llama Max", at: now, tipo: "dato", stable: true }] }), plano = (b) => b.messages.map((m) => m.content).join("\n"), relee = []; let previo = "", t = now;
