@@ -161,12 +161,14 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
     }
 
     /** true si el servidor contesta y el modelo está listo. */
+    /** La versión del servidor. Vacía si es de antes de que la dijera; null si no contestó. */
+    suspend fun version(): String? = try { pedir("/v1/estado", buildJsonObject {}).let { it["version"]?.jsonPrimitive?.content ?: "" } } catch (e: Fallo) { null }
     suspend fun vivo() = runCatching { pedir("/v1/estado", buildJsonObject {})["fase"]?.jsonPrimitive?.content == "listo" }.getOrElse { if ((it as? Fallo)?.codigo == 403) throw it; false }
 
     class Turno(val rol: String, val texto: String, val a: Long, val vio: Mirada? = null)
 
     /** Cómo anda el personaje y cómo quieres que te trate. El servidor revisa cada valor. */
-    class Contexto(val animo: Map<String, Int> = emptyMap(), val trato: Map<String, Int> = emptyMap(), val evitar: List<String> = emptyList(), val clave: String = "", val tarea: String? = null, val motivo: String? = null, val plan: String = "", val siente: Sentir? = null, val pausa: Boolean = false, /** La llamada para después: cuándo, «sin hora» o «cancelada». */ val cita: String? = null, /** Que lo cuente en una nota de voz larga. */ val audio: Boolean = false)
+    class Contexto(val animo: Map<String, Int> = emptyMap(), val trato: Map<String, Int> = emptyMap(), val evitar: List<String> = emptyList(), val clave: String = "", val tarea: String? = null, val motivo: String? = null, val plan: String = "", val siente: Sentir? = null, val pausa: Boolean = false, /** La llamada para después: cuándo, «sin hora» o «cancelada». */ val cita: String? = null, /** Que lo cuente en una nota de voz larga. */ val audio: Boolean = false, /** Le da gusto en lo que le pide. */ val complaciente: Boolean = false)
 
     /** Lo que dijo y cómo quedó: qué sintió y si lo íntimo está en pausa (null si el servidor todavía es el anterior). */
     class Respuesta(val burbujas: List<String>, val siente: String? = null, val pausa: Boolean? = null)
@@ -202,7 +204,7 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
         if (x.evitar.isNotEmpty()) putJsonArray("evitar") { x.evitar.take(8).forEach { add(it.take(40)) } }
         if (x.clave.isNotEmpty()) put("clave", x.clave)
         x.siente?.let { putJsonObject("siente") { put("e", it.e); put("a", it.a) } }; if (x.pausa) put("pausa", true)
-        if (x.audio) put("audio", true); x.cita?.let { put("cita", it) }; x.tarea?.let { put("tarea", it) }; x.motivo?.let { put("motivo", it); put("plan", x.plan.take(300)) }
+        if (x.audio) put("audio", true); if (x.complaciente) put("complace", true); x.cita?.let { put("cita", it) }; x.tarea?.let { put("tarea", it) }; x.motivo?.let { put("motivo", it); put("plan", x.plan.take(300)) }
     }
 
     /** Por teléfono: el servidor va leyendo la plática mientras la persona habla. Si falla no pasa nada, solo contesta más tarde. */

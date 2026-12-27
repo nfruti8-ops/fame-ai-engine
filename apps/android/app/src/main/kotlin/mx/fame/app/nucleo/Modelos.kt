@@ -192,6 +192,8 @@ data class Trato(
     val lenguaje: Int = 1,
     val evitar: List<String> = emptyList(),
     val animoActivo: Boolean = true,
+    /** Hace lo que le pides sin negarse ni poner pretextos. */
+    val complaciente: Boolean = false,
 )
 
 /** Cuándo y de qué te puede escribir sin que le hables. */

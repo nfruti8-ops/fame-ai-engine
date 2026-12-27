@@ -94,12 +94,13 @@ class LlamadaTest {
         assertFalse(Llamadas.ofrece("¿Te marco ahora?"))
         assertFalse(Llamadas.ofrece("No te voy a llamar"))
         val c = Chat("mia", listOf("mia"))
-        val t = "Voy a la tienda a comprar algo"
+        val t = "Voy a la tienda a comprar algo de cenar porque en la casa ya no hay nada de nada"
         val a = AjustesDeVoz(vozLia = 2)
         val n = Llamadas.nota(c, t, "alegría", a, 500, false)!!
         assertEquals("calle", n.ambiente)
         assertEquals(2, n.perfil)
         assertNull(Llamadas.nota(c, t, "alegría", a.copy(notas = false), 500, false))
+        listOf("te cuento algo", "voy a la tienda por pan", "no sabes lo que me pasó hoy").forEach { assertNull("nunca un audio de dos segundos: $it", Llamadas.nota(c, it, "alegría", a, 500, true)) }
         assertNull(Llamadas.nota(c.copy(nombre = "Grupo"), t, "alegría", a, 500, true))
         assertNull(Llamadas.nota(c.copy(mensajes = listOf(Mensaje("x", "mia", t, 1, nota = n))), t, "calma", a, 10, true))
     }
@@ -185,8 +186,11 @@ class LlamadaTest {
     }
 
     @Test fun audiosLargos() {
-        listOf("cuéntame algo por audio", "Mándame un audio de tu día", "dímelo en nota de voz", "quiero un audio tuyo", "Grábame un audio contándome qué te vas a poner mañana", "¿me mandas un audio?").forEach { assertTrue(it, Llamadas.pideAudio(it)) }
-        listOf("te mando un audio al rato", "no me mandes audios", "¿escuchaste mi audio?", "se me descompuso el audio del coche", "cuéntame algo", "ya oí el audio, quiero dormir").forEach { assertFalse(it, Llamadas.pideAudio(it)) }
+        listOf("cuéntame algo por audio", "Mándame un audio de tu día", "dímelo en nota de voz", "quiero un audio tuyo", "Grábame un audio contándome qué te vas a poner mañana", "¿me mandas un audio?",
+            "Mandame un audio cuéntame que hiciste hoy", "mandame audio", "Mándame el audio de lo que hiciste", "un audio porfa", "audio amor", "quiero escuchar tu voz", "déjame oírte", "cuéntame tu día con tu voz").forEach { assertTrue(it, Llamadas.pideAudio(it)) }
+        listOf("más largo", "ese estuvo muy corto", "mándame otro", "uno de un minuto", "duró muy poco").forEach { assertTrue(it, Llamadas.pideAudio(it, true)); assertFalse("sin audio antes: $it", Llamadas.pideAudio(it)) }
+        listOf("no, así está bien", "mándame otro mensaje", "jajaja qué risa").forEach { assertFalse(it, Llamadas.pideAudio(it, true)) }
+        listOf("te mando un audio al rato", "no me mandes audios", "¿escuchaste mi audio?", "se me descompuso el audio del coche", "cuéntame algo", "ya oí el audio, quiero dormir", "no me mandes el audio", "¿oíste mi voz?").forEach { assertFalse(it, Llamadas.pideAudio(it)) }
     }
 
     @Test fun unRelatoRespiraEnLasComas() {

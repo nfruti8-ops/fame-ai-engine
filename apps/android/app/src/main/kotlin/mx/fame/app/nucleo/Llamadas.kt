@@ -44,7 +44,16 @@ object Llamadas {
     private val porAudio = Regex("""\b(?:audio|audios|audito|audiito|nota de voz|notita de voz|mensaje de voz)\b""")
     private val quiereOir = Regex("""\b(?:manda(?:me|melo|s)?|mandar(?:me|melo)?|mandes|envia(?:me|melo)?|graba(?:me|melo)?|cuenta(?:me|melo)?|contar(?:me)?|cuentes|platica(?:me)?|dime(?:lo)?|haz(?:me)?|pasa(?:me)?|quiero|quisiera|echa(?:me|te)?|contesta(?:me)?|explica(?:me)?|otro)\b""")
     private val mioElAudio = Regex("""\b(?:no (?:me )?(?:mandes|manda|envies|quiero|grabes)|te (?:mando|mande|envio|envie|grabo|grabe)|(?:mi|tu|ese|este|el) audio|(?:oiste|escuchaste|oi|escuche))\b""")
-    fun pideAudio(t: String): Boolean { val x = plano(t); return x.length <= 300 && porAudio.containsMatchIn(x) && quiereOir.containsMatchIn(x) && !mioElAudio.containsMatchIn(x) }
+    private val directo = Regex("""(?<!no )(?<!no me )\b(?:manda|envia|graba|pasa|echa|haz)(?:me|te)? (?:el|tu|ese|este) (?:audio|audito|nota de voz)\b""")
+    private val soloAudio = Regex("""(?:(?:un|otro|por|en|ahora|ay|y|con) )*(?:audio|audito|nota de voz)(?: (?:porfa|por favor|amor|mi amor|bebe|plis|largo|mas|si|va))*""")
+    private val suVoz = Regex("""\b(?:quiero|quisiera|dejame|necesito|extrano|se me antoja) (?:oir|oirte|escuchar|escucharte)(?: tu voz)?$|\b(?:cuenta|di|platica|explica)(?:me|melo)\b.*\bcon tu voz\b""")
+    private val pideMas = Regex("""\b(?:mas larg[oa]s?|muy cort[oa]s?|cortit[oa]s?|dur[oae]n? (?:muy )?(?:poco|poquito|mas)|(?:solo|nomas|de) \d+ (?:segundos|minutos?)|un minuto|(?:manda|graba|echa)(?:me|te)? otro)\b""")
+    /** [trasAudio]: hace poco le mandó uno, así que «más largo» o «mándame otro» también hablan de eso. */
+    fun pideAudio(t: String, trasAudio: Boolean = false): Boolean {
+        val x = plano(t).trim(' ', '.', ',', '!', '?', '¡', '¿'); if (x.length > 300) return false
+        return directo.containsMatchIn(x) || soloAudio.matches(x) || suVoz.containsMatchIn(x) || (trasAudio && pideMas.containsMatchIn(x) && !Regex("""\b(?:no|foto|video|mensajes?)\b""").containsMatchIn(x)) ||
+            (porAudio.containsMatchIn(x) && quiereOir.containsMatchIn(x) && !mioElAudio.containsMatchIn(x))
+    }
 
     /** Un relato en pedazos que la voz puede decir de una vez. Una oración larga respira en una coma, o en un espacio si no hay. */
     fun tomas(t: String): List<String> = t.trim().split(Regex("(?<=[.!?…])\\s+")).flatMap { oracion ->
@@ -111,8 +120,9 @@ object Llamadas {
     fun ambiente(t: String): String =
         if (Regex("""\b(carro|transporte|manejando|calle|taxi|bus|camion|tienda|trafico|metro|coche|auto)\b""").containsMatchIn(plano(t))) "calle" else "movimiento"
 
+    /** Una frase suelta en voz. Nunca una cortita: un audio de dos segundos parece falla. */
     fun nota(c: Chat, texto: String, emocion: String, a: AjustesDeVoz, ahora: Long, iniciativa: Boolean): NotaVoz? {
-        if (!a.notas || c.esGrupo || texto.length !in 15..138 || "http" in texto || ofrece(texto)) return null
+        if (!a.notas || c.esGrupo || texto.length !in 60..138 || "http" in texto || ofrece(texto)) return null
         if (c.mensajes.takeLast(5).any { it.nota != null && ahora - it.a < 600_000 }) return null
         val historia = Regex("""\b(te (voy a contar|cuento|tengo que contar|mando un audio)|voy a (ir|la tienda)|no sabes lo que|fijate que|mira lo que|me paso algo)\b""").containsMatchIn(plano(texto))
         if (!historia && !iniciativa && texto.hashCode().mod(6) != 0) return null

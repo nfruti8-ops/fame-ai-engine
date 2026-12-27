@@ -46,7 +46,7 @@ private fun Nucleo() {
     Hoja("LÍA CORE", "El estado de cada parte, en este momento") {
         Grupo("Cómo es contigo") {
             Renglon("Conversación", nota = when { f.ajeno -> "Tu servidor no reconoce esta app. Toca para entrar con tu clave"; vivo == null -> "Comprobando"; vivo == true -> "Encendida, solo para este teléfono"; else -> "El servidor está descansando" }, icono = Ico.CHAT, alTocar = { if (f.ajeno) capas.pedirEntrada() else nav.ir(Ruta.Charla(p.slug)) })
-            Renglon("Cómo te trata", nota = "Celos, coqueteo, límites" + if (v.clave.isNotEmpty()) " · modo íntimo activado" else "", icono = Ico.CORAZON, alTocar = ir("trato"))
+            Renglon("Cómo te trata", nota = (if (k.complaciente) "Complaciente" else "Celos, coqueteo, límites") + if (v.clave.isNotEmpty()) " · modo íntimo activado" else "", icono = Ico.CORAZON, alTocar = ir("trato"))
             Renglon("Ánimo", nota = if (!k.animoActivo) "Apagado" else "Ahora: ${Emociones.enPalabras(c.animo ?: Animo(), k.celos, t)}", icono = Ico.CARA, alTocar = ir("animo"))
             Renglon("Memoria", nota = if (c.recuerdos.size == 1) "1 recuerdo" else "${c.recuerdos.size} recuerdos", icono = Ico.CHISPA, alTocar = { nav.ir(Ruta.Recuerdos(p.slug)) })
             Renglon("Escribe primero", nota = when { !v.ajustes.escribePrimero -> "Apagado"; t < i.pausa -> "En pausa hasta ${horaODia(i.pausa, t).lowercase()}"; else -> "Hasta ${i.alDia} al día, de ${i.desde}:00 a ${i.hasta}:00" }, icono = Ico.CAMPANA, alTocar = ir("iniciativa"))
@@ -70,6 +70,8 @@ private fun PantallaTrato() {
     @Composable fun Nivel(t: String, v: Int, op: List<Pair<Int, String>>, alElegir: (Int) -> Unit) = Caja { Texto(t, estilo = Letra.fuerte); LetraHasta(1.05f) { Segmentos(op, v, alElegir = alElegir) } }
     val tres = listOf(0 to "Poco", 1 to "Normal", 2 to "Mucho")
     Hoja("Cómo te trata", "Se nota desde el siguiente mensaje") {
+        Grupo { RenglonInterruptor("Complaciente", k.complaciente, "Hace lo que le pides, sin decirte que no ni poner pretextos", Ico.CORAZON) { v -> pon { it.copy(complaciente = v) } } }
+        Nota("También deja de lado los celos y los reclamos. No cambia los límites de FAME, y si algo no se puede hacer por aquí te lo dice en vez de fingir.")
         Grupo("Su forma de ser") {
             Nivel("Celos", k.celos, listOf(0 to "Nada", 1 to "Poquitos", 2 to "Normal", 3 to "Muchos")) { v -> pon { it.copy(celos = v) } }
             Nivel("Coqueteo", k.coqueteo, tres) { v -> pon { it.copy(coqueteo = v) } }

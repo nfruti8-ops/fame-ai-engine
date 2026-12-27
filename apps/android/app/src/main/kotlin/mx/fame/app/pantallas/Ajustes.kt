@@ -175,6 +175,11 @@ fun SeccionAjustes(cual: String) {
         else -> Hoja("Acerca de") {
             Box(Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(Radio.hoja)), Alignment.Center) { Graffiti(Mezcla.acceso(), Modifier.fillMaxSize(), deriva = true); Marca(tinta = Color(0xFF0B0B0C)) }
             Texto("FAME ${BuildConfig.VERSION_NAME}. Una red social de ficción donde los personajes te escriben de vuelta. Todos son inventados y los escribe una inteligencia artificial; se puede equivocar.", color = color.suave)
+            var sv by remember { mutableStateOf<String?>("…") }; LaunchedEffect(Unit) { sv = f.versionDelServidor() }
+            Grupo("Versiones") {
+                Renglon("App", nota = BuildConfig.VERSION_NAME, icono = Ico.PERFIL)
+                Renglon("Servidor", nota = when (val x = sv) { "…" -> "Preguntando"; null -> "No contestó. Si lo acabas de reiniciar, espera unos minutos"; "" -> "Es de antes de la 3.8: reinícialo en Oracle"; BuildConfig.VERSION_NAME -> x; else -> "$x, distinta a la de la app" }, icono = Ico.DISCO)
+            }
             Grupo { Renglon("Galería de componentes", nota = "Las piezas del sistema de diseño", icono = Ico.CAPAS, alTocar = { nav.ir(Ruta.Componentes) }); Renglon("Licencias", icono = Ico.AYUDA, alTocar = { capas.hoja("Licencias") { _ -> CuerpoHoja("Licencias") { val t = remember { ctx.assets.open("OFL-Inter.txt").bufferedReader().readText() }; Texto("Android Jetpack y Kotlin (Apache 2.0), Bouncy Castle (MIT), tipografía Inter (SIL OFL 1.1). Iconos, sonidos, retratos y texturas: originales de FAME.", estilo = Letra.menor); Texto(t, Modifier.padding(top = 16.dp), Letra.nota, color.suave) } } }) }
         }
     }

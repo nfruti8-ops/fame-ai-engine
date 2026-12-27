@@ -55,7 +55,6 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     val mirando = mutableStateMapOf<String, Boolean>()
     /** Está grabando un audio largo. */
     val grabando = mutableStateMapOf<String, Boolean>()
-    private val audioPedido = HashSet<String>()
     /** El servidor aún no sabe ver. Se vuelve a intentar a los diez minutos. */
     var sinVista by mutableStateOf(false); private set
     private var sinVistaDesde = 0L
@@ -115,7 +114,6 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
             timbrar(id, true)
             return true
         }
-        if ("crisis" !in r.marcas && citada == null && !chat(id).esGrupo && motor.existe(id) && Llamadas.pideAudio(t) && chat(id).mensajes.none { it.mio && ahora - it.a < 86_400_000 && motor.crisis(it.texto) }) audioPedido += id
         val propone = if (pareja && "crisis" !in r.marcas && citada == null) Planeador.detectar(t, ahora, chat(id).recuerdos)?.takeIf { permiso(it.que) != Permiso.NUNCA } else null
         cambiarChat(id) { c ->
             val nuevos = buildList {
@@ -201,7 +199,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
                         fun cambio() = !c.esGrupo && salieron == 0 && vueltas < 2 && chat(id).mensajes.count { it.mio } != antes
                         if (vueltas > 0) pendientes(c).forEach { mirar(it.fotos) }
                         var tono = c.siente?.e ?: "calma"
-                        val cinta = if (id in audioPedido) Cinta(id) else null
+                        val cinta = if (pideAudio(c)) Cinta(id) else null
                         val contextoChat = if (c.esGrupo || c.llamada.isEmpty()) turnos(c, slug) else historialLia(c, van)
                         val r = servidor.responder(slug, vida.perfil.nombre, c.recuerdos, contextoChat, x = contexto(c, audio = cinta != null),
                             alSentir = { if (it != null) tono = it }, alBurbuja = { t ->
@@ -219,7 +217,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
                         }) { conectando.remove(id); marcar(id, Estado.ENVIADO); escribiendo[id] = slug }
                         escribiendo.remove(id)
                         val otraVez = cambio()
-                        if (cinta != null) { if (otraVez) cinta.tirar() else { audioPedido -= id; entregarAudio(id, slug, cinta, tono) } }
+                        if (cinta != null) { if (otraVez) cinta.tirar() else { entregarAudio(id, slug, cinta, tono); if (cinta.frases.sumOf { it.length } < 220) avisarViejo(id) } }
                         if (!otraVez && !c.esGrupo) {
                             val pidio = id in citaDicha
                             quedar(id, r)
@@ -237,6 +235,22 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
             revisarHitos()
             resumirSiHaceFalta(id)
         }.also { j -> j.invokeOnCompletion { alcance.launch { if (chats[id] != null && fallos[id] == null && pendientes(chat(id)).isNotEmpty()) contestar(id) } } }
+    }
+
+    /** Se lee de lo que falta por contestar, no de una marca aparte: así no se pierde si Android cierra la app a la mitad. Si algo anda mal, se contesta por escrito. */
+    private fun pideAudio(c: Chat): Boolean {
+        if (c.esGrupo || !motor.existe(c.id) || c.id in citaDicha) return false
+        val ahora = System.currentTimeMillis(); val van = pendientes(c); val otros = c.mensajes.filter { !it.esAviso }.dropLast(van.size)
+        if (c.mensajes.takeLast(30).any { it.mio && ahora - it.a < 6 * 3_600_000L && motor.crisis(it.texto) }) return false
+        val tras = otros.takeLast(8).any { it.nota != null && ahora - it.a < 3_600_000 }
+        return van.any { Llamadas.pideAudio(it.texto, tras) }
+    }
+    suspend fun versionDelServidor(): String? = servidor.version()
+    private var dijeViejo = false
+    /** Pidió un audio largo y salió corto porque el servidor es de antes: se dice qué hacer, una sola vez. */
+    private suspend fun avisarViejo(id: String) {
+        if (dijeViejo || servidor.version() != "") return; dijeViejo = true
+        cambiarChat(id) { it.copy(mensajes = it.mensajes + Mensaje(nuevoId(), AVISO, "Tu servidor no se ha actualizado y todavía no hace audios largos. Reinícialo en Oracle y espera unos minutos.", System.currentTimeMillis())) }
     }
 
     /** Un audio largo que se va haciendo por frases mientras el modelo sigue contando. */
@@ -700,7 +714,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         val clave = if (vida.adulto && !c.esGrupo) vida.clave else ""
         if (!esPareja(c.id)) return Servidor.Contexto(evitar = k.evitar, clave = clave, motivo = motivo, plan = plan, siente = if (c.esGrupo) null else c.siente, pausa = c.pausa, cita = citaDicha[c.id].takeIf { motivo == null }, audio = audio)
         val animo = Rasgo.entries.associate { it.clave to if (k.animoActivo || it == Rasgo.CELOS && k.celos == 0) Emociones.nivel(c.animo ?: Animo(), it, k.celos, t) else 1 }.filterValues { it != 1 }
-        return Servidor.Contexto(animo, mapOf("coqueteo" to k.coqueteo, "romance" to k.romance, "sensual" to k.sensual, "lenguaje" to k.lenguaje).filterValues { it != 1 }, k.evitar, clave, propuestas[c.id]?.que?.clave, motivo, plan, c.siente, c.pausa, citaDicha[c.id].takeIf { motivo == null }, audio)
+        return Servidor.Contexto(animo, mapOf("coqueteo" to k.coqueteo, "romance" to k.romance, "sensual" to k.sensual, "lenguaje" to k.lenguaje).filterValues { it != 1 }, k.evitar, clave, propuestas[c.id]?.que?.clave, motivo, plan, c.siente, c.pausa, citaDicha[c.id].takeIf { motivo == null }, audio, k.complaciente)
     }
 
     /** De qué te va a escribir. Un plan tuyo que ya llegó va antes que todo lo demás. */
