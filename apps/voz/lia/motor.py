@@ -177,21 +177,47 @@ def ambiente(pcm, tipo, seed):
     return (np.clip(mezcla, -0.955, 0.955) * 32767).astype("<i2").tobytes()
 
 
+def intentos(texto):
+    """Con puntos suspensivos delante, «qué padre» o «cuéntame» nunca terminan: el modelo se traba. Esas van sin puntos."""
+    corta = len(texto.split()) <= 3
+    normal = "... " + texto + (" ..." if corta else "")
+    if not corta:
+        return [(normal, 23), (normal, 64)]
+    sin = [(texto, 3), ("¡" + texto.lstrip("¡"), 23), (texto, 1)]
+    if re.match(r"[¿¡]*(qu[eé]|cu[eé]ntame)\b", texto, re.I):
+        return sin
+    return [(normal, 23), *sin]
+
+
+def mochada(pcm, texto, sin_puntos):
+    """Una frase corta que dura menos de lo que se tarda en decirla o, sin puntos delante, empieza de golpe: se comió parte."""
+    y = np.frombuffer(pcm, dtype="<i2").astype(float)
+    golpe = sin_puntos and np.sqrt(np.mean(y[: SR // 50] ** 2)) > 0.1 * np.max(np.abs(y))
+    return golpe or len(y) / SR < 0.1 + len(texto) / 20
+
+
 def decir(motor, p, cancel=lambda: False):
     texto = re.sub(r"[^\w\s¿?¡!.,áéíóúüñ:…'-]", " ", p["texto"])
     texto = " ".join(texto.split()).strip()
     if not any(c.isalnum() for c in texto) or len(texto) > 145:
         raise ValueError("texto")
     perfil, temp = estilo(p["voz"], p.get("siente"), p.get("suave"))
-    frase = "... " + texto + (" ..." if len(texto.split()) <= 3 else "")
-    for semilla in (23, 64):
+    corta, mejor = len(texto.split()) <= 3, b""
+    for frase, semilla in intentos(texto):
         try:
             y = motor.synth(frase, perfil, temp, steps=2, seed=semilla, cancel=cancel)
-            if len(y) >= SR * max(0.32, len(texto) / 29):
-                return ambiente(limpiar(y), p.get("ambiente"), sum(map(ord, texto)) + p["voz"])
+            if len(y) < SR * max(0.32, len(texto) / 29):
+                continue
+            pcm = limpiar(y)
         except ValueError:
-            pass
-    raise ValueError("sin toma")
+            continue
+        if not corta or not mochada(pcm, texto, frase[0] != "."):
+            mejor = pcm
+            break
+        mejor = max(mejor, pcm, key=len)
+    if not mejor:
+        raise ValueError("sin toma")
+    return ambiente(mejor, p.get("ambiente"), sum(map(ord, texto)) + p["voz"])
 
 
 class Peticion(socketserver.StreamRequestHandler):
