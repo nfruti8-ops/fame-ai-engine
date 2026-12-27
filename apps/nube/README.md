@@ -26,7 +26,7 @@ Una API pequeña con el modelo adentro para la [APK](../android-prueba/README.md
 
 Cada mensaje puede traer `visto` (lo que devolvió `/v1/ver`), `menores` y `sexual`: el modelo lo lee como contenido de la foto, no como palabras de la persona. `/v1/responder` y `/v1/escribir` aceptan además ánimo, trato, temas a evitar, clave, y `siente` y `pausa` tal como los devolvió la respuesta anterior.
 
-**Un tercer modelo para llamadas.** Con 16 GB de memoria se descarga también Gemma 4 E2B (3.3 GB). Contesta las llamadas porque escribe más rápido de lo que se habla. Mientras ella habla, el grande se congela para no quitarle máquina, y cuando nadie habla va leyendo la llamada por si toca algo delicado.
+**Un tercer modelo para llamadas.** Con 22 GB de memoria o más se descarga también Gemma 4 E2B (3.3 GB); con 16 no cabe junto al grande, y las llamadas las contesta él. Si la memoria se aprieta, se apaga solo. Contesta las llamadas porque escribe más rápido de lo que se habla. Mientras ella habla, el grande se congela para no quitarle máquina, y cuando nadie habla va leyendo la llamada por si toca algo delicado.
 
 **Dos modelos.** Con 16 GB de memoria y 15 GB libres de disco se descarga también Gemma 4 26B-A4B y se usa ese. Al encender se mide un turno: si el primer mensaje pasa de 20 segundos (`LENTO`), se usa el chico. Un tercer modelo de 0.13 GB busca recuerdos por significado; sin él, se buscan por palabras.
 

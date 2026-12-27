@@ -11,15 +11,23 @@ El ZIP contiene el proyecto completo para revisión y despliegue. La app instala
 - En **Voz** elige **Lia voz 1** o **Lia voz 2**. La elección se aplica a los chats individuales. También puedes apagar el ambiente, las notas espontáneas o las llamadas por iniciativa del personaje.
 - En una nota de voz, toca **Reproducir** o **Ver texto**. El audio se prepara en cuanto llega el mensaje. Se conservan hasta 24 tomas en memoria temporal. Si una toma ya salió de la memoria, se genera otra vez al tocarla. Si la síntesis falla, se intenta leer el texto con la voz del teléfono.
 
+## 3.8.1: el servidor dejaba de contestar
+
+- **Qué pasó.** La 3.8 encendía en máquinas de 16 GB el modelo ligero de las llamadas junto al grande. El grande ya ocupa 13.5 GiB, así que no cabían los dos: el sistema soltaba partes del modelo y las volvía a leer del disco sin parar. En el servidor de Oracle ese disco lee a unos 24 MB por segundo, y ningún mensaje se contestaba. No se vio antes de publicar porque el disco de la máquina de prueba es mucho más rápido.
+- **Arreglo, solo en el servidor.** El modelo ligero ya no se baja ni se enciende con menos de 22 GB de memoria. Con más, si la memoria se aprieta, se apaga solo y sigue el grande. La app 3.8 sirve igual.
+- **Qué cambia.** En una máquina de 16 GB las llamadas las contesta el grande: vuelven a tardar 7 a 8 s en empezar y a tener pausas entre frases de hasta 5 s. El sonido continuo de la app, los audios largos y el modo complaciente se quedan.
+- **Comprobado** con 16 GB y el disco limitado a 24 MB/s. Antes, un audio pedido por chat no llegó ni en 80 s y el procesador esperaba al disco el 97 % del tiempo. Ahora: 32 s para un audio de 121 palabras y 13 s para un mensaje. En máquinas de más de 16 GB no se ha probado.
+- Volver atrás: servidor `fbf7000` (3.7).
+
 ## 3.8: llamadas de corrido, audios que sí son largos y modo complaciente
 
 - **Llamadas de corrido.** Antes la llamada usaba el mismo formato del chat: varios mensajitos, cada uno con su propio sonido de fondo que empezaba y se cortaba. Ahora es una sola respuesta hablada, y en la app todo sale por una sola pista: las frases van pegadas y el fondo no se corta hasta colgar (`Corriente.kt`).
-- **Un modelo ligero solo para llamadas** (Gemma 4 E2B, 3.3 GB, Apache 2.0). El grande escribe más lento de lo que ella habla en una máquina de 2 núcleos, y por eso quedaban huecos. El ligero contesta con una ficha corta. Es más rápido, pero entiende menos que el del chat. Se enciende con 16 GB de memoria y 6 GB libres de disco; si no está, las llamadas siguen con el grande. Si el grande escribe más de 11 fichas por segundo, tampoco se usa.
+- **Un modelo ligero solo para llamadas** (Gemma 4 E2B, 3.3 GB, Apache 2.0). El grande escribe más lento de lo que ella habla en una máquina de 2 núcleos, y por eso quedaban huecos. El ligero contesta con una ficha corta. Es más rápido, pero entiende menos que el del chat. Pide 22 GB de memoria (ver 3.8.1) y 6 GB libres de disco; si no está, las llamadas siguen con el grande. Si el grande escribe más de 11 fichas por segundo, tampoco se usa.
 - **Parar sigue siendo parar.** Una crisis, un alto o algo con menores lo contesta el grande, y esos turnos tardan más. En una plática íntima, antes de que ella conteste se pregunta aparte si la otra persona quiere seguir; ante la duda, no sigue. Con 109 formas de decir que no o de titubear no se le pasó ninguna, y con 43 de querer seguir frenó de más en 5 (`node evaluations/platica/quiere.cjs`). La lista es nuestra y algunas reglas se ajustaron con ella, así que puede haber frases que no estén. En lo íntimo empieza a oírse a los 5 a 7.5 s, y la primera vez a los 14 s.
 - **Audios.** Los de dos segundos salían de la app anterior, que convertía en nota una frase suelta. Ya no hace notas tan cortas, y reconoce más formas de pedir un audio.
 - **Complaciente** (Lía → Cómo te trata, apagado de fábrica). Hace lo que le pides sin poner peros. No cambia los límites de FAME: nada gráfico, nada con menores ni a la fuerza, y si pides parar, para. Lo que no puede hacer, como mandar fotos o ir en persona, lo dice.
 - **Versiones a la vista.** «Acerca de» muestra la de la app y la del servidor.
-- **Encendido más corto.** El servidor mide el modelo grande una sola vez y lo recuerda. La primera vez baja 3.3 GB más.
+- **Encendido más corto.** El servidor mide el modelo grande una sola vez y lo recuerda.
 - Volver atrás: servidor `fbf7000`, app `3e5657c`.
 
 Medido con 2 núcleos de un Xeon, la voz real y el historial de una plática de 72 mensajes. El tiempo cuenta desde que se manda lo que dijo la persona hasta que hay voz lista; no incluye el reconocimiento de voz del teléfono ni la red:
@@ -29,7 +37,7 @@ Medido con 2 núcleos de un Xeon, la voz real y el historial de una plática de 
 | Empieza a oírse | 7.0 y 8.1 s | 2.6 a 3.5 s; 7.2 s cuando la primera oración salió larga |
 | Hueco entre frases | 1.6 a 5.4 s | casi siempre ninguno; el mayor, 1.6 s |
 
-No se ha medido en el servidor de Oracle ni en un teléfono.
+Estos tiempos son con el modelo ligero encendido y un disco rápido; no valen para una máquina de 16 GB. No se ha medido en el servidor de Oracle ni en un teléfono.
 
 ## 3.7: llaves para otras apps
 

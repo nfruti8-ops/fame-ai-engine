@@ -20,8 +20,11 @@ const MEDIDO = process.env.CASA && path.join(process.env.CASA, "medido"), MAQUIN
 // ---------------------------------------------------------------- modelo
 const LLAMA = process.env.LLAMA || "/app/llama-server", state = { phase: "encendiendo" };
 let proceso = null, tardanzas = 0; // si el modelo se traba, se cierra y «start» lo vuelve a encender
-/** Para las llamadas: escribe más rápido de lo que ella habla. Solo se usa si el otro no alcanza, y si cabe junto a él en la memoria. */
-const LIGERO = os.totalmem() > 15e9 ? hay(process.env.MODELO_LLAMADA) : undefined, LIG = "http://127.0.0.1:8100"; let ligero = false, escribe = 0;
+/**
+ * Para las llamadas: escribe más rápido de lo que ella habla. Solo se usa si el otro no alcanza, y si cabe junto a él en la memoria.
+ * El grande ocupa 14.5 GB: en una máquina de 16 no caben los dos, y todo el servidor se queda leyendo del disco sin contestar nada.
+ */
+const LIGERO = os.totalmem() > (+process.env.LIGERO_DESDE || 22e9) ? hay(process.env.MODELO_LLAMADA) : undefined, LIG = "http://127.0.0.1:8100"; let ligero = false, escribe = 0;
 if (!probado && MEDIDO) try { const [m, v] = fs.readFileSync(MEDIDO, "utf8").split("\n"); if (m === MAQUINA) { probado = true; escribe = +v || 0; } } catch { /* todavía no se mide */ }
 const deCorrido = () => ligero && !(escribe > 11); // «escribe»: fichas por segundo del modelo de siempre; hablar gasta unas 5, y la voz se lleva buena parte de la máquina
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -58,9 +61,13 @@ async function encenderLigero() {
       "-c", "7168", "-np", "2", "--kv-unified", "--kv-unified-per-slot", "6144", "--no-cache-idle-slots", "-b", "512", "--swa-full", "--reasoning", "off", "--cache-ram", "0", "--no-mmproj", "--no-webui", "--no-slots"], { stdio: "ignore" });
     let vivo = true; const fin = new Promise((ok) => { p.on("error", ok); p.on("exit", ok); }).then(() => (vivo = ligero = false));
     while (vivo && !ligero) { ligero = await fetch(LIG + "/health").then((r) => r.ok, () => false) && vivo; await sleep(300); }
-    if (ligero) { console.log("modelo de llamadas listo"); repasar(true); } await fin; await sleep(10000);
+    if (ligero) { console.log("modelo de llamadas listo"); repasar(true); }
+    for (let mal = 0; vivo; ) { await Promise.race([sleep(5000), fin]); mal = aprieto() > 25 ? mal + 1 : 0; if (vivo && mal >= 2) { ligero = false; p.kill("SIGKILL"); await fin; console.error("no alcanza la memoria: se apaga el modelo de llamadas y contesta el de siempre"); return; } }
+    await sleep(10000);
   }
 }
+/** Qué parte de los últimos 10 segundos estuvo todo detenido esperando memoria. Mejor una llamada con pausas que un servidor que no contesta. */
+const aprieto = () => { try { return +/full avg10=([\d.]+)/.exec(fs.readFileSync("/proc/pressure/memory", "utf8"))[1]; } catch { return 0; } };
 const ULTIMA = process.env.CASA && path.join(process.env.CASA, "ultima"); let ultima = "";
 function anotar(ch, intimo) { const t = `${ch.slug} ${intimo ? 1 : 0}`; if (!ULTIMA || ch.deLaRed || t === ultima) return; ultima = t; fs.writeFile(ULTIMA, t, { mode: 0o600 }, () => {}); }
 async function repasar(porTelefono = false) {
@@ -174,7 +181,7 @@ const list = (v, max) => { if (!Array.isArray(v) || v.length > max) throw new Ba
 const when = (v, now) => (Number.isFinite(v) ? Math.min(v, now) : now);
 const nivel = (o, claves) => { const r = {}; if (o && typeof o === "object") for (const k of claves) if ([0, 1, 2].includes(o[k])) r[k] = o[k]; return r; };
 /** La versión que ve la persona en «Acerca de». Va igual que la de la app. */
-const ENTREGA = "3.8";
+const ENTREGA = "3.8.1";
 const ANIMO = ["carino", "celos", "alegria", "curiosidad", "confianza", "frustracion", "emocion", "energia", "interes"], TRATO = ["coqueteo", "romance", "sensual", "lenguaje"];
 const CITA = /^(?:sin hora|cancelada|(?:hoy|mañana|el [a-záéíóú]{5,9} \d{1,2} de [a-z]{4,10}) a las? \d{1,2}(?::\d{2})? de la (?:madrugada|mañana|tarde|noche))$/;
 const DE_ANIMO = new Set(P.SIENTE), TAREAS = { recordatorio: "que le recuerdes algo", investigar: "que investigues algo", publicar: "programar una publicación", recordar: "que guardes un recuerdo", olvidar: "que olvides algo" };
