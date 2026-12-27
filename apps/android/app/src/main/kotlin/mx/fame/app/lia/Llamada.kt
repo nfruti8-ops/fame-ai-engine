@@ -42,10 +42,13 @@ fun frasesLia(texto: String): List<String> = buildList {
 class HablaLia(
     private val respaldo: Habla?,
     private val pedir: suspend (String, Int, String, Boolean) -> ByteArray,
+    /** En una llamada todo sale por una sola pista; las notas de voz usan una cada una. */
+    private val corriente: Corriente? = null,
     private val alSonar: (String, Boolean) -> Unit
 ) : Habla {
     var siente = "calma"
     var volumen = .8f
+        set(x) { field = x; corriente?.volumen = x }
     var perfil = 1
     /** De 0 a 1, mientras suena. */
     var alAvanzar: (Float) -> Unit = {}
@@ -58,9 +61,32 @@ class HablaLia(
     override suspend fun falta(): String? = null
     override suspend fun voces() = (1..2).map { Habla.Opcion("$it", "Lia voz $it", true) }
 
-    internal data class Toma(val frase: String, val pcm: ByteArray?, val turno: Int)
+    /** [entera]: la oración completa, en su último pedazo; así se guarda lo que de verdad se oyó. */
+    internal class Toma(val frase: String, val pcm: ByteArray?, val turno: Int, val entera: String? = frase)
+    internal class Suena(val toma: Toma, val trozo: Corriente.Trozo?)
+    private var respaldando = false
 
-    internal suspend fun preparar(frase: String, emocion: String): Toma {
+    /** La llamada empieza: el fondo suena desde ahora y hasta colgar. */
+    fun abrirLlamada(fondo: Boolean) { corriente?.fondo = if (fondo) 1f else 0f; corriente?.volumen = volumen; corriente?.encender() }
+    /** Pega la frase a lo que ya está sonando. Si no hay voz del servidor, esa y las que sigan esperan su turno. */
+    internal fun encolar(toma: Toma, velocidad: Float): Suena {
+        val c = corriente
+        if (c == null || toma.pcm == null || respaldando || toma.turno != generacion) { respaldando = true; return Suena(toma, null) }
+        c.ritmo = ritmo ?: velocidad.coerceIn(.85f, 1.15f)
+        return Suena(toma, c.poner(toma.pcm))
+    }
+    /** Espera a que se oiga completa. Falso si se interrumpió. */
+    internal suspend fun oir(s: Suena, voz: String?, velocidad: Float): Boolean {
+        val t = s.trozo ?: return reproducir(s.toma, voz, velocidad)
+        if (!t.empezo.await()) return false
+        alSonar(s.toma.frase, false)
+        return t.fin.await() && s.toma.turno == generacion
+    }
+    /** Lo último que se escribió todavía se está oyendo: si el micrófono se abre antes, la escucha a ella. */
+    internal suspend fun colita() { if (corriente != null) delay(Corriente.COLITA) }
+    internal fun turnoNuevo() { respaldando = false }
+
+    internal suspend fun preparar(frase: String, emocion: String, entera: String? = frase): Toma {
         val turno = generacion
         val pcm = try {
             pedir(frase, perfil, emocion, volumen < .5f)
@@ -68,11 +94,11 @@ class HablaLia(
           catch (e: Fallo) { if (e.codigo in listOf(403, 422)) throw e else null }
           catch (_: Exception) { null }
         currentCoroutineContext().ensureActive()
-        return Toma(frase, pcm, turno)
+        return Toma(frase, pcm, turno, entera)
     }
 
     internal suspend fun reproducir(toma: Toma, voz: String?, velocidad: Float): Boolean {
-        val (frase, pcm, turno) = toma
+        val frase = toma.frase; val pcm = toma.pcm; val turno = toma.turno
         if (turno != generacion) return false
         if (pcm != null && sonar(pcm, frase, velocidad)) return turno == generacion
         if (turno != generacion) return false
@@ -91,7 +117,13 @@ class HablaLia(
         return true
     }
 
-    private suspend fun sonar(pcm: ByteArray, frase: String, velocidad: Float): Boolean = kotlinx.coroutines.coroutineScope {
+    private suspend fun sonar(pcm: ByteArray, frase: String, velocidad: Float): Boolean {
+        val c = corriente ?: return sonarSuelta(pcm, frase, velocidad)
+        c.ritmo = ritmo ?: velocidad.coerceIn(.85f, 1.15f)
+        val t = c.poner(pcm); if (!t.empezo.await()) return false
+        alSonar(frase, false); return t.fin.await()
+    }
+    private suspend fun sonarSuelta(pcm: ByteArray, frase: String, velocidad: Float): Boolean = kotlinx.coroutines.coroutineScope {
         val largo = pcm.size > 720_000 // Android no aparta tanta memoria de un jalón: un audio largo se le va pasando poco a poco
         var pasa: kotlinx.coroutines.Job? = null
         try {
@@ -145,7 +177,8 @@ class HablaLia(
         generacion++
         enPausa = false
         runCatching { pista?.pause() }
+        corriente?.vaciar()
         respaldo?.callar()
     }
-    override fun soltar() = callar()
+    override fun soltar() { callar(); corriente?.apagar() }
 }

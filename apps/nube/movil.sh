@@ -11,7 +11,7 @@ mkdir -p -m 700 "$CASA"  # aquí queda la huella del teléfono dueño
 MODELOS=$(realpath -m "${MODELS_DIR:-../../models}"); HILOS=${HILOS:-$(getconf _NPROCESSORS_ONLN)}; UID_=$(id -u) GID_=$(id -g)
 [ "${1:-}" = llave-nueva ] && rm -f "$LLAVE"
 [ -s "$LLAVE" ] || (umask 077; head -c 96 /dev/urandom | base64 | tr -d '\n' > "$LLAVE")
-echo "1/4  Modelos (hasta 18 GB la primera vez)"; COMPLETO=1 ../../scripts/download_model.sh "$MODELOS"
+echo "1/4  Modelos (hasta 21 GB la primera vez)"; COMPLETO=1 ../../scripts/download_model.sh "$MODELOS"
 echo "2/4  Servidor aislado"; mkdir -p www; cp ../android-prueba/www/* www/
 # La voz de las llamadas (173 MB la primera vez) va aparte: si no se puede instalar, el chat enciende igual y la app usa la voz del teléfono. FAME_VOZ=0 la apaga.
 voz() { python3 ../voz/lia/modelos.py "$MODELOS/voz" && docker compose --profile voz up -d --build --quiet-pull --force-recreate voz; }

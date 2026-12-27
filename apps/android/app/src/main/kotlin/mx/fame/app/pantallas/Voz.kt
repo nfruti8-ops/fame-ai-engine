@@ -120,7 +120,7 @@ fun Llamada(slug: String, entrante: Boolean = false) {
     val falta by produceState<String?>("", viva) {
         value = f.oido?.falta() ?: if (f.oido == null) "La voz no está disponible aquí." else viva.falta()
     }
-    fun parar() { vuelta?.cancel(); vuelta = null; viva.callar(); fase = Fase.QUIETA; dicho = "" }
+    fun parar() { vuelta?.cancel(); vuelta = null; viva.soltar(); fase = Fase.QUIETA; dicho = "" }
     val empezar = conMicrofono {
         val oido = f.oido ?: return@conMicrofono
         problema = null; vuelta?.cancel()
@@ -128,7 +128,7 @@ fun Llamada(slug: String, entrante: Boolean = false) {
             val prioridad = launch {
                 while (isActive) { f.preparar(); delay(95_000) }
             }
-            var silencios = 0
+            var silencios = 0; viva.abrirLlamada(f.vida.ajustes.voz.ambiente)
             try {
                 launch { if (saludar) delay(4_000); f.prepararReacciones() }
                 if (saludar) {
@@ -165,7 +165,7 @@ fun Llamada(slug: String, entrante: Boolean = false) {
               catch (_: Exception) { problema = "No se pudo continuar. Toca para volver a intentarlo." }
               finally {
                 prioridad.cancel(); f.soltarAdivinada()
-                if (isActive) fase = Fase.QUIETA
+                if (isActive) { fase = Fase.QUIETA; viva.soltar() }
             }
         }
     }
