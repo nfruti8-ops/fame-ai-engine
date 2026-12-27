@@ -252,7 +252,9 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         espera?.cancel()
         espera = alcance.launch { delay(45_000); resolver(entrada.token, false) }
         pararNota()
-        preparar()
+        leerAntes(id)
+        val t = saludoPara(id); val v = vida.ajustes.voz
+        saludo = Saludo(id, t, v.vozLia, alcance.async { intentar { servidor.audio(t, v.vozLia, "calma", false, id, if (v.ambiente) Llamadas.ambiente(t) else "") } })
         alTimbrar(entrada)
     }
 
@@ -260,21 +262,36 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         val e = vida.entrante?.takeIf { it.token == token } ?: return null
         cambiar { it.copy(entrante = null) }
         espera?.cancel()
+        if (!contestar) { saludo?.audio?.cancel(); saludo = null }
         alTimbrar(null)
         return e.personaje.takeIf { contestar && vida.adulto && System.currentTimeMillis() < e.vence &&
             motor.existe(it) && it in chats && enLlamada == null }
     }
 
+    /** Mientras suena el timbre queda listo lo primero que dice al contestar. */
+    private class Saludo(val de: String, val texto: String, val perfil: Int, val audio: kotlinx.coroutines.Deferred<ByteArray?>)
+    private var saludo: Saludo? = null
+    private fun saludoPara(id: String): String {
+        val opciones = listOf("Hola, ¿estás ahí?", "Hola, ¿me escuchas bien?", "Hola, ¿cómo estás?")
+        return opciones.filterNot { x -> chat(id).llamada.takeLast(4).any { it.texto == x } }.ifEmpty { opciones }.random()
+    }
+    private suspend fun <T> intentar(hacer: suspend () -> T): T? = try { hacer() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+
+    private var leyendo: Job? = null
+    /** El servidor lee la plática por adelantado, para que al terminar de hablar ya casi solo falte contestar. */
+    fun leerAntes(id: String) {
+        if (leyendo?.isActive == true || !motor.existe(id) || chat(id).esGrupo) return
+        leyendo = alcance.launch { val c = chat(id); intentar { servidor.adelantar(id, vida.perfil.nombre, c.recuerdos, historialLia(c), contexto(c)) } }
+    }
+
     fun vozEnVivo(id: String = "mia", alSonar: (String, Boolean) -> Unit) = HablaLia(habla, { t, v, e, bajo ->
-        servidor.audio(t, v, e, bajo, id, if (vida.ajustes.voz.ambiente) Llamadas.ambiente(t) else "")
+        saludo?.takeIf { it.de == id && it.texto == t && it.perfil == v }?.let { saludo = null; it.audio.await() } ?: servidor.audio(t, v, e, bajo, id, if (vida.ajustes.voz.ambiente) Llamadas.ambiente(t) else "")
     }, alSonar)
 
     suspend fun saludar(id: String, voz: HablaLia) {
         val a = vida.ajustes.voz
         voz.perfil = a.vozLia
-        val c = chat(id)
-        val opciones = listOf("Hola, ¿estás ahí?", "Hola, ¿me escuchas bien?", "Hola, ¿cómo estás?")
-        val saludo = opciones.filterNot { x -> c.llamada.takeLast(4).any { it.texto == x } }.ifEmpty { opciones }.random()
+        val saludo = saludo?.takeIf { it.de == id }?.texto ?: saludoPara(id)
         if (!voz.decir(saludo, a.voz, a.velocidad)) throw Fallo("No pude iniciar el audio.")
         val m = Mensaje(nuevoId(), id, saludo, System.currentTimeMillis())
         cambiarChat(id) { it.copy(llamada = (it.llamada + m).takeLast(60)) }

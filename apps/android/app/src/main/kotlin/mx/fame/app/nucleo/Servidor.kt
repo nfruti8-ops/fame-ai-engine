@@ -187,19 +187,29 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
 
     private fun kotlinx.serialization.json.JsonObjectBuilder.mensajes(l: List<Turno>) = putJsonArray("mensajes") { l.forEach { addJsonObject { put("role", it.rol); put("text", it.texto); put("at", it.a); it.vio?.let { v -> put("visto", v.seVe.take(1_500)); if (v.menores) put("menores", true); if (v.sexual) put("sexual", true) } } } }
 
+    private fun platica(slug: String, nombre: String, recuerdos: List<Recuerdo>, mensajes: List<Turno>, x: Contexto, llamada: Boolean) = buildJsonObject {
+        put("personaje", slug); put("nombre", nombre.take(40)); if (llamada) put("llamada", true)
+        putJsonArray("recuerdos") { recuerdos.takeLast(200).forEach { addJsonObject { put("text", it.text); put("at", it.at); put("stable", it.stable); if (it.tipo == "resumen") put("tipo", "resumen") } } }
+        mensajes(mensajes.takeLast(1000))
+        if (x.animo.isNotEmpty()) putJsonObject("animo") { x.animo.forEach { (k, v) -> put(k, v) } }
+        if (x.trato.isNotEmpty()) putJsonObject("trato") { x.trato.forEach { (k, v) -> put(k, v) } }
+        if (x.evitar.isNotEmpty()) putJsonArray("evitar") { x.evitar.take(8).forEach { add(it.take(40)) } }
+        if (x.clave.isNotEmpty()) put("clave", x.clave)
+        x.siente?.let { putJsonObject("siente") { put("e", it.e); put("a", it.a) } }; if (x.pausa) put("pausa", true)
+        x.tarea?.let { put("tarea", it) }; x.motivo?.let { put("motivo", it); put("plan", x.plan.take(300)) }
+    }
+
+    /** Por teléfono: el servidor va leyendo la plática mientras la persona habla. Si falla no pasa nada, solo contesta más tarde. */
+    suspend fun adelantar(slug: String, nombre: String, recuerdos: List<Recuerdo>, mensajes: List<Turno>, x: Contexto) {
+        if (System.currentTimeMillis() < sinAdelanto) return
+        val r = "/v1/adelantar"; val t = JsonObject(platica(slug, nombre, recuerdos, mensajes, x, true) + ("pase" to JsonPrimitive(pase()))).toString(); val (url, ses) = enlace()
+        withContext(Dispatchers.IO) { if (leer(url + r, ses.pedir(t, r).datos, 60_000).first == 404) sinAdelanto = System.currentTimeMillis() + 600_000 } // un servidor anterior no la tiene
+    }
+    private var sinAdelanto = 0L
+
     /** Respuesta real del modelo. Lanza [Fallo] si no la hay: la app nunca inventa una. */
     suspend fun responder(slug: String, nombre: String, recuerdos: List<Recuerdo>, mensajes: List<Turno>, primero: Boolean = false, x: Contexto = Contexto(), llamada: Boolean = false, alSentir: (String?) -> Unit = {}, alBurbuja: (suspend (String) -> Unit)? = null, alEmpezar: () -> Unit = {}): Respuesta {
-        val cuerpo = buildJsonObject {
-            put("personaje", slug); put("nombre", nombre.take(40)); if (llamada) put("llamada", true)
-            putJsonArray("recuerdos") { recuerdos.takeLast(200).forEach { addJsonObject { put("text", it.text); put("at", it.at); put("stable", it.stable); if (it.tipo == "resumen") put("tipo", "resumen") } } }
-            mensajes(mensajes.takeLast(1000))
-            if (x.animo.isNotEmpty()) putJsonObject("animo") { x.animo.forEach { (k, v) -> put(k, v) } }
-            if (x.trato.isNotEmpty()) putJsonObject("trato") { x.trato.forEach { (k, v) -> put(k, v) } }
-            if (x.evitar.isNotEmpty()) putJsonArray("evitar") { x.evitar.take(8).forEach { add(it.take(40)) } }
-            if (x.clave.isNotEmpty()) put("clave", x.clave)
-            x.siente?.let { putJsonObject("siente") { put("e", it.e); put("a", it.a) } }; if (x.pausa) put("pausa", true)
-            x.tarea?.let { put("tarea", it) }; x.motivo?.let { put("motivo", it); put("plan", x.plan.take(300)) }
-        }
+        val cuerpo = platica(slug, nombre, recuerdos, mensajes, x, llamada)
         fun leer(j: JsonObject) = Respuesta(j.getValue("burbujas").jsonArray.map { it.jsonPrimitive.content }, j["siente"]?.jsonPrimitive?.content, j["pausa"]?.jsonPrimitive?.booleanOrNull)
         if (alBurbuja != null && !primero && !sinCharla) {
             val entregar: suspend (String, String?) -> Unit = { texto, emocion -> alSentir(emocion); alBurbuja(texto) }

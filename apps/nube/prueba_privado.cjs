@@ -19,7 +19,7 @@ const apagar = () => new Promise((r) => { s.on("exit", r); s.kill(); }), pids = 
   const yo = nuevo(), otro = nuevo(), E = "/v1/estado";
   ok((await post(E, {})).estado === 403, "sin pase no entra, aunque aún no haya dueño"); ok((await post(E, { pase: "corto" })).estado === 403, "un pase mal hecho no entra");
   ok((await post(E, { pase: yo })).cuerpo.fase === "listo", "el primer teléfono queda como dueño");
-  for (const r of [E, "/v1/decir", "/v1/preparar", "/v1/responder", "/v1/escribir", "/v1/clave", "/v1/investigar", "/v1/resumir"]) ok((await post(r, { pase: otro, personaje: "mia", mensajes: [] })).estado === 403, "otro teléfono no entra a " + r);
+  for (const r of [E, "/v1/decir", "/v1/preparar", "/v1/adelantar", "/v1/responder", "/v1/escribir", "/v1/clave", "/v1/investigar", "/v1/resumir"]) ok((await post(r, { pase: otro, personaje: "mia", mensajes: [] })).estado === 403, "otro teléfono no entra a " + r);
   const voz = { pase: yo, personaje: "mia", texto: "Hola, ¿cómo va tu día?", voz: 1, siente: "alegría" };
   ok((await post("/v1/decir", { ...voz, voz: 3 })).estado === 400, "perfil inexistente");
   ok((await post("/v1/decir", { ...voz, texto: "x".repeat(146) })).estado === 400, "límite de síntesis");

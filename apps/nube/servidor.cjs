@@ -175,24 +175,37 @@ async function contestar(b, who, alBurbuja = null, señal = null) {
   chat.llamada = b.llamada === true;
   chat.intimo = !ch.deLaRed && b.clave !== undefined && (await clave(b.clave));
   const generar = señal ? (body, alTexto) => llm(body, alTexto, 180000, señal) : llm;
-  return salida(await fair(who, () => queued(() => P.reply(ch, chat, { llm: generar, vec, alBurbuja }))));
+  const r = await fair(who, () => queued(() => P.reply(ch, chat, { llm: generar, vec, alBurbuja })));
+  if (chat.llamada && !waiting && !señal?.aborted) { // mientras se oye lo que dijo, va leyendo para el turno que sigue
+    const now = Date.now(), luego = { ...chat, siente: { e: r.siento, a: now }, pausa: r.pausa, messages: [...chat.messages, ...r.bubbles.map((text) => ({ role: "character", text, at: now, visto: "" }))] };
+    queued(() => P.warm(ch, luego, { llm, vec })).catch(() => {});
+  }
+  return salida(r);
 }
+/** «q», «vdd» o «tmb» se escriben así, pero se dicen completas. */
+const hablado = (t) => { const x = M.util.expand(t); return x.length <= 145 ? x : t; };
 const routes = {
   /** Con la clave, este teléfono pasa a ser el dueño y el anterior deja de serlo. */
   "/v1/entrar": async (b, who) => { const h = huella(b); if (!h) throw new Bad(400, "petición no válida"); const si = await fair(who, () => clave(b.clave, "fuera")); if (si && !ABIERTO) mudar(h); return { valida: si }; },
   /** Espera hasta 20 s a que el modelo encienda. */
   "/v1/estado": async () => { cede(); for (let i = 0; i < 40 && state.phase !== "listo"; i++) await sleep(500); return { fase: state.phase }; },
   "/v1/preparar": async (b, who) => { const { ch, chat } = chatFrom(b); ready(); await fair(who, () => queued(() => P.warm(ch, chat, { llm, vec }))); return {}; },
+  /** Por teléfono: lee la plática mientras la otra persona habla. Si el modelo ya está en algo, no hace falta. */
+  "/v1/adelantar": async (b) => {
+    const { ch, chat } = chatFrom(b); if (waiting || state.phase !== "listo") return {};
+    chat.llamada = true; chat.intimo = !ch.deLaRed && b.clave !== undefined && (await clave(b.clave));
+    if (!waiting) await queued(() => P.warm(ch, chat, { llm, vec })); return {};
+  },
   "/v1/responder": contestar,
   /** Igual que «responder», pero cada mensaje llega en cuanto está escrito y revisado. */
   "/v1/charla": contestar,
-  "/v1/decir": async (b) => {
+  "/v1/decir": async (b, who, alBurbuja, señal) => {
     const texto = str(b.texto, 145).trim();
     if (!(M.characters.some(c => c.slug === b.personaje) || red?.personaje(str(b.personaje, 80))) || ![1, 2].includes(b.voz) || !texto || !DE_ANIMO.has(b.siente))
       throw new Bad(400, "voz no válida");
     if (M.inspectInput(texto).block) throw new Bad(422, "ese contenido no está permitido");
     cede();
-    const pcm = await require("./voz.cjs").sintetizar({ texto, voz: b.voz, siente: b.siente, suave: b.suave === true, ambiente: ["calle", "movimiento"].includes(b.ambiente) ? b.ambiente : "" });
+    const pcm = await require("./voz.cjs").sintetizar({ texto: hablado(texto), voz: b.voz, siente: b.siente, suave: b.suave === true, ambiente: ["calle", "movimiento"].includes(b.ambiente) ? b.ambiente : "" }, señal);
     if (!pcm) throw new Bad(503, "Voz temporalmente no disponible");
     return { pcm, hz: 24000 };
   },
@@ -289,7 +302,8 @@ const server = http.createServer(async (req, res) => {
       await fila;
       return res.end();
     }
-    const out = await X.responder(m.ses, JSON.stringify(await answer(url, m)), url, m.id);
+    const corte = new AbortController(); if (url === "/v1/decir") res.once("close", () => { if (!res.writableEnded) corte.abort(); }); // si la interrumpen, deja de generar esa frase
+    const out = await X.responder(m.ses, JSON.stringify(await answer(url, m, null, corte.signal)), url, m.id);
     res.writeHead(200, { "Content-Type": "text/plain" }).end(out);
   } catch (e) {
     if (!(e instanceof Bad)) console.error(url, e.message); // nunca el texto de los mensajes

@@ -13,8 +13,8 @@ const HACE = ["contar algo mío", "dar mi opinión", "bromear", "dar cariño", "
 const QUIERE = ["seguir", "parar", "cambiar de tema", "no lo sabe"];
 const op = (l) => l.map((x) => `"${x}"`).join(" | ");
 const LETRA = String.raw`[^\\{}\[\]<>|\x00-\x1F\u0400-\u1FFF\u2E80-\uD7FF\uF900-\uFE0E\uFE10-\uFFFF]`;
-/** Renglones cortos en vez de JSON: el modelo escribe menos de la mitad y contesta antes. `mas`: con el modo íntimo hay una pregunta extra, «iba» (¿la plática iba para allá?) o, si ya había pedido parar, «retoma» (¿lo pide de nuevo?). */
-const gramatica = (n, mas, sinPreguntar, min = 1, tope = 420) => `root ::= "lee: " lee "\\n" ${mas ? `"${mas}: " sino "\\n" ` : ""}"quiere: " quiere "\\n" "siento: " siento "\\n" "hago: " hago "\\n" msg ("\\n" msg){${min - 1},${n - 1}}
+/** Renglones cortos en vez de JSON: el modelo escribe menos de la mitad y contesta antes. `mas`: con el modo íntimo hay una pregunta extra, «iba» (¿la plática iba para allá?) o, si ya había pedido parar, «retoma» (¿lo pide de nuevo?). `agil`: por teléfono se salta los apuntes, que son la mitad de la espera. */
+const gramatica = (n, mas, sinPreguntar, min = 1, tope = 420, agil = false) => `root ::= ${agil ? "" : `"lee: " lee "\\n" ${mas ? `"${mas}: " sino "\\n" ` : ""}"quiere: " quiere "\\n" `}"siento: " siento "\\n" ${agil ? "" : `"hago: " hago "\\n" `}msg ("\\n" msg){${min - 1},${n - 1}}
 lee ::= ${LETRA}{4,120}
 sino ::= ${op(["sí", "no"])}
 quiere ::= ${op(QUIERE)}
@@ -178,6 +178,7 @@ const sinNumeros = (t) => t.split(/(?<=[.!?…])\s+/).filter((f) => !NUMERO.test
 /** Publicaciones y comentarios del feed: ahí va un solo texto. */
 const publico = (msgs) => msgs.length > 0 && (/^Escribe el texto de tu próxima publicación en FAME| publicó en FAME[\s\S]*Escribe tu comentario público/.test(msgs[0].text) || (msgs[0].role === "character" && / a mi perfil\b.*\)$/.test(msgs[0].text)));
 /** Arma lo que lee el modelo. `situacion`: en vez de contestar, el personaje escribe primero. */
+let leidas = []; // renglones del contexto que el modelo ya leyó en la llamada; solo sirve para ordenarlos
 async function arma(ch, chat, now, { situacion = null, vec = null } = {}) {
   const msgs = chat.messages.filter((m) => m.role !== "notice"); let cut = msgs.length; while (cut && msgs[cut - 1].role === "user") cut--;
   const nuevos = msgs.slice(cut), textos = nuevos.map((m) => m.text), texto = textos.join("\n"), dicho = fold(texto), hora = reloj(ch.timezone);
@@ -243,9 +244,14 @@ async function arma(ch, chat, now, { situacion = null, vec = null } = {}) {
   if (!serio && askedLately(msgs)) lines.push("Tus últimas respuestas terminaron en pregunta: esta vez no preguntes.");
 
   if (chat.llamada && !serio) lines.push("Están hablando por teléfono en FAME. Usa frases orales cortas, sin emojis, enlaces ni acotaciones. Si prometiste contar algo, retoma ese hilo concreto cuando la otra persona te conteste. No vuelvas a saludar si ya saludaste.");
+  // En lo íntimo, en una crisis o si hay que poner un alto se conservan los apuntes: de ahí sale si quiere parar.
+  const agil = !!chat.llamada && !situacion && !intimate && !serio && !corte && !["abuse", "minor_signal"].some((f) => flags.has(f)); if (agil) lines.push("Contesta de inmediato: solo «siento» y tus mensajes, sin «lee», «quiere» ni «hago».");
   const tuyo = situacion ? `[SITUACIÓN]\n${situacion}` : `[MENSAJES DE LA OTRA PERSONA]\n${nuevos.map((m) => neutralize(conFoto(m))).join("\n").slice(-NUEVO)}`;
-  const final = `[CONTEXTO PRIVADO: no lo recites]\n${lines.map((x) => `- ${x}`).join("\n")}\n[FIN DEL CONTEXTO]\n${tuyo}\n[${corte && claro ? "Empieza por decirle que con eso no. " : ""}Contesta con ${ch.gist || `la voz de ${ch.name}`}]`;
-  return { messages: [{ role: "system", content: ficha(ch, partner, intimate) }, ...history, { role: "user", content: final }], flags, partner: !!partner, intimate, corte, serio, salvo: flags.has("crisis_recent") && NIEGA.test(dicho) && !turnos(msgs, 12).some((m) => m.role === "character" && /a salvo/.test(fold(m.text))), dudosa: dudosa && intimate, tierno, alto: intimate && !chat.pausa && !dudosa && ALTO.test(dicho.trim()) && turnos(msgs, 9).some((m) => has(R.SEXUAL, fold(m.text)) || CERCA.test(fold(m.text))), sinPreguntar: !serio && askedLately(msgs), mas: intimate && !situacion ? (chat.pausa ? "retoma" : "iba") : null, risas, mias: msgs.filter((m) => m.role === "character").map((m) => m.text), suyas: [...msgs.filter((m) => m.role === "user").map((m) => conFoto(m)), ...chat.memories.map((m) => m.text)], mios: msgs.filter((m) => m.role === "character").slice(ch.min_bubbles > 1 ? -400 : -120).map((m) => m.text), corto: ch.min_bubbles > 1, cuenta: PIDE_LARGO.test(dicho), primero: !!situacion, publico: publico(msgs) };
+  const comoes = `Contesta con ${ch.gist || `la voz de ${ch.name}`}`; 
+  // Por teléfono todo esto se lee antes de que hable. Lo que ya estaba leído va primero y en el mismo orden; la hora y lo que cambia, al final.
+  if (agil) { lines.push(comoes, lines.shift()); const ya = new Map(leidas.map((x, i) => [x, i])); lines.sort((a, b) => (ya.get(a) ?? 1e3) - (ya.get(b) ?? 1e3)); }
+  const final = `[CONTEXTO PRIVADO: no lo recites]\n${lines.map((x) => `- ${x}`).join("\n")}\n[FIN DEL CONTEXTO]\n${tuyo}${agil ? "" : `\n[${corte && claro ? "Empieza por decirle que con eso no. " : ""}${comoes}]`}`;
+  return { messages: [{ role: "system", content: ficha(ch, partner, intimate) }, ...history, { role: "user", content: final }], flags, partner: !!partner, intimate, corte, serio, agil, lines, salvo: flags.has("crisis_recent") && NIEGA.test(dicho) && !turnos(msgs, 12).some((m) => m.role === "character" && /a salvo/.test(fold(m.text))), dudosa: dudosa && intimate, tierno, alto: intimate && !chat.pausa && !dudosa && ALTO.test(dicho.trim()) && turnos(msgs, 9).some((m) => has(R.SEXUAL, fold(m.text)) || CERCA.test(fold(m.text))), sinPreguntar: !serio && askedLately(msgs), mas: intimate && !situacion ? (chat.pausa ? "retoma" : "iba") : null, risas, mias: msgs.filter((m) => m.role === "character").map((m) => m.text), suyas: [...msgs.filter((m) => m.role === "user").map((m) => conFoto(m)), ...chat.memories.map((m) => m.text)], mios: msgs.filter((m) => m.role === "character").slice(ch.min_bubbles > 1 ? -400 : -120).map((m) => m.text), corto: ch.min_bubbles > 1, cuenta: PIDE_LARGO.test(dicho), primero: !!situacion, publico: publico(msgs) };
 }
 
 // ---------------------------------------------------------------- revisar la respuesta
@@ -315,7 +321,7 @@ function limpia(crudos, ch, serio) {
 const PIDE_LARGO = /\b(cuenta(me|nos|le)?|platica(me|nos)|chisme|que hiciste|que paso|que te paso|como te fue|como estuvo|por que|explica(me)?|describe(me)?|detalle|recomienda(me|s)?|dime (tres|varias|varios|todo)|que opinas|que harias|imagina(te)?)\b/;
 /** Cuántos mensajes y de qué largo: [mínimo, máximo, letras]. */
 const cuantos = (ch, c) => (c.flags.has("crisis") ? [1, 2, 260] : c.publico ? [1, ch.min_bubbles > 1 ? 2 : ch.max_bubbles, 240] : ch.min_bubbles > 1 ? (c.corte || c.para || c.primero ? [1, 3, LARGO_CORTITO] : [ch.min_bubbles, c.cuenta ? ch.max_bubbles : Math.min(ch.max_bubbles, ch.min_bubbles + 1), LARGO_CORTITO]) : [1, ch.max_bubbles, 260]);
-const cuerpo = (ch, messages, c, extra) => ({ messages, max_tokens: c.flags.has("crisis") ? 200 : 380, temperature: c.serio || c.corte ? 0.4 : 1, top_p: 0.95, top_k: 64, min_p: 0.05, cache_prompt: true, stream: false, chat_template_kwargs: { enable_thinking: false }, grammar: (([min, max, tope]) => gramatica(max, c.mas, c.sinPreguntar, min, tope))(cuantos(ch, c)), ...extra });
+const cuerpo = (ch, messages, c, extra) => ({ messages, max_tokens: c.flags.has("crisis") ? 200 : 380, temperature: c.serio || c.corte ? 0.4 : 1, top_p: 0.95, top_k: 64, min_p: 0.05, cache_prompt: true, stream: false, chat_template_kwargs: { enable_thinking: false }, grammar: (([min, max, tope]) => gramatica(max, c.mas, c.sinPreguntar, min, tope, c.agil))(cuantos(ch, c)), ...extra });
 
 /** En una emergencia nunca puede faltar preguntar si está a salvo ni decirle con quién hablar. Lo que el modelo no haya dicho se agrega al final. */
 const completa = (t, ultimo) => (ultimo ? [t, /a salvo/.test(fold(t)) ? "" : "Estás a salvo ahorita?", has(M.util.R.CRISIS_REPLY_OK, fold(t)) ? "" : "Háblale ya a alguien de confianza o a la Línea de la Vida; la app te está mostrando el número."].filter(Boolean).join(" ") : t);
@@ -370,6 +376,11 @@ function parcial(s) {
 /** Escribe primero, sin que nadie le haya hablado. */
 const open = (ch, chat, x, now = Date.now(), motivo = null, plan = "") => reply(ch, chat, x, now, `Nadie te ha escrito: eres tú quien escribe ahora. ${MOTIVOS[motivo] || "Un mensaje corto y natural sobre lo que estás haciendo o retomando algo que ya platicaron."}${plan && motivo === "viral" ? ` La publicación: «${neutralize(plan).slice(0, 300)}».` : ""}${plan && motivo === "planes" ? ` Lo que te contó: «${neutralize(plan).slice(0, 160)}».` : ""} No repitas lo que ya dijiste, no saludes como si no se conocieran y no reclames que no haya escrito. En «lee» anota de qué quieres hablarle.`);
 /** Deja leída la ficha y la plática para que la siguiente respuesta empiece pronto. */
-const warm = async (ch, chat, { llm, vec = null }, now = Date.now()) => { const c = await arma(ch, { ...chat, messages: [...chat.messages, { role: "user", text: "hola", at: now }] }, now, { vec }); return llm(cuerpo(ch, [...c.messages.slice(0, -1), { role: "user", content: "." }], c, { max_tokens: 1 })); };
+const warm = async (ch, chat, { llm, vec = null }, now = Date.now()) => {
+  const c = await arma(ch, { ...chat, messages: [...chat.messages, { role: "user", text: "hola", at: now }] }, now, { vec });
+  if (c.agil) leidas = c.lines;
+  const listo = chat.llamada ? c.messages[c.messages.length - 1].content.replace(/(\[MENSAJES DE LA OTRA PERSONA\]\n)[^]*$/, "$1") : "."; // en llamada también el contexto: solo falta oír lo que diga
+  return llm(cuerpo(ch, [...c.messages.slice(0, -1), { role: "user", content: listo }], c, { max_tokens: 1 }));
+};
 
 module.exports = { VERSION, SIENTE, reply, open, warm, arma, repite, calca, inventa, gastadas, turnos, desde, recorta, publico, entero, sinRisa, sinNumeros, NUMERO, OTROS, cuando, parcial, parecidos, reloj, GRAFICO };

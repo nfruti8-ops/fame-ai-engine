@@ -2,6 +2,8 @@ import json
 import math
 import os
 import re
+import select
+import socket
 import socketserver
 from pathlib import Path
 
@@ -175,7 +177,7 @@ def ambiente(pcm, tipo, seed):
     return (np.clip(mezcla, -0.955, 0.955) * 32767).astype("<i2").tobytes()
 
 
-def decir(motor, p):
+def decir(motor, p, cancel=lambda: False):
     texto = re.sub(r"[^\w\s¿?¡!.,áéíóúüñ:…'-]", " ", p["texto"])
     texto = " ".join(texto.split()).strip()
     if not any(c.isalnum() for c in texto) or len(texto) > 145:
@@ -184,7 +186,7 @@ def decir(motor, p):
     frase = "... " + texto + (" ..." if len(texto.split()) <= 3 else "")
     for semilla in (23, 64):
         try:
-            y = motor.synth(frase, perfil, temp, steps=2, seed=semilla)
+            y = motor.synth(frase, perfil, temp, steps=2, seed=semilla, cancel=cancel)
             if len(y) >= SR * max(0.32, len(texto) / 29):
                 return ambiente(limpiar(y), p.get("ambiente"), sum(map(ord, texto)) + p["voz"])
         except ValueError:
@@ -193,11 +195,16 @@ def decir(motor, p):
 
 
 class Peticion(socketserver.StreamRequestHandler):
+    def colgaron(self):
+        """La otra parte cerró: interrumpieron la frase y ya no hace falta."""
+        listo, _, _ = select.select([self.connection], [], [], 0)
+        return bool(listo) and self.connection.recv(1, socket.MSG_PEEK) == b""
+
     def handle(self):
         self.connection.settimeout(3)
         try:
             p = json.loads(self.rfile.readline(2048))
-            pcm = decir(self.server.motor, p)
+            pcm = decir(self.server.motor, p, self.colgaron)
             self.wfile.write(pcm)
         except Exception:
             # El cliente usa la voz de respaldo. Nunca registrar el texto.

@@ -19,18 +19,22 @@ El resto de este documento es la entrega original. Al integrarla se cambió esto
 - **Aviso de llamada.** Con la app abierta es una pastilla arriba, con su foto y los botones, y suena el tono del teléfono. Fuera de la app es una notificación con el mismo diseño. Con el teléfono bloqueado llena la pantalla (`Timbre.kt`), y para contestar hay que desbloquear.
 - **Pantalla de llamada.** Recuadro azul con las orillas difuminadas, su foto, el tiempo, lo que se va diciendo y tres botones: micrófono, colgar y escribir.
 - **Nota de voz.** Play y pausa, ondas y duración sacadas del audio, 1×, 1.5× y 2×, foto con micrófono (verde sin oír, azul oída) y transcripción.
+- **Llamada más rápida.** Por teléfono el personaje contesta sin escribir antes sus apuntes privados («lee», «quiere», «hago»). Se conservan con el modo íntimo, en una crisis, ante una falta de respeto y si alguien dice ser menor, porque de ahí sale si hay que parar. Además, el servidor lee la plática mientras suena el timbre, mientras se oye la respuesta y mientras la persona habla (`/v1/adelantar`), y el saludo queda hecho antes de contestar.
+- **Interrupciones.** Al cortar una frase, el motor de voz la suelta de inmediato y la siguiente sale con la misma voz. Antes podía salir con la del teléfono.
+- **Abreviaturas.** «q», «vdd» o «tmb» se escriben así, pero se dicen completas.
 
 Medido en una máquina de prueba de 4 núcleos con 16 GB, sin tarjeta gráfica, no en el servidor real:
 
 | | |
 |---|---|
 | Memoria con el modelo grande y la voz a la vez | 11.6 GB y 0.6 GB; ninguno se quedó sin espacio |
-| Desde que terminas de hablar hasta que se oye algo, modelo grande | 12.5 a 14 s |
-| Texto de la primera frase, modelo chico | 3.7 a 5 s, más 1 o 2 s de voz |
+| Desde el texto de lo que dijiste hasta tener el primer audio, modelo grande | antes 12.5 a 14 s; ahora 3.5 a 4.5 s, y 7.5 s en la primera respuesta |
+| Lo mismo, modelo chico | 2 a 4 s |
+| Interrumpir una frase larga y tener la siguiente | 1.1 s |
 | Hacer la voz de una frase, con el modelo escribiendo | 0.8 a 3.1 s, para 1 a 2.7 s de audio |
 | Contestar otra cosa después de colgar a media respuesta | igual de rápido que siempre |
 
-Lo que se sabe y no se cambió: si interrumpes mientras se fabrica una frase larga, la siguiente puede salir con la voz del teléfono, porque `voz.cjs` hace una a la vez y no espera. Las abreviaturas con que escribe Lía («q», «vdd») se leen tal cual.
+Esos tiempos son de pocas repeticiones y no cuentan la red móvil ni lo que tarda el reconocimiento de voz del teléfono en notar que terminaste. Con el modelo grande puede haber pausas entre frases, porque escribe más lento de lo que se oye. En modo íntimo la llamada tarda más, porque ahí se conservan los apuntes.
 
 ## Qué cambió
 

@@ -20,6 +20,14 @@ const final = (b) => b.messages.at(-1).content, INT = { intimo: true };
   g = guion(dice({ iba: "no", quiere: "cambiar de tema" }, "sale")); r = await P.reply(lia, chat([u("oye, y el partido?")], INT), { llm: g }, now); ok(r.pausa === false, "cambiar de tema en una plática normal no pone pausa");
   const contextoVoz = await P.arma(lia, chat([u("¿qué me ibas a decir?"), c("te voy a marcar para contarte lo del tren"), u("sí, te escucho")], { llamada: true }), now);
   ok(final(contextoVoz).includes("hablando por teléfono") && JSON.stringify(contextoVoz.messages).includes("tren"), "en llamada conserva el tema del chat");
+  { // por teléfono contesta sin escribir apuntes, menos cuando de ellos depende respetar un «no» o atender una crisis
+    const T = { llamada: true }, gr = async (l, x) => { const h = guion("siento: alegría\n> sale\n> va\n> sí\n", dice({}, "sale", "va", "sí")); await P.reply(lia, chat(l, x), { llm: h, alBurbuja() {} }, now).catch(() => {}); return h.vistos[0]; };
+    const suelta = await gr([u("qué haces?")], T); ok(!/lee: |quiere: |hago: /.test(suelta.grammar.split("\n")[0]) && /siento: /.test(suelta.grammar), "en llamada contesta directo");
+    for (const [l, x, m] of [[[u("ven")], { ...T, ...INT }, "íntimo"], [[u("ya no quiero vivir")], T, "crisis"], [[u("tengo 15 años")], T, "menor"], [[u("qué haces?")], {}, "chat"]]) ok(/lee: .*quiere: /.test((await gr(l, x)).grammar.split("\n")[0]), "conserva los apuntes: " + m);
+    const oye = async (l) => final(await P.arma(lia, chat(l, T), now)), tibio = guion("siento: calma\n"); await P.warm(lia, chat([u("qué onda"), c("todo bien")], T), { llm: tibio }, now);
+    const leido = final(tibio.vistos[0]), luego = await oye([u("qué onda"), c("todo bien"), u("ah, sale")]); ok(leido.endsWith("[MENSAJES DE LA OTRA PERSONA]\n") && luego === leido + "ah, sale", "lo leído por adelantado sirve completo para el turno que sigue");
+    const minuto = final(await P.arma(lia, chat([u("qué onda"), c("todo bien"), u("ah, sale")], T), now + 60000)); let k = 0; while (minuto[k] === leido[k]) k++; ok(k > leido.length * 0.6, "si cambia el minuto no se relee todo");
+  }
   const arma = (m, x, s = "mia") => P.arma(quien(s), chat(m, x), now);
   ok((await arma([u("hola")], INT)).intimate && !(await arma([u("hola")])).intimate, "lo íntimo solo con la clave"); ok(!(await arma([u("tengo 15 años"), c("ok"), u("ven")], INT)).intimate, "una mención de ser menor lo apaga"); ok(!(await arma([u("ya no quiero vivir")], INT)).intimate, "en crisis se apaga");
   ok(!(await arma([{ ...u("mira"), visto: "una niña en un parque", menores: true }], INT)).intimate, "un menor en una foto lo apaga");

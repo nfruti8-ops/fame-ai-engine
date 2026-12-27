@@ -137,7 +137,7 @@ fun Llamada(slug: String, entrante: Boolean = false) {
                     delay(260)
                 }
                 while (isActive) {
-                    fase = Fase.OYENDO; dicho = ""; taller.vibrar(Toque.LIGERO)
+                    fase = Fase.OYENDO; dicho = ""; taller.vibrar(Toque.LIGERO); f.leerAntes(slug)
                     val o = oido.escuchar { dicho = it }
                     if (o is Oido.Oyo.Fallo) { problema = o.por; break }
                     if (o !is Oido.Oyo.Texto) { if (++silencios >= 2) { problema = "No escuché nada. Toca cuando quieras seguir."; break }; continue }
@@ -163,7 +163,7 @@ fun Llamada(slug: String, entrante: Boolean = false) {
     }
     val vida = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(slug, vida) {
-        f.pararNota(); f.enLlamada = slug; f.abrir(slug)
+        f.pararNota(); f.enLlamada = slug; f.abrir(slug); f.leerAntes(slug)
         val ciclo = LifecycleEventObserver { _, evento -> if (evento == Lifecycle.Event.ON_STOP) parar() }
         vida.addObserver(ciclo)
         onDispose { vida.removeObserver(ciclo); f.cerrar(slug); f.enLlamada = null; parar() }
