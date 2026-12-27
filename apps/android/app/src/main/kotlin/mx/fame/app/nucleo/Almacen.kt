@@ -23,12 +23,20 @@ class Almacen(private val dir: File, private val alcance: CoroutineScope) {
         if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
     }
 
+    /** Fotos que solo salen en lo que se guardó aparte. Se buscan por nombre, para no borrarlas al limpiar. */
+    fun fotosApartadas(abiertos: Set<String>): Set<String> {
+        val t = (listOf(File(dir, "vida-con-todos.json")) + chats.listFiles().orEmpty().filter { it.name.endsWith(".json") && it.name.removeSuffix(".json") !in abiertos }).filter { it.exists() }.map { it.readText() }
+        return if (t.isEmpty()) emptySet() else fotos.list().orEmpty().filterTo(HashSet()) { n -> t.any { n.removeSuffix(".webp") in it } }
+    }
+
     private fun <T> leer(f: File, s: KSerializer<T>): T? {
         if (!f.exists()) return null
         return try { Motor.JSON.decodeFromString(s, f.readText()) } catch (e: Exception) { f.copyTo(File(f.path + ".roto"), overwrite = true); null }
     }
 
     fun vida() = leer(File(dir, "vida.json"), Vida.serializer())
+    /** Copia completa de antes de dejar solo a Lía, por si un día vuelven los demás. Sus chats se quedan en su carpeta, sin abrirse. */
+    fun apartar(v: Vida) { val f = File(dir, "vida-con-todos.json"); if (!f.exists()) escribir(f, Motor.JSON.encodeToString(Vida.serializer(), v)) }
     fun chats(): List<Chat> = chats.listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { leer(it, Chat.serializer()) }
 
     /** Junta los cambios seguidos en una sola escritura. */
@@ -48,5 +56,5 @@ class Almacen(private val dir: File, private val alcance: CoroutineScope) {
     /** Al salir de la app, asegura los cambios pendientes. */
     @Synchronized fun yaMismo() = ultimos.keys.toList().forEach(::volcar)
     fun ocupado() = dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
-    fun borrarTodo() { ultimos.clear(); synchronized(this) { File(dir, "chats").deleteRecursively(); File(dir, "fotos").deleteRecursively(); File(dir, "vida.json").delete() } }
+    fun borrarTodo() { ultimos.clear(); synchronized(this) { File(dir, "chats").deleteRecursively(); File(dir, "fotos").deleteRecursively(); File(dir, "vida.json").delete(); File(dir, "vida-con-todos.json").delete() } }
 }

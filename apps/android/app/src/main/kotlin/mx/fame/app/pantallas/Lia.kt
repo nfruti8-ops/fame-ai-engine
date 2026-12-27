@@ -25,14 +25,20 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import mx.fame.app.diseno.*
 import mx.fame.app.lia.*
+import mx.fame.app.nucleo.Fame
 import mx.fame.app.nucleo.Iniciativa
+import mx.fame.app.nucleo.LIA
 import mx.fame.app.nucleo.Recuerdo
+import mx.fame.app.nucleo.Servidor
 import mx.fame.app.nucleo.Trato
 
 @Composable
 fun Lia(cual: String) = when (cual) { "trato" -> PantallaTrato(); "animo" -> PantallaAnimo(); "iniciativa" -> PantallaIniciativa(); "voz" -> PantallaVoz(); "tareas" -> PantallaTareas(); "informes" -> PantallaInformes(); else -> Nucleo() }
 
 @Composable private fun quien() = LocalFame.current.personajes.first { it.pareja }
+/** Lo que el servidor dice de su voz en este momento; no se da por lista sin preguntarle. */
+fun deVoz(e: Servidor.Estado?) = when { e == null -> "El servidor no contestó"; e.voz == true -> "Lista"; e.voz == false -> "Todavía no contesta. Después de reiniciar tarda unos minutos"; Servidor.alDia(e.version) -> "Despertando. Después de reiniciar tarda unos minutos"; else -> "Este servidor todavía no lo dice: reinícialo en Oracle" }
+private suspend fun estadoDeVoz(f: Fame) = deVoz(f.estadoDelServidor())
 @Composable private fun Caja(contenido: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().background(color.superficie).padding(18.dp, 14.dp), Arrangement.spacedBy(10.dp), content = contenido)
 @Composable private fun Nota(t: String) = Texto(t, Modifier.padding(horizontal = 6.dp), Letra.menor, color.suave)
 
@@ -41,7 +47,7 @@ fun Lia(cual: String) = when (cual) { "trato" -> PantallaTrato(); "animo" -> Pan
 private fun Nucleo() {
     val f = LocalFame.current; val nav = LocalNav.current; val ctx = LocalContext.current; val p = quien(); val v = f.vida; val t = ahoraVivo(); val c = f.chat(p.slug); val k = v.ajustes.trato; val i = v.ajustes.iniciativa
     val vivo by produceState<Boolean?>(null, f.ajeno) { value = f.servidorVivo() }; val capas = LocalCapas.current
-    val voz by produceState("Comprobando") { value = f.habla?.let { h -> h.falta() ?: f.oido?.falta() ?: if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) "Lista" else "Lista. Te pedirá el micrófono al hablar" } ?: "No disponible aquí" }
+    val voz by produceState("Comprobando") { value = estadoDeVoz(f) + if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) "" else ". Te pedirá el micrófono al hablar" }
     fun ir(s: String): () -> Unit = { nav.ir(Ruta.DeLia(s)) }
     Hoja("LÍA CORE", "El estado de cada parte, en este momento") {
         Grupo("Cómo es contigo") {
@@ -154,35 +160,31 @@ private fun PantallaIniciativa() {
 @Composable
 private fun PantallaVoz() {
     val f = LocalFame.current; val nav = LocalNav.current; val capas = LocalCapas.current; val p = quien(); val a = f.vida.ajustes.voz; val s = rememberCoroutineScope(); val ctx = LocalContext.current
-    val falta by produceState<String?>("Comprobando") { value = f.habla.let { if (it == null) "La voz no está disponible aquí." else it.falta() } }; val voces by produceState(emptyList<Habla.Opcion>()) { value = f.habla?.voces().orEmpty() }
-    DisposableEffect(Unit) { onDispose { f.habla?.callar() } }
-    Hoja("Voz", "Llamadas y lectura en voz alta") {
+    val falta by produceState<String?>(null) { value = f.oido.let { if (it == null) "La voz no está disponible aquí." else it.falta() } }; val estado by produceState("Comprobando") { value = estadoDeVoz(f) }
+    DisposableEffect(Unit) { onDispose { f.callarLectura() } }
+    Hoja("Voz", "Siempre la de Lía, hecha en tu servidor") {
         Grupo("Voz para llamadas y audios") {
             Caja {
                 Segmentos(listOf(1 to "Lia voz 1", 2 to "Lia voz 2"), a.vozLia) { v ->
                     f.ajustar { it.copy(voz = it.voz.copy(vozLia = v)) }
                 }
             }
-            Renglon("Llamar a Lía", nota = "Voz 1 natural · Voz 2 más animada", icono = Ico.TELEFONO,
-                alTocar = { nav.ir(Ruta.Llamada("mia")) })
-            RenglonInterruptor("Notas de voz espontáneas", a.notas, "Los personajes pueden enviarte audios") { v -> f.ajustar { it.copy(voz = it.voz.copy(notas = v)) } }
+            Renglon("Cómo está ahora", nota = estado, icono = Ico.PULSO)
+            Renglon("Oír una muestra", nota = "Voz 1 natural · Voz 2 más animada", icono = Ico.PLAY, alTocar = { capas.leer(f, "Hola, soy ${p.name}. ¿Así te gusta mi voz?") })
+            Renglon("Llamar a Lía", nota = "A manos libres", icono = Ico.TELEFONO, alTocar = { nav.ir(Ruta.Llamada(LIA)) })
+            RenglonInterruptor("Notas de voz espontáneas", a.notas, "${p.name} puede enviarte audios") { v -> f.ajustar { it.copy(voz = it.voz.copy(notas = v)) } }
             RenglonInterruptor("Ambiente suave", a.ambiente, "Movimiento del teléfono o calle en nuevos audios y llamadas") { v -> f.ajustar { it.copy(voz = it.voz.copy(ambiente = v)) } }
-            RenglonInterruptor("Que me llamen por iniciativa propia", a.entrantes, "De 10 de la mañana a 10 de la noche, hasta dos veces al día. Siempre puedes escribir «márcame» o «márcame a las 10»") { v -> f.ajustar { it.copy(voz = it.voz.copy(entrantes = v)) } }
+            RenglonInterruptor("Que me llame por su cuenta", a.entrantes, "De 10 de la mañana a 10 de la noche, hasta dos veces al día. Siempre puedes escribir «márcame» o «márcame a las 10»") { v -> f.ajustar { it.copy(voz = it.voz.copy(entrantes = v)) } }
             RenglonInterruptor("Reaccionar mientras piensa", a.reacciona, "Un «a ver…» con su misma voz si la respuesta tarda") { v -> f.ajustar { it.copy(voz = it.voz.copy(reacciona = v)) } }
             f.tiempos?.let { t -> val seg = { v: Long -> String.format(java.util.Locale.US, "%.1f s", v / 1000f) }; Renglon("Tu última llamada", nota = "Empezó a contestar en ${seg(t.total)} · pensarlo ${seg(t.pensar)}, voz ${seg(t.voz)}", icono = Ico.RELOJ) }
             for (chat in f.chats.values.filter { it.llamada.isNotEmpty() }) Renglon("Borrar memoria de llamadas de ${f.nombre(chat.id)}", alTocar = {
                 capas.confirmarBorrado("¿Borrar memoria de llamadas?", "Se olvidan los turnos de voz. Tu chat se conserva.", "Borrar") { f.olvidarLlamada(chat.id) }
             })
         }
-        Nota("Se guardan hasta 300 intervenciones por personaje en este teléfono, separadas del chat. Si falla la voz en línea se usa la del teléfono.")
+        Nota("Se guardan hasta 300 intervenciones en este teléfono, separadas del chat. Si una frase no sale se vuelve a pedir: nunca se usa la voz del teléfono.")
         falta?.let { Nota(it) }
-        if (falta == null) {
-            Grupo { Renglon("Hablar con ${p.name}", nota = "A manos libres", icono = Ico.MICROFONO, alTocar = { nav.ir(Ruta.Llamada(p.slug)) }); RenglonInterruptor("Leer lo que me escribe", a.leerSolo, "En voz alta, con el chat abierto", Ico.SONIDO) { v -> f.ajustar { it.copy(voz = it.voz.copy(leerSolo = v)) } } }
-            Grupo("Velocidad") { Caja { Segmentos(listOf(.8f to "Lenta", 1f to "Normal", 1.2f to "Rápida"), a.velocidad) { v -> f.ajustar { it.copy(voz = it.voz.copy(velocidad = v)) } } } }
-            Grupo("Voz del teléfono y respaldo") { voces.take(24).forEachIndexed { n, o -> Renglon(o.titulo, nota = if (o.enLinea) "Necesita internet" else null, icono = Ico.PLAY, alTocar = { f.ajustar { it.copy(voz = it.voz.copy(voz = o.id)) }; s.launch { f.habla?.decir("Hola, soy ${p.name}. ¿Así te gusta mi voz?", o.id, a.velocidad) } }) { if (a.voz == o.id || a.voz == null && n == 0) Icono(Ico.PALOMA, tam = 22.dp, grosor = 2.4f, que = "Elegida") } } }
-            Nota("Tócalas para oírlas. Android no dice cuáles son de mujer, así que elige la que más te guste. Puedes bajar más en los ajustes de voz de tu teléfono.")
-        }
-        Boton("Ajustes de voz del teléfono", Modifier.fillMaxWidth(), Tono.SUAVE) { runCatching { ctx.startActivity(Intent("com.android.settings.TTS_SETTINGS")) }.onFailure { capas.avisar(Ico.SONIDO, "Búscalos en Ajustes, en «Texto a voz»") } }
+        Grupo { RenglonInterruptor("Leer lo que me escribe", a.leerSolo, "En voz alta, con el chat abierto", Ico.SONIDO) { v -> f.ajustar { it.copy(voz = it.voz.copy(leerSolo = v)) } } }
+        Grupo("Velocidad") { Caja { Segmentos(listOf(.8f to "Lenta", 1f to "Normal", 1.2f to "Rápida"), a.velocidad) { v -> f.ajustar { it.copy(voz = it.voz.copy(velocidad = v)) } } } }
     }
 }
 

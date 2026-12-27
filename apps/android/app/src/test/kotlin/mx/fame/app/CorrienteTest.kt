@@ -3,8 +3,10 @@ package mx.fame.app
 import kotlinx.coroutines.*
 import mx.fame.app.lia.Corriente
 import mx.fame.app.lia.HablaLia
-import mx.fame.app.lia.Habla
 import mx.fame.app.nucleo.Fallo
+import mx.fame.app.nucleo.Fame
+import mx.fame.app.nucleo.Motor
+import mx.fame.app.nucleo.Perfil
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,22 +63,35 @@ class CorrienteTest {
         val c = Corriente { null }; val a = c.poner(frase(5000, 480)); assertFalse(withTimeout(6000) { a.fin.await() })
     }
 
-    /** Mientras suena la primera ya se están haciendo las demás, y si la voz del servidor falla a la mitad, el teléfono sigue en orden. */
+    /** Mientras suena la primera ya se están haciendo las demás. Una frase que no sale se vuelve a pedir; si de plano no hay, se lee en pantalla y la plática sigue con su misma voz. */
     @Test fun haceLasFrasesPorAdelantado() = runBlocking {
-        val dichas = java.util.Collections.synchronizedList(mutableListOf<String>())
-        val local = object : Habla {
-            override suspend fun falta() = null
-            override suspend fun voces() = emptyList<Habla.Opcion>()
-            override suspend fun decir(texto: String, voz: String?, velocidad: Float): Boolean { dichas += "tel:$texto"; return true }
-            override fun callar() {}
-            override fun soltar() {}
-        }
-        val o = Oido(1); val voz = HablaLia(local, { t, _, _, _ -> if (t == "tres") throw Fallo("sin servicio", 503) else frase(5000, 2400) }, Corriente { o }) { t, _ -> dichas += t }
-        voz.abrirLlamada(true); voz.turnoNuevo()
+        val dichas = java.util.Collections.synchronizedList(mutableListOf<String>()); val pedidas = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val o = Oido(1); val voz = HablaLia({ t, _, _, _ -> pedidas += t; if (t == "tres" || t == "dos" && pedidas.count { it == "dos" } == 1) throw Fallo("sin servicio", 503) else frase(5000, 2400) }, Corriente { o }) { t, sinAudio -> dichas += if (sinAudio) "($t)" else t }
+        voz.abrirLlamada(true)
         val s = listOf("uno", "dos", "tres", "cuatro").map { voz.encolar(voz.preparar(it, "calma"), 1f) }
-        s.forEach { assertTrue(voz.oir(it, null, 1f)) }
-        assertEquals(listOf("uno", "dos", "tel:tres"), dichas.filter { it != "tres" && it != "cuatro" && it != "tel:cuatro" })
-        assertTrue(dichas.indexOf("tel:tres") < dichas.indexOfFirst { it.endsWith("cuatro") })
+        s.forEach { assertTrue(voz.oir(it, 1f)) }
+        assertEquals("la segunda salió al insistir; la tercera se queda por escrito", listOf("uno", "dos", "(tres)", "cuatro"), dichas)
+        assertEquals(listOf("uno", "dos", "dos", "tres", "tres", "cuatro"), pedidas)
         voz.soltar(); espera { o.cerrada == 1 }
+    }
+
+    /** De punta a punta con el modelo y la voz de verdad, al paso de una bocina: FAME_SERVIDOR=http://127.0.0.1:8085. */
+    @Test fun llamadaDeVerdad() = runBlocking<Unit> {
+        val url = System.getProperty("fame.servidor").orEmpty(); org.junit.Assume.assumeTrue(url.isNotEmpty())
+        val dir = java.nio.file.Files.createTempDirectory("llamada").toFile(); val hijo = SupervisorJob(); val a = CoroutineScope(coroutineContext + hijo)
+        val suena = java.util.Collections.synchronizedList(ArrayList<Long>())
+        val bocina = object : Corriente.Salida { override fun escribir(x: ShortArray): Boolean { if (x.any { kotlin.math.abs(it.toInt()) > 900 }) suena += System.currentTimeMillis(); Thread.sleep(x.size / 24L); return true }; override fun cerrar() {} }
+        try {
+            val f = Fame(Motor(java.io.File("src/main/assets/fame.json").readText()), dir, a, "$url/conexion.json"); f.cambiar { it.copy(adulto = true, perfil = Perfil("Leo", "leo")) }
+            val dichas = ArrayList<Pair<String, Boolean>>(); val voz = HablaLia({ t, v, e, b -> f.hacerVoz(t, v, e, b, "mia", "", 20_000) }, Corriente { bocina }) { t, sinAudio -> dichas += t to sinAudio }
+            f.enLlamada = "mia"; voz.abrirLlamada(true); withTimeout(60_000) { f.saludar("mia", voz) }
+            for (t in listOf("hola amor, qué haces", "cuéntame cómo te fue hoy", "y mañana qué vas a hacer")) {
+                f.leerAntes("mia"); delay(2_500); dichas.clear(); suena.clear(); val desde = System.currentTimeMillis() // lo que tarda la persona en decirlo
+                assertTrue(withTimeout(90_000) { f.llamarLia(t, voz, { fail() }, {}) }); val l = suena.toList()
+                println("LLAMADA «$t»: empieza a los ${l.first() - desde} ms, hueco más largo ${l.zipWithNext { x, y -> y - x }.max()} ms: ${dichas.joinToString(" | ") { it.first }}")
+                assertTrue("todas con su voz: $dichas", dichas.isNotEmpty() && dichas.none { it.second }); assertFalse("palabras pegadas: $dichas", dichas.any { Regex("[a-záéíóúñ][A-ZÁÉÍÓÚÑ]").containsMatchIn(it.first) })
+            }
+            voz.soltar()
+        } finally { hijo.cancelAndJoin(); dir.deleteRecursively() }
     }
 }

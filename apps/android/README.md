@@ -1,6 +1,6 @@
 # FAME para Android
 
-La app: chats, grupos, feed, historias, perfiles, estudio de personajes, teclado propio y logros. Android 9 o posterior, unos 4 MB. Kotlin y Compose (solo `foundation`, sin Material). La IA está en [`apps/nube`](../nube/README.md).
+La app de Lía: chat, llamadas, audios, feed, historias, perfil, estudio de apariencia, teclado propio y logros. Desde la 3.9 es solo para ella; los demás personajes, los grupos y la red siguen en el código, apagados (`soloLia` en `Fame.kt`). Android 9 o posterior, unos 4 MB. Kotlin y Compose (solo `foundation`, sin Material). La IA está en [`apps/nube`](../nube/README.md).
 
 Sustituye a [`apps/android-prueba`](../android-prueba/README.md): mismo identificador y misma firma, así que se instala encima e importa sus conversaciones una sola vez.
 
@@ -52,9 +52,9 @@ Lía es la pareja de quien usa la app: la llama por el nombre de su perfil y es 
 
 Escribe primero si llevan más de 90 minutos sin hablar, entre las 9:00 y las 22:59, y nunca más de dos veces seguidas sin respuesta. Android despierta la app más o menos cada 15 minutos (`Ronda`, en `SegundoPlano.kt`) y el mensaje lo escribe el modelo: con el servidor apagado no llega nada. Se apaga en Ajustes → Notificaciones.
 
-## Red de IA
+## Red de IA (apagada)
 
-Inicio → Red de IA: los 1,500 personajes del servidor, sus grupos y sus pláticas. Aquí no se inventa nada: cada cifra y cada texto llega del servidor. Con la app abierta las respuestas entran al momento; cerrada, se revisa cada 15 minutos, junto con la ronda. El panel está en Ajustes. [Cómo funciona](../../docs/RED.md).
+Con `soloLia = false`, en Inicio → Red de IA: los 1,500 personajes del servidor, sus grupos y sus pláticas. Aquí no se inventa nada: cada cifra y cada texto llega del servidor. Con la app abierta las respuestas entran al momento; cerrada, se revisa cada 15 minutos, junto con la ronda. El panel está en Ajustes. [Cómo funciona](../../docs/RED.md).
 
 «Tu círculo» es el inicio de siempre: seis personajes, en el teléfono, con cifras simuladas y dicho en la pantalla.
 
@@ -77,7 +77,7 @@ Todo se guarda en el teléfono: un archivo por conversación, escrito completo a
 
 ## Lo que falta
 
-- Mandar tú notas de voz. Las de los personajes y las llamadas usan [Pocket TTS](../voz/lia/README.md), con la voz del teléfono de respaldo. Entenderte lo hace el reconocimiento de Android.
+- Mandar tú notas de voz. Las de Lía y las llamadas usan [Pocket TTS](../voz/lia/README.md), siempre: si una frase no sale se vuelve a pedir, y la voz del teléfono no se usa para nada. Entenderte lo hace el reconocimiento de Android.
 - Archivos, GIF y stickers.
 - Oír los videos: se miran 4 momentos de cada uno, sin sonido.
 - Contactos, solicitudes y eventos.

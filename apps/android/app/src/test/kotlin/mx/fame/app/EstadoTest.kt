@@ -15,7 +15,7 @@ class EstadoTest {
     private val motor = Motor(ficha.readText())
     private fun con(prueba: suspend CoroutineScope.(() -> Fame) -> Unit) = runBlocking {
         val hijo = SupervisorJob(coroutineContext[Job]); val a = CoroutineScope(coroutineContext + hijo)
-        try { prueba { Fame(motor, carpeta.root, a, "http://127.0.0.1:1/x") } } finally { hijo.cancel() }
+        try { prueba { Fame(motor, carpeta.root, a, "http://127.0.0.1:1/x", soloLia = false) } } finally { hijo.cancel() }
     }
 
     @Test fun `nada se pierde al reiniciar`() = con { abrir ->

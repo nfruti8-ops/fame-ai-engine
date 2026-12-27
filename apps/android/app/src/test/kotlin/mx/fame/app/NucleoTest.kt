@@ -48,7 +48,7 @@ class NucleoTest {
         val url = System.getProperty("fame.servidor").orEmpty(); assumeTrue(url.isNotEmpty())
         val dir = java.nio.file.Files.createTempDirectory("fame").toFile(); val hijo = kotlinx.coroutines.SupervisorJob(); val a = kotlinx.coroutines.CoroutineScope(coroutineContext + hijo)
         try {
-            val f = Fame(motor, dir, a, "$url/conexion.json"); var miradas = 0
+            val f = Fame(motor, dir, a, "$url/conexion.json", soloLia = false); var miradas = 0
             f.ojos = { miradas++; listOf(java.util.Base64.getEncoder().encodeToString(File("src/test/resources/cartel.jpg").readBytes())) }
             f.cambiar { it.copy(adulto = true, perfil = Perfil("Leo", "leo")) }; f.ajustar { it.copy(iniciativa = Iniciativa(0, 0)) }
             f.enviar("luna", "vamos?", listOf("a.webp")); val r = f.esperarRespuesta("luna", 1); println("LUNA ve la foto: ${r.map { it.texto }}"); assertTrue(r.isNotEmpty() && f.fallos.isEmpty())

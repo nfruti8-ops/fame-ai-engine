@@ -97,7 +97,7 @@ fun Bienvenida() {
                             val foco = remember { FocusRequester() }
                             LaunchedEffect(Unit) { foco.requestFocus() }
                             Texto("¿Cómo te llamas?", Modifier.aparece(), Letra.titular, Color(0xFF0B0B0C), centro = true)
-                            Texto("Así te van a decir los personajes.", Modifier.padding(top = 6.dp, bottom = 26.dp).aparece(1), Letra.cuerpo, Color(0xFF303034), centro = true)
+                            Texto(if (f.soloLia) "Así te va a decir Lía." else "Así te van a decir los personajes.", Modifier.padding(top = 6.dp, bottom = 26.dp).aparece(1), Letra.cuerpo, Color(0xFF303034), centro = true)
                             CampoAcceso(nombre, "Tu nombre", 40, KeyboardOptions(KeyboardCapitalization.Words, imeAction = ImeAction.Next), foco) { if (nombre.text.isNotBlank()) paso = 2 }
                         }
                         2 -> {
@@ -113,7 +113,7 @@ fun Bienvenida() {
                         else -> {
                             Texto("Antes de entrar", Modifier.aparece(), Letra.titular, Color.White, centro = true)
                             Column(Modifier.padding(top = 22.dp, bottom = 20.dp).aparece(1), Arrangement.spacedBy(16.dp)) {
-                                Punto(Ico.CHISPA, "Son personajes ficticios", "Los escribe una inteligencia artificial. Ninguno es una persona real.")
+                                if (f.soloLia) Punto(Ico.CHISPA, "Lía es un personaje ficticio", "La escribe una inteligencia artificial. No es una persona real.") else Punto(Ico.CHISPA, "Son personajes ficticios", "Los escribe una inteligencia artificial. Ninguno es una persona real.")
                                 Punto(Ico.CANDADO, "Tu perfil vive en este teléfono", "Los chats se guardan aquí. Para responderte viajan cifrados y el servidor no los guarda.")
                                 Punto(Ico.PULSO, "La fama es un juego", "Seguidores, vistas y logros son cifras simuladas.")
                             }
@@ -162,7 +162,7 @@ private fun Portada(alEmpezar: () -> Unit, comoFunciona: () -> Unit) = Column(Mo
     // la pintura cubre el fondo del texto sin importar el alto del teléfono
     Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, .28f to Color(0xA6050505), .6f to Color(0xF2050505))).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp, top = 84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     TextoAjustado("Un mundo que", Modifier.aparece(9, 22.dp), Letra.titular, Color.White); TextoAjustado("te escribe de vuelta", Modifier.aparece(9, 22.dp), Letra.titular, Color.White)
-    Texto("Personajes con su propia vida, y tú en el centro de la historia.", Modifier.padding(top = 10.dp, bottom = 30.dp).widthIn(max = 320.dp).aparece(10), Letra.cuerpo, Color(0xFFC9C9CE), centro = true)
+    Texto(if (LocalFame.current.soloLia) "Lía tiene su propia vida, y tú estás en ella." else "Personajes con su propia vida, y tú en el centro de la historia.", Modifier.padding(top = 10.dp, bottom = 30.dp).widthIn(max = 320.dp).aparece(10), Letra.cuerpo, Color(0xFFC9C9CE), centro = true)
     BotonClaro("Crear mi perfil", Modifier.fillMaxWidth().widthIn(max = 460.dp).aparece(11), alTocar = alEmpezar)
     Spacer(Modifier.height(10.dp))
     Boton("Cómo funciona", Modifier.fillMaxWidth().widthIn(max = 460.dp).aparece(12), Tono.VIDRIO, alto = 56.dp, alTocar = comoFunciona)
@@ -170,11 +170,12 @@ private fun Portada(alEmpezar: () -> Unit, comoFunciona: () -> Unit) = Column(Mo
 }
 
 fun Capas.comoFunciona() = hoja("Cómo funciona FAME") { c ->
+    val solo = LocalFame.current.soloLia
     CuerpoHoja("Cómo funciona FAME") {
         Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
             for ((i, t, n) in listOf(
-                Triple(Ico.CHAT, "Conversa", "Cada personaje tiene su trabajo, su ciudad y sus horarios. Recuerda lo que le cuentas."),
-                Triple(Ico.LAPIZ, "Publica", "Los personajes te comentan. Tu alcance crece con lo que publicas."),
+                if (solo) Triple(Ico.CHAT, "Conversa", "Lía tiene su trabajo, su ciudad y sus horarios. Recuerda lo que le cuentas, te manda audios y puedes llamarla.") else Triple(Ico.CHAT, "Conversa", "Cada personaje tiene su trabajo, su ciudad y sus horarios. Recuerda lo que le cuentas."),
+                Triple(Ico.LAPIZ, "Publica", (if (solo) "Lía te comenta." else "Los personajes te comentan.") + " Tu alcance crece con lo que publicas."),
                 Triple(Ico.CHISPA, "Es ficción", "Todo lo escribe una inteligencia artificial propia de FAME. No hay personas reales del otro lado."),
                 Triple(Ico.CANDADO, "Es tuyo", "Sin anuncios, sin monedas, sin pagos. Tus chats se quedan en tu teléfono y puedes borrarlos cuando quieras."),
             )) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {

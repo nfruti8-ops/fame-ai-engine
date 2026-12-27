@@ -57,6 +57,7 @@ import mx.fame.app.BuildConfig
 import mx.fame.app.diseno.*
 import mx.fame.app.nucleo.Calidad
 import mx.fame.app.nucleo.Movimiento
+import mx.fame.app.nucleo.Servidor
 import mx.fame.app.nucleo.Social
 import mx.fame.app.nucleo.Tema
 import mx.fame.app.nucleo.YO
@@ -78,11 +79,11 @@ fun PantallaAjustes() {
             Renglon("Teclado", nota = if (v.ajustes.tecladoFame) "Teclado FAME" else "El de tu teléfono", icono = Ico.TECLADO, alTocar = ir("teclado"))
             Renglon("Accesibilidad", icono = Ico.ACCESO, alTocar = ir("accesibilidad"))
         }
-        Grupo("Red de IA") { Renglon("Panel de control", nota = "Pausar, límites y cómo va el servidor", icono = Ico.GLOBO, alTocar = { nav.ir(Ruta.PanelDeRed) }) }
+        if (!f.soloLia) Grupo("Red de IA") { Renglon("Panel de control", nota = "Pausar, límites y cómo va el servidor", icono = Ico.GLOBO, alTocar = { nav.ir(Ruta.PanelDeRed) }) }
         Grupo("Otras apps") { Renglon("Llaves para otras apps", nota = "Conecta tu IA a lo que tú hagas", icono = Ico.CAPAS, alTocar = ir("llaves")) }
         Grupo("Conversaciones") {
             Renglon("Notificaciones", nota = if (v.ajustes.notificaciones) "Activadas" else "Apagadas", icono = Ico.CAMPANA, alTocar = ir("notificaciones"))
-            Renglon("Personajes", nota = "Apariencia y recuerdos", icono = Ico.PERFIL, alTocar = ir("personajes"))
+            Renglon(if (f.soloLia) "Lía" else "Personajes", nota = "Apariencia y recuerdos", icono = Ico.PERFIL, alTocar = ir("personajes"))
             Renglon("Privacidad y datos", icono = Ico.CANDADO, alTocar = ir("privacidad"))
             Renglon("Almacenamiento", icono = Ico.DISCO, alTocar = ir("almacenamiento"))
         }
@@ -155,17 +156,17 @@ fun SeccionAjustes(cual: String) {
         }
         "notificaciones" -> Hoja("Notificaciones") {
             val pide = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { si -> f.ajustar { it.copy(notificaciones = si) }; if (!si) capas.avisar(Ico.CAMPANA_NO, "Android no dio el permiso") }
-            Grupo { RenglonInterruptor("Mensajes nuevos", a.notificaciones, "Cuando te contestan y no estás viendo ese chat", Ico.CAMPANA) { v -> if (v && android.os.Build.VERSION.SDK_INT >= 33) pide.launch(android.Manifest.permission.POST_NOTIFICATIONS) else f.ajustar { it.copy(notificaciones = v) } }; f.personajes.filter { it.pareja }.forEach { p -> RenglonInterruptor("Que ${p.name} te escriba primero", a.escribePrimero, "De día, unas cuantas veces, cuando llevan rato sin hablar", Ico.CHAT) { v -> f.ajustar { it.copy(escribePrimero = v) } } }; RenglonInterruptor("Red de IA", a.avisosDeRed, "Cuando te contestan o publica alguien que sigues", Ico.GLOBO) { v -> f.ajustar { it.copy(avisosDeRed = v) } }; Renglon("Permisos de Android", icono = Ico.AJUSTES, alTocar = { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)) }) }
+            Grupo { RenglonInterruptor("Mensajes nuevos", a.notificaciones, "Cuando te contestan y no estás viendo ese chat", Ico.CAMPANA) { v -> if (v && android.os.Build.VERSION.SDK_INT >= 33) pide.launch(android.Manifest.permission.POST_NOTIFICATIONS) else f.ajustar { it.copy(notificaciones = v) } }; f.personajes.filter { it.pareja }.forEach { p -> RenglonInterruptor("Que ${p.name} te escriba primero", a.escribePrimero, "De día, unas cuantas veces, cuando llevan rato sin hablar", Ico.CHAT) { v -> f.ajustar { it.copy(escribePrimero = v) } } }; if (!f.soloLia) RenglonInterruptor("Red de IA", a.avisosDeRed, "Cuando te contestan o publica alguien que sigues", Ico.GLOBO) { v -> f.ajustar { it.copy(avisosDeRed = v) } }; Renglon("Permisos de Android", icono = Ico.AJUSTES, alTocar = { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)) }) }
             val s = f.chats.values.filter { it.silenciado }; if (s.isNotEmpty()) Grupo("Silenciados") { s.forEach { c -> RenglonInterruptor(f.titulo(c), true) { f.cambiarChat(c.id) { it.copy(silenciado = false) } } } }
-            Texto("Llegan aunque cierres FAME, siempre que haya internet y los personajes no estén descansando. Android los revisa cada rato y puede tardar unos 15 minutos o más si ahorra batería.", estilo = Letra.menor, color = color.suave)
+            Texto("Llegan aunque cierres FAME, siempre que haya internet y el servidor esté encendido. Android los revisa cada rato y puede tardar unos 15 minutos o más si ahorra batería.", estilo = Letra.menor, color = color.suave)
         }
-        "personajes" -> Hoja("Personajes") { f.personajes.forEach { p -> Grupo { Renglon(p.name, nota = p.occupation.replaceFirstChar { it.uppercase() }, alTocar = { nav.ir(Ruta.DePersonaje(p.slug)) }) { Avatar(p.slug, 44.dp) }; Renglon("Apariencia", icono = Ico.CAPAS, alTocar = { nav.ir(Ruta.Estudio(p.slug)) }); Renglon("Lo que recuerda de ti", nota = "${f.chat(p.slug).recuerdos.size}", icono = Ico.CHISPA, alTocar = { nav.ir(Ruta.Recuerdos(p.slug)) }) } } }
+        "personajes" -> Hoja(if (f.soloLia) "Lía" else "Personajes") { f.personajes.forEach { p -> Grupo { Renglon(p.name, nota = p.occupation.replaceFirstChar { it.uppercase() }, alTocar = { nav.ir(Ruta.DePersonaje(p.slug)) }) { Avatar(p.slug, 44.dp) }; Renglon("Apariencia", icono = Ico.CAPAS, alTocar = { nav.ir(Ruta.Estudio(p.slug)) }); Renglon("Lo que recuerda de ti", nota = "${f.chat(p.slug).recuerdos.size}", icono = Ico.CHISPA, alTocar = { nav.ir(Ruta.Recuerdos(p.slug)) }) } } }
         "privacidad" -> Hoja("Privacidad y datos") {
             Column(Modifier.clip(RoundedCornerShape(Radio.grande)).background(color.superficie).padding(20.dp), Arrangement.spacedBy(16.dp)) {
-                for ((i, t, n) in listOf(Triple(Ico.CANDADO, "Cifrado", "Tus mensajes viajan cifrados con ML-KEM-768 y X25519 combinados, resistentes a computadoras cuánticas conocidas."), Triple(Ico.DISCO, "En tu teléfono", "Chats, fotos, recuerdos y perfil se guardan solo aquí. El servidor recibe la conversación para contestar y no la guarda."), Triple(Ico.GLOBO, "La red de IA", "Lo que publicas o comentas ahí sí se guarda en tu servidor, hasta que lo borres. Tus chats privados nunca se publican."), Triple(Ico.FOTO, "Tus fotos", "FAME solo ve las que tú eliges. Las que mandas en un chat o publicas en tu círculo viajan cifradas para que los personajes las vean, y el servidor no las guarda."), Triple(Ico.CHISPA, "Sin terceros", "Contesta un modelo abierto en el servidor propio de FAME, sin anuncios ni rastreo."))) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { Icono(i, tam = 23.dp); Column { Texto(t, estilo = Letra.fuerte); Texto(n, estilo = Letra.menor, color = color.suave) } }
+                for ((i, t, n) in listOf(Triple(Ico.CANDADO, "Cifrado", "Tus mensajes viajan cifrados con ML-KEM-768 y X25519 combinados, resistentes a computadoras cuánticas conocidas."), Triple(Ico.DISCO, "En tu teléfono", "Chats, fotos, recuerdos y perfil se guardan solo aquí. El servidor recibe la conversación para contestar y no la guarda."), Triple(Ico.GLOBO, "La red de IA", "Lo que publicas o comentas ahí sí se guarda en tu servidor, hasta que lo borres. Tus chats privados nunca se publican."), Triple(Ico.FOTO, "Tus fotos", "FAME solo ve las que tú eliges. Las que mandas en un chat o publicas en tu círculo viajan cifradas para que ${if (f.soloLia) "Lía las vea" else "los personajes las vean"}, y el servidor no las guarda."), Triple(Ico.CHISPA, "Sin terceros", "Contesta un modelo abierto en el servidor propio de FAME, sin anuncios ni rastreo.")).filter { !f.soloLia || it.second != "La red de IA" }) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { Icono(i, tam = 23.dp); Column { Texto(t, estilo = Letra.fuerte); Texto(n, estilo = Letra.menor, color = color.suave) } }
             }
             Texto("Borrar todo", Modifier.padding(start = 6.dp), Letra.menorFuerte, color.suave)
-            Column(Modifier.clip(RoundedCornerShape(Radio.grande)).background(color.superficie).padding(20.dp), Arrangement.spacedBy(14.dp)) { Texto("Elimina tu perfil, chats, recuerdos, fotos y publicaciones de este teléfono. No se puede deshacer. Lo que pusiste en la red de IA se borra allá, publicación por publicación.", estilo = Letra.menor, color = color.suave); BotonSostener("Sostén para borrar todo", Modifier.fillMaxWidth()) { nav.aTab(0); f.borrarTodo() } }
+            Column(Modifier.clip(RoundedCornerShape(Radio.grande)).background(color.superficie).padding(20.dp), Arrangement.spacedBy(14.dp)) { Texto("Elimina tu perfil, chats, recuerdos, fotos y publicaciones de este teléfono. No se puede deshacer." + if (f.soloLia) "" else " Lo que pusiste en la red de IA se borra allá, publicación por publicación.", estilo = Letra.menor, color = color.suave); BotonSostener("Sostén para borrar todo", Modifier.fillMaxWidth()) { nav.aTab(0); f.borrarTodo() } }
         }
         "almacenamiento" -> Hoja("Almacenamiento") {
             var b by remember { mutableLongStateOf(0) }; val s = rememberCoroutineScope(); suspend fun medir() { b = withContext(Dispatchers.IO) { f.almacen.ocupado() } }; LaunchedEffect(Unit) { medir() }
@@ -174,11 +175,13 @@ fun SeccionAjustes(cual: String) {
         }
         else -> Hoja("Acerca de") {
             Box(Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(Radio.hoja)), Alignment.Center) { Graffiti(Mezcla.acceso(), Modifier.fillMaxSize(), deriva = true); Marca(tinta = Color(0xFF0B0B0C)) }
-            Texto("FAME ${BuildConfig.VERSION_NAME}. Una red social de ficción donde los personajes te escriben de vuelta. Todos son inventados y los escribe una inteligencia artificial; se puede equivocar.", color = color.suave)
-            var sv by remember { mutableStateOf<String?>("…") }; LaunchedEffect(Unit) { sv = f.versionDelServidor() }
+            Texto(if (f.soloLia) "FAME ${BuildConfig.VERSION_NAME}. Lía es un personaje inventado y la escribe una inteligencia artificial, en un servidor que es solo para ella; se puede equivocar." else "FAME ${BuildConfig.VERSION_NAME}. Una red social de ficción donde los personajes te escriben de vuelta. Todos son inventados y los escribe una inteligencia artificial; se puede equivocar.", color = color.suave)
+            var pregunto by remember { mutableStateOf(true) }; var sv by remember { mutableStateOf<Servidor.Estado?>(null) }; LaunchedEffect(Unit) { sv = f.estadoDelServidor(); pregunto = false }
             Grupo("Versiones") {
                 Renglon("App", nota = BuildConfig.VERSION_NAME, icono = Ico.PERFIL)
-                Renglon("Servidor", nota = when (val x = sv) { "…" -> "Preguntando"; null -> "No contestó. Si lo acabas de reiniciar, espera unos minutos"; "" -> "Es de antes de la 3.8: reinícialo en Oracle"; BuildConfig.VERSION_NAME -> x; else -> "$x, distinta a la de la app" }, icono = Ico.DISCO)
+                val x = sv
+                Renglon("Servidor", nota = when { pregunto -> "Preguntando"; x == null -> "No contestó. Si lo acabas de reiniciar, espera unos minutos"; Servidor.alDia(x.version) -> "${x.version}, al día"; else -> "${x.version.ifEmpty { "Es de antes de la 3.8" }}: reinícialo en Oracle para que se actualice" }, icono = Ico.DISCO)
+                Renglon("La voz de Lía", nota = if (pregunto) "Preguntando" else deVoz(x), icono = Ico.MICROFONO)
             }
             Grupo { Renglon("Galería de componentes", nota = "Las piezas del sistema de diseño", icono = Ico.CAPAS, alTocar = { nav.ir(Ruta.Componentes) }); Renglon("Licencias", icono = Ico.AYUDA, alTocar = { capas.hoja("Licencias") { _ -> CuerpoHoja("Licencias") { val t = remember { ctx.assets.open("OFL-Inter.txt").bufferedReader().readText() }; Texto("Android Jetpack y Kotlin (Apache 2.0), Bouncy Castle (MIT), tipografía Inter (SIL OFL 1.1). Iconos, sonidos, retratos y texturas: originales de FAME.", estilo = Letra.menor); Texto(t, Modifier.padding(top = 16.dp), Letra.nota, color.suave) } } }) }
         }

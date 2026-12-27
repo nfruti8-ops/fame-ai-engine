@@ -77,6 +77,7 @@ import kotlinx.coroutines.flow.first
 import mx.fame.app.diseno.*
 import mx.fame.app.nucleo.Calidad
 import mx.fame.app.nucleo.Fame
+import mx.fame.app.nucleo.LIA
 import mx.fame.app.nucleo.Movimiento
 import mx.fame.app.nucleo.Tema
 import mx.fame.app.nucleo.esDeRed
@@ -281,7 +282,7 @@ private fun Pestanas() {
             nav.tab,
             transitionSpec = { val d = if (targetState > initialState) 1 else -1; if (m.quieto) fadeIn(tween(100)) togetherWith fadeOut(tween(80)) else (fadeIn(tween(240, 40)) + slideInHorizontally(m.entra(340)) { it / 14 * d }) togetherWith (fadeOut(tween(120)) + slideOutHorizontally(tween(160)) { -it / 20 * d }) },
             label = "pestañas",
-        ) { t -> memoria.SaveableStateProvider(t) { when (t) { 0 -> Inicio(); 1 -> Descubrir(); 3 -> Mensajes(); else -> MiPerfil() } } }
+        ) { t -> memoria.SaveableStateProvider(t) { when (t) { 0 -> Inicio(); 1 -> if (LocalFame.current.soloLia) PerfilDePersonaje(LIA, pestana = true) else Descubrir(); 3 -> Mensajes(); else -> MiPerfil() } } }
         BarraInferior(Modifier.align(Alignment.BottomCenter))
     }
 }
@@ -299,10 +300,11 @@ private fun BarraInferior(modifier: Modifier) {
     Box(modifier.navigationBarsPadding().padding(bottom = 12.dp).graphicsLayer { val s = 1f - .12f * k; scaleX = s; scaleY = s; translationY = 8.dp.toPx() * k }.flota(forma, 22.dp).clip(forma).background(c.elevada.copy(alpha = .97f)).padding(7.dp)) {
         Box(Modifier.offset { IntOffset(minOf(a, b).roundToPx(), 0) }.width(paso + (if (a > b) a - b else b - a)).height(54.dp).clip(CircleShape).background(c.hundida))
         Row(horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
-            for ((i, q) in listOf(Ico.INICIO to "Inicio", Ico.BUSCAR to "Descubrir", Ico.MAS to "Crear", Ico.CHAT to "Mensajes", Ico.PERFIL to "Perfil").withIndex()) {
+            for ((i, q) in listOf(Ico.INICIO to "Inicio", Ico.BUSCAR to if (f.soloLia) f.nombre(LIA) else "Descubrir", Ico.MAS to "Crear", Ico.CHAT to "Mensajes", Ico.PERFIL to "Perfil").withIndex()) {
                 val activa = i == nav.tab && i != 2
                 Box(Modifier.width(paso).height(54.dp).semantics { contentDescription = q.second + if (i == 3 && sinLeer > 0) ", $sinLeer sin leer" else ""; selected = activa }.pulsable(.84f, sonido = Sonido.TOQUE, haptica = Toque.SELECCION) { if (i == 2) capas.menuCrear(nav) else { nav.barraCompacta = false; nav.tab = i } }, Alignment.Center) {
                     if (i == 2) Box(Modifier.size(46.dp).background(c.boton, CircleShape), Alignment.Center) { Icono(q.first, tam = 22.dp, tinte = c.enBoton, grosor = 2.2f) }
+                    else if (i == 1 && f.soloLia) Avatar(LIA, if (activa) 30.dp else 27.dp)
                     else { val t by animateColorAsState(if (activa) c.tinta else c.suave, m.entra(200), label = ""); Icono(q.first, tam = 25.dp, tinte = t, activo = activa) }
                     if (i == 3) Insignia(sinLeer, Modifier.align(Alignment.TopEnd).offset((-6).dp, 5.dp))
                 }
@@ -314,6 +316,14 @@ private fun BarraInferior(modifier: Modifier) {
 /** Menú flotante sobre el contenido desenfocado. */
 fun Capas.menuCrear(nav: Nav) = menu("Crear") { c ->
     fun ir(r: Ruta) { c.cerrar(); nav.ir(r) }
+    if (LocalFame.current.soloLia) {
+        OpcionMenu(Ico.CHAT, "Escribirle a Lía", "Te contesta a su manera", 0) { ir(Ruta.Charla(LIA)) }
+        OpcionMenu(Ico.TELEFONO, "Llamarla", "Platican de corrido, con su voz", 1) { ir(Ruta.Llamada(LIA)) }
+        OpcionMenu(Ico.LAPIZ, "Nueva publicación", "Lía la ve y te comenta", 2) { ir(Ruta.Publicar()) }
+        OpcionMenu(Ico.CIRCULO, "Nueva historia", "Dura 24 horas", 3) { ir(Ruta.Publicar(historia = true)) }
+        OpcionMenu(Ico.RELOJ, "Programar en su perfil", "Fotos o videos a la hora que tú digas", 4) { ir(Ruta.Programar(LIA)) }
+        return@menu
+    }
     OpcionMenu(Ico.LAPIZ, "Nueva publicación", "Cuéntale algo a todo FAME", 0) { ir(Ruta.Publicar()) }
     OpcionMenu(Ico.GLOBO, "Publicar en la red de IA", "Lo comentan sus personajes", 1) { ir(Ruta.PublicarEnRed()) }
     OpcionMenu(Ico.CIRCULO, "Nueva historia", "Dura 24 horas", 2) { ir(Ruta.Publicar(historia = true)) }

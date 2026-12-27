@@ -34,7 +34,7 @@ class PrimerasPublicaciones {
     @Test fun charlas() = runBlocking {
         assumeTrue(System.getenv("FAME_PRIMERAS") == "2")
         val dir = File("src/test/resources/real").apply { deleteRecursively(); mkdirs() }
-        val f = Fame(Motor(File("src/main/assets/fame.json").readText()), dir, this, System.getProperty("fame.servidor") + "/conexion.json")
+        val f = Fame(Motor(File("src/main/assets/fame.json").readText()), dir, this, System.getProperty("fame.servidor") + "/conexion.json", soloLia = false)
         f.cambiar { it.copy(adulto = true, importado = true, perfil = Perfil("Leo", "leo", desde = 1)) }
         suspend fun di(id: String, t: String) { f.enviar(id, t); kotlinx.coroutines.delay(300); while (f.chat(id).mensajes.last().mio && f.fallos[id] == null || f.escribiendo[id] != null) kotlinx.coroutines.delay(100); check(f.fallos[id] == null) { f.fallos[id]!! } }
         di("luna", "Hola Luna, ¿cómo va tu noche?"); di("luna", "Me llamo Leo y toco el bajo"); di("luna", "¿Qué canción me recomiendas para practicar?")

@@ -101,7 +101,7 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
     }
 
     /** Independiente del turno de texto. Mientras llegan más frases se puede escuchar la primera. */
-    suspend fun audio(texto: String, voz: Int, siente: String, suave: Boolean, personaje: String = "mia", ambiente: String = ""): ByteArray {
+    suspend fun audio(texto: String, voz: Int, siente: String, suave: Boolean, personaje: String = "mia", ambiente: String = "", espera: Int = 20_000): ByteArray {
         val ruta = "/v1/decir"
         val cuerpo = buildJsonObject {
             put("pase", pase()); put("personaje", personaje); put("texto", texto); put("ambiente", ambiente)
@@ -110,7 +110,7 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
         val (url, ses) = enlace()
         return withContext(Dispatchers.IO) {
             val p = ses.pedir(cuerpo.toString(), ruta)
-            val (codigo, t) = leer(url + ruta, p.datos, 21_000)
+            val (codigo, t) = leer(url + ruta, p.datos, espera)
             if (codigo != 200) throw Fallo("Voz no disponible", codigo)
             val datos = abrir(Motor.JSON.parseToJsonElement(ses.leer(t, ruta, p.id)).jsonObject)
             require(datos.getValue("hz").jsonPrimitive.int == 24000)
@@ -160,9 +160,12 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
         throw Fallo(DESCANSAN)
     }
 
-    /** true si el servidor contesta y el modelo está listo. */
+    /** Qué versión corre y si ya ensayó la voz. Sin versión es de antes de la 3.8; sin dato de la voz, de antes de la 3.8.2. */
+    class Estado(val version: String, val voz: Boolean?)
+    suspend fun estado(): Estado? = try { pedir("/v1/estado", buildJsonObject {}).let { Estado(it["version"]?.jsonPrimitive?.content ?: "", it["voz"]?.jsonPrimitive?.booleanOrNull) } } catch (e: Fallo) { null }
     /** La versión del servidor. Vacía si es de antes de que la dijera; null si no contestó. */
-    suspend fun version(): String? = try { pedir("/v1/estado", buildJsonObject {}).let { it["version"]?.jsonPrimitive?.content ?: "" } } catch (e: Fallo) { null }
+    suspend fun version(): String? = estado()?.version
+    /** true si el servidor contesta y el modelo está listo. */
     suspend fun vivo() = runCatching { pedir("/v1/estado", buildJsonObject {})["fase"]?.jsonPrimitive?.content == "listo" }.getOrElse { if ((it as? Fallo)?.codigo == 403) throw it; false }
 
     class Turno(val rol: String, val texto: String, val a: Long, val vio: Mirada? = null)
@@ -233,7 +236,13 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
     }
 
     companion object {
-        const val DESCANSAN = "Los personajes están descansando ahora. Intenta más tarde."
+        const val DESCANSAN = "Lía está descansando ahora. Intenta más tarde."
+        /** El servidor más viejo con el que esta app hace todo. */
+        private const val MINIMA = "3.8.2"
+        fun alDia(v: String): Boolean {
+            fun n(x: String) = x.split('.').map { it.toIntOrNull() ?: 0 }.let { l -> List(3) { l.getOrElse(it) { 0 } } }
+            return n(v).zip(n(MINIMA)).firstOrNull { (a, b) -> a != b }?.let { (a, b) -> a > b } ?: true
+        }
         val PERMITIDA = Regex("https://[a-z0-9-]+-8085\\.app\\.github\\.dev|http://127\\.0\\.0\\.1:\\d+|http://(\\d{1,3}\\.){3}\\d{1,3}:8085")
     }
 }

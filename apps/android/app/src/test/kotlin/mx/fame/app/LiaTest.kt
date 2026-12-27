@@ -19,7 +19,7 @@ class LiaTest {
     private val f0 = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
     /** Miércoles. */
     private val hoy = f0.parse("2026-05-06 15:30")!!.time
-    private fun con(prueba: suspend CoroutineScope.(() -> Fame) -> Unit) = runBlocking { val h = SupervisorJob(coroutineContext[Job]); val a = CoroutineScope(coroutineContext + h); try { prueba { Fame(motor, carpeta.root, a, "http://127.0.0.1:1/x") } } finally { h.cancel() } }
+    private fun con(solo: Boolean = true, prueba: suspend CoroutineScope.(() -> Fame) -> Unit) = runBlocking { val h = SupervisorJob(coroutineContext[Job]); val a = CoroutineScope(coroutineContext + h); try { prueba { Fame(motor, carpeta.root, a, "http://127.0.0.1:1/x", soloLia = solo) } } finally { h.cancel() } }
 
     @Test fun `entiende fechas`() {
         for ((t, e) in listOf(
@@ -106,7 +106,7 @@ class LiaTest {
         f.enviar("zoe", "recuérdame mañana a las 5 algo bueno"); assertNull(f.propuestas["zoe"]) // solo LÍA hace tareas
     }
 
-    @Test fun `el modo intimo se apaga y no sale de su chat`() = con { abrir ->
+    @Test fun `el modo intimo se apaga y no sale de su chat`() = con(false) { abrir ->
         val f = abrir(); f.cambiar { it.copy(adulto = true, clave = "PRUEBA") }
         assertEquals("PRUEBA", f.contexto(f.chat("mia")).clave); assertEquals("PRUEBA", f.contexto(f.chat("zoe")).clave) // cada personaje, a su manera; en grupos no
         val g = f.crearGrupo("G", "", null, listOf("mia", "zoe"), true); assertEquals("", f.contexto(f.chat(g)).clave)

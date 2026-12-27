@@ -32,11 +32,13 @@ class Capturas {
     private val ctx get() = RuntimeEnvironment.getApplication()
     private lateinit var f: Fame; private lateinit var nav: Nav; private lateinit var capas: Capas
 
+    /** La app se entrega solo con Lía. Lo demás está apagado, no borrado, y se sigue probando para que pueda volver. */
+    private var solo = false
     private fun estado(vacio: Boolean = false): Fame {
         val dir = File(ctx.filesDir, "fame").apply { mkdirs() }
         if (!vacio) File("src/test/resources/real").copyRecursively(dir, true)
-        return Fame(Motor(File("src/main/assets/fame.json").readText()), dir, CoroutineScope(SupervisorJob() + Dispatchers.Main), "http://127.0.0.1:1/x", File("src/main/assets/primeras.json").readText()).also { x ->
-            if (!vacio) { val o = Fame(Motor(File("src/main/assets/fame.json").readText()), File(ctx.cacheDir, "o").apply { mkdirs() }, CoroutineScope(SupervisorJob() + Dispatchers.Main), "", File("src/main/assets/primeras.json").readText()).vida.publicaciones; x.cambiar { v -> v.copy(publicaciones = v.publicaciones + o.mapIndexed { i, p -> if (i > 5) p.copy(a = System.currentTimeMillis() - (i - 5) * 40 * 60_000L, potencial = 400 + i * 230) else p }, logros = v.logros + ("s1" to System.currentTimeMillis()) + ("s100" to System.currentTimeMillis())) } }
+        return Fame(Motor(File("src/main/assets/fame.json").readText()), dir, CoroutineScope(SupervisorJob() + Dispatchers.Main), "http://127.0.0.1:1/x", File("src/main/assets/primeras.json").readText(), solo).also { x ->
+            if (!vacio) { val o = Fame(Motor(File("src/main/assets/fame.json").readText()), File(ctx.cacheDir, "o").apply { mkdirs() }, CoroutineScope(SupervisorJob() + Dispatchers.Main), "", File("src/main/assets/primeras.json").readText(), solo).vida.publicaciones; x.cambiar { v -> v.copy(publicaciones = v.publicaciones + o.mapIndexed { i, p -> if (i > 5) p.copy(a = System.currentTimeMillis() - (i - 5) * 40 * 60_000L, potencial = 400 + i * 230) else p }, logros = v.logros + ("s1" to System.currentTimeMillis()) + ("s100" to System.currentTimeMillis())) } }
         }
     }
     /** Fotos de muestra dibujadas aquí mismo: nadie real, nada de las referencias. */
@@ -53,7 +55,7 @@ class Capturas {
     private fun alTocar(que: String) = SemanticsMatcher("al tocar: $que") { it.config.getOrNull(SemanticsActions.OnClick)?.label == que }
     private fun quieto() { regla.mainClock.autoAdvance = false }
 
-    @Test fun bienvenida() { quieto(); abrir(Tema.CLARO, vacio = true); foto("01-bienvenida", 3_000); regla.onNodeWithText("Crear mi perfil").performClick(); foto("02-nombre"); regla.onNodeWithContentDescription("Tu nombre").performTextInput("Leo"); espera(300); regla.onNodeWithText("Continuar").performClick(); foto("03-foto"); regla.onNodeWithText("Continuar").performClick(); espera(900); regla.onNodeWithText("Tengo 18 años o más").performClick(); foto("04-edad") }
+    @Test fun bienvenida() { solo = true; quieto(); abrir(Tema.CLARO, vacio = true); foto("01-bienvenida", 3_000); regla.onNodeWithText("Crear mi perfil").performClick(); foto("02-nombre"); regla.onNodeWithContentDescription("Tu nombre").performTextInput("Leo"); espera(300); regla.onNodeWithText("Continuar").performClick(); foto("03-foto"); regla.onNodeWithText("Continuar").performClick(); espera(900); regla.onNodeWithText("Tengo 18 años o más").performClick(); foto("04-edad") }
     @Test fun inicioClaro() { quieto(); abrir(Tema.CLARO); foto("05-inicio-claro") }
     @Test fun inicioOscuro() { quieto(); abrir(Tema.OSCURO); foto("06-inicio-oscuro"); regla.onAllNodes(hasScrollAction() and SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)).onFirst().performScrollToIndex(4); foto("07-inicio-oscuro-abajo") }
     @Test fun descubrir() { quieto(); abrir(Tema.CLARO, tab = 1); foto("08-descubrir-claro") }
@@ -68,8 +70,8 @@ class Capturas {
     @Test fun tecladoOscuro() { quieto(); abrir(Tema.OSCURO, listOf(Ruta.Pestanas, Ruta.Charla("akira")), 3); espera(900); regla.onNodeWithContentDescription("Mensaje").performClick(); espera(900); regla.onNodeWithContentDescription("Emojis").performClick(); foto("19-emojis"); regla.onNodeWithContentDescription("Letras").performClick(); foto("20-teclado-oscuro") }
     @Test fun grupo() { quieto(); abrir(Tema.OSCURO); val g = f.chats.values.first { it.esGrupo }.id; nav.ir(Ruta.Charla(g)); foto("21-grupo"); nav.ir(Ruta.DeGrupo(g)); foto("22-info-grupo") }
     @Test fun crearGrupo() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.CrearGrupo), 3); espera(800); regla.onNodeWithText("Lía").performClick(); regla.onNodeWithText("Zoe").performClick(); foto("23-crear-grupo") }
-    @Test fun personaje() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.DePersonaje("mia"))); foto("24-personaje"); regla.onNodeWithText("Sobre Lía").performClick(); espera(500); regla.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(2); foto("25-personaje-sobre") }
-    @Test fun programar() {
+    @Test fun personaje() { solo = true; quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.DePersonaje("mia"))); foto("24-personaje"); regla.onNodeWithText("Sobre Lía").performClick(); espera(500); regla.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(2); foto("25-personaje-sobre") }
+    @Test fun programar() { solo = true;
         quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Programar("mia"))); foto("28-programar"); regla.onNodeWithText("Mañana").performClick(); espera(400)
         val m = momento(System.currentTimeMillis(), 1, 18, 30); val v = "v.mp4"; foto(4).let { File(f.almacen.fotos, it).copyTo(File(f.almacen.fotos, "$v.webp"), true) }
         f.programar("mia", "hoy sí salió el sol", listOf(foto(1), foto(2)), m); f.programar("mia", "", listOf(v), m + 3 * 86_400_000L); nav.ir(Ruta.DePersonaje("mia")); foto("28b-programadas"); regla.onAllNodes(alTocar("Opciones de la publicación programada")).onFirst().performClick(); foto("28c-programada-menu")
@@ -78,34 +80,33 @@ class Capturas {
     @Test fun programarOscuro() { quieto(); abrir(Tema.OSCURO, listOf(Ruta.Pestanas, Ruta.Programar("zoe"))); foto("28e-programar-oscuro") }
     @Test @Config(qualifiers = "es-w320dp-h568dp-xhdpi") fun programarChico() { RuntimeEnvironment.setFontScale(1.5f); quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Programar("mia"))); foto("28f-programar-chico") }
     @Test fun estudio() { quieto(); abrir(Tema.OSCURO, listOf(Ruta.Pestanas, Ruta.Estudio("zoe"))); foto("26-estudio"); regla.onNodeWithContentDescription("Rostro 10").performScrollTo().performClick(); regla.onNodeWithText("Color").performScrollTo().performClick(); espera(400); regla.onNodeWithContentDescription("Color 2").performScrollTo().performClick(); foto("27-estudio-color"); regla.onNodeWithText("Aplicar").performClick(); foto("28-estudio-listo", 2_200); check(f.apariencia("zoe") == Apariencia(retrato = 9, acento = 2)) { f.apariencia("zoe") } }
-    @Test fun perfil() { quieto(); abrir(Tema.OSCURO, tab = 4, antes = { f.cambiar { v -> v.copy(publicaciones = v.publicaciones.map { if (it.de == YO) it.copy(a = System.currentTimeMillis() - 9 * 3_600_000) else it }) } }); foto("29-perfil"); nav.ir(Ruta.Estadisticas); foto("30-estadisticas", 2_600) }
-    @Test fun logros() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Logros)); foto("31-logros"); capas.dialogo("x") { c -> Logro(Social.HITOS[0], c::cerrar) {} }; foto("32-celebracion", 2_400) }
+    @Test fun perfil() { solo = true; quieto(); abrir(Tema.OSCURO, tab = 4, antes = { f.cambiar { v -> v.copy(publicaciones = v.publicaciones.map { if (it.de == YO) it.copy(a = System.currentTimeMillis() - 9 * 3_600_000) else it }) } }); foto("29-perfil"); nav.ir(Ruta.Estadisticas); foto("30-estadisticas", 2_600) }
+    @Test fun logros() { solo = true; quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Logros)); foto("31-logros"); capas.dialogo("x") { c -> Logro(Social.HITOS[0], c::cerrar) {} }; foto("32-celebracion", 2_400) }
     @Test fun fuego() { quieto(); abrir(Tema.OSCURO); capas.dialogo("x") { c -> Logro(Social.HITOS.first { it.id == "racha" }, c::cerrar) {} }; foto("33-celebracion-fuego", 2_400) }
-    @Test fun ajustes() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Ajustes)); foto("34-ajustes-claro") }
+    @Test fun ajustes() { solo = true; quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Ajustes)); foto("34-ajustes-claro") }
     @Test fun ajustesOscuro() { quieto(); abrir(Tema.OSCURO, listOf(Ruta.Pestanas, Ruta.Ajustes)); foto("35-ajustes-oscuro"); nav.ir(Ruta.Seccion("rendimiento")); foto("36-rendimiento"); nav.ir(Ruta.Seccion("sonidos")); foto("37-sonidos") }
-    @Test fun secciones() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Ajustes)); for ((i, s) in listOf("movimiento", "teclado", "accesibilidad", "notificaciones", "personajes", "privacidad", "almacenamiento", "acerca").withIndex()) { nav.ir(Ruta.Seccion(s)); foto("${38 + i}-$s", 1_500) } }
+    @Test fun secciones() { solo = true; quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Ajustes)); for ((i, s) in listOf("movimiento", "teclado", "accesibilidad", "notificaciones", "personajes", "privacidad", "almacenamiento", "acerca").withIndex()) { nav.ir(Ruta.Seccion(s)); foto("${38 + i}-$s", 1_500) } }
     @Test fun historia() { quieto(); abrir(Tema.OSCURO, listOf(Ruta.Pestanas, Ruta.Historia("emma"))); foto("46-historia") }
-    private class Voz : mx.fame.app.lia.Habla { val dicho = ArrayList<String>(); override suspend fun falta() = null; override suspend fun voces() = listOf(mx.fame.app.lia.Habla.Opcion("a", "México 1", false), mx.fame.app.lia.Habla.Opcion("b", "Estados Unidos 1", true)); override suspend fun decir(texto: String, voz: String?, velocidad: Float): Boolean { dicho += texto; kotlinx.coroutines.delay(60_000); return true }; override fun callar() {}; override fun soltar() {} }
     private class Oye(val que: List<String>) : mx.fame.app.lia.Oido { var n = 0; override fun falta() = null; override suspend fun escuchar(parcial: (String) -> Unit): mx.fame.app.lia.Oido.Oyo { parcial(que[0]); kotlinx.coroutines.delay(if (n++ == 0) 3_000 else 600_000); return mx.fame.app.lia.Oido.Oyo.Texto(que[0]) }; override fun parar() {} }
     private val lia = mx.fame.app.lia.Informe("i", "¿cuánto mide la torre Eiffel?", System.currentTimeMillis(), listOf(mx.fame.app.lia.Fuente("Torre Eiffel", "Wikipedia", "https://es.wikipedia.org/wiki/Torre_Eiffel", "2026-12-01", "x"), mx.fame.app.lia.Fuente("Cierran la torre por viento", "El Diario", "https://news.google.com/x", "2026-12-20", "Titular de noticia (no se leyó la nota completa): x")), "La torre Eiffel mide 330 metros con todo y antena.", listOf(mx.fame.app.lia.Hallazgo("Mide 330 metros de altura.", listOf(1)), mx.fame.app.lia.Hallazgo("El viento obligó a cerrarla.", listOf(2))), dudas = listOf("Del cierre solo se leyó el titular."), descartados = 1)
-    private fun conLia() { f.habla = Voz(); f.cambiar { it.copy(informes = listOf(lia), bitacora = listOf(mx.fame.app.lia.Hecho("h", "recordatorio", "x", System.currentTimeMillis(), true, "Recordatorio listo: Llamar a mi mamá")), recordatorios = listOf(mx.fame.app.lia.Recordatorio("r", "Llamar a mi mamá", System.currentTimeMillis() + 86_400_000, "mia"))) }; f.ajustar { it.copy(trato = Trato(evitar = listOf("mi ex"))) }; f.enviar("mia", "te amo, hoy vi a una amiga"); f.enviar("mia", "mañana tengo examen de mate"); f.anotarRecuerdo("mia", "soy zurdo y me da pena") }
-    @Test fun liaCore() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.DeLia("core")), antes = ::conLia); foto("70-lia-core"); nav.ir(Ruta.DeLia("trato")); foto("71-lia-trato"); nav.ir(Ruta.DeLia("animo")); foto("72-lia-animo"); nav.ir(Ruta.DeLia("iniciativa")); foto("73-lia-iniciativa") }
-    @Test fun liaCoreOscuro() { quieto(); abrir(Tema.OSCURO, listOf(Ruta.Pestanas, Ruta.DeLia("tareas")), antes = ::conLia); foto("74-lia-tareas"); nav.ir(Ruta.DeInforme("i")); foto("75-lia-informe"); nav.ir(Ruta.Recuerdos("mia")); foto("76-lia-recuerdos"); nav.ir(Ruta.DeLia("voz")); foto("77-lia-voz") }
-    @Test fun liaClave() {
+    private fun conLia() { f.cambiar { it.copy(informes = listOf(lia), bitacora = listOf(mx.fame.app.lia.Hecho("h", "recordatorio", "x", System.currentTimeMillis(), true, "Recordatorio listo: Llamar a mi mamá")), recordatorios = listOf(mx.fame.app.lia.Recordatorio("r", "Llamar a mi mamá", System.currentTimeMillis() + 86_400_000, "mia"))) }; f.ajustar { it.copy(trato = Trato(evitar = listOf("mi ex"))) }; f.enviar("mia", "te amo, hoy vi a una amiga"); f.enviar("mia", "mañana tengo examen de mate"); f.anotarRecuerdo("mia", "soy zurdo y me da pena") }
+    @Test fun liaCore() { solo = true; quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.DeLia("core")), antes = ::conLia); foto("70-lia-core"); nav.ir(Ruta.DeLia("trato")); foto("71-lia-trato"); nav.ir(Ruta.DeLia("animo")); foto("72-lia-animo"); nav.ir(Ruta.DeLia("iniciativa")); foto("73-lia-iniciativa") }
+    @Test fun liaCoreOscuro() { solo = true; quieto(); abrir(Tema.OSCURO, listOf(Ruta.Pestanas, Ruta.DeLia("tareas")), antes = ::conLia); foto("74-lia-tareas"); nav.ir(Ruta.DeInforme("i")); foto("75-lia-informe"); nav.ir(Ruta.Recuerdos("mia")); foto("76-lia-recuerdos"); nav.ir(Ruta.DeLia("voz")); foto("77-lia-voz") }
+    @Test fun liaClave() { solo = true;
         quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.DeLia("trato")), antes = ::conLia); espera(900); regla.onNodeWithContentDescription("Conversación íntima").performSemanticsAction(SemanticsActions.OnClick); espera(900); regla.onNodeWithContentDescription("Tu clave").performTextInput("algo"); espera(300); foto("78-lia-clave")
         regla.onNodeWithText("Activar").performClick(); espera(600); check(f.vida.clave.isEmpty()) // falta decir que es mayor de edad
     }
-    @Test fun liaTarea() {
+    @Test fun liaTarea() { solo = true;
         quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Charla("mia")), 3); f.cambiar { it.copy(informes = listOf(lia)) }; f.cambiarChat("mia") { it.copy(mensajes = it.mensajes + Mensaje("inf", "mia", lia.resumen, System.currentTimeMillis(), informe = "i")) }
         f.enviar("mia", "recuérdame mañana a las 5 llamar a mi mamá"); foto("79-lia-tarea"); regla.onNodeWithText("Sí").performClick(); espera(900); check(f.vida.recordatorios.single().texto == "Llamar a mi mamá"); regla.onNodeWithText("Ver informe", substring = true).performClick(); espera(900); check(nav.actual == Ruta.DeInforme("i"))
     }
-    @Test fun liaVoz() {
-        quieto(); org.robolectric.Shadows.shadowOf(ctx).grantPermissions(android.Manifest.permission.RECORD_AUDIO); abrir(Tema.OSCURO, listOf(Ruta.Pestanas, Ruta.Llamada("mia")), antes = { f.habla = Voz(); f.oido = Oye(listOf("hola amor, ya salí")) }); foto("80-voz-quieta")
+    @Test fun liaVoz() { solo = true;
+        quieto(); org.robolectric.Shadows.shadowOf(ctx).grantPermissions(android.Manifest.permission.RECORD_AUDIO); abrir(Tema.OSCURO, listOf(Ruta.Pestanas, Ruta.Llamada("mia")), antes = { f.oido = Oye(listOf("hola amor, ya salí")) }); foto("80-voz-quieta")
         regla.onNodeWithContentDescription("Hablar").performClick(); espera(600); check(f.chat("mia").mensajes.none { it.texto == "hola amor, ya salí" }); regla.onNodeWithText("Entendido").performClick(); espera(1_200); foto("81-voz-oyendo", 900); espera(4_000)
         check(f.chat("mia").llamada.any { it.texto == "hola amor, ya salí" }); check(f.chat("mia").mensajes.none { it.texto == "hola amor, ya salí" }) // lo hablado va aparte del chat
     }
-    @Test fun llamadaEntrante() {
-        quieto(); f = estado(); f.habla = Voz(); f.oido = Oye(listOf("sí, cuéntame")); f.celebraciones.clear(); nav = Nav(listOf(Ruta.Pestanas, Ruta.Charla("mia")), 3); capas = Capas(); val t = Taller(ctx) { f.vida.ajustes }
+    @Test fun llamadaEntrante() { solo = true;
+        quieto(); f = estado(); f.oido = Oye(listOf("sí, cuéntame")); f.celebraciones.clear(); nav = Nav(listOf(Ruta.Pestanas, Ruta.Charla("mia")), 3); capas = Capas(); val t = Taller(ctx) { f.vida.ajustes }
         regla.setContent { ConTema(f, t, capas, false, Calidad.EQUILIBRADA) { Raiz(nav, capas) { AvisoLlamada(nav) } } }
         check(f.enviar("mia", "márcame")); foto("86-llamada-entrante"); regla.onNodeWithText("Ignorar").performClick(); espera(600); check(f.vida.entrante == null && nav.actual == Ruta.Charla("mia"))
         f.enviar("mia", "llámame porfa"); espera(900); regla.onNodeWithText("Contestar").assertExists(); regla.mainClock.advanceTimeBy(46_000); espera(600); check(f.vida.entrante == null && nav.actual == Ruta.Charla("mia")) // nadie contestó: se quita sola
@@ -113,11 +114,11 @@ class Capturas {
     }
     /** Un audio de mentira con partes fuertes y silencios, para que la onda salga de sonido de verdad. */
     private fun sonido() = java.nio.ByteBuffer.allocate(24_000 * 2 * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).also { b -> repeat(96_000) { i -> val t = i / 24_000.0; b.putShort((kotlin.math.sin(t * 1_300) * 20_000 * kotlin.math.abs(kotlin.math.sin(t * 5.1) * kotlin.math.cos(t * 1.7))).toInt().toShort()) } }.array()
-    @Test fun notaDeVoz() {
+    @Test fun notaDeVoz() { solo = true;
         val t = "no sabes lo que me pasó en el tianguis"; val pcm = sonido(); fun nota(id: String, oida: Boolean, lista: Boolean) = Mensaje(id, "mia", t, System.currentTimeMillis(), nota = NotaVoz(1, "alegría", "", if (lista) pcm.size / 48 else 0, if (lista) ondaDe(pcm) else emptyList(), oida))
         quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Charla("mia")), 3); f.cambiarChat("mia") { it.copy(mensajes = it.mensajes + nota("a", true, true) + nota("b", false, true) + nota("c", false, false)) }
         espera(900); regla.onAllNodesWithText("0:04").assertCountEquals(2); regla.onAllNodesWithText(t).assertCountEquals(0); regla.onAllNodesWithText("Ver transcripción").onFirst().performClick(); espera(600); regla.onNodeWithText(t).assertExists(); foto("85-nota-de-voz")
-        f.habla = Voz(); regla.onAllNodesWithContentDescription("Pausar nota de voz").assertCountEquals(0); f.reproducirNota(f.chat("mia").mensajes.first { it.id == "b" }) {}; espera(900); check(f.sonando == "b" && f.chat("mia").mensajes.first { it.id == "b" }.nota!!.oida); regla.onNodeWithText("1×").performClick(); espera(300); regla.onNodeWithText("1.5×").assertExists(); foto("90-nota-sonando")
+        regla.onAllNodesWithContentDescription("Pausar nota de voz").assertCountEquals(0); f.reproducirNota(f.chat("mia").mensajes.first { it.id == "b" }) {}; espera(900); check(f.sonando == "b" && f.chat("mia").mensajes.first { it.id == "b" }.nota!!.oida); regla.onNodeWithText("1×").performClick(); espera(300); regla.onNodeWithText("1.5×").assertExists(); foto("90-nota-sonando")
     }
     @Test fun timbreLleno() { quieto(); f = estado(); val t = Taller(ctx) { f.vida.ajustes }; val hizo = ArrayList<String>(); regla.setContent { ConTema(f, t, Capas(), true, Calidad.EQUILIBRADA) { TimbreLleno(Entrante("mia", "x", 0), { hizo += "si" }, { hizo += "no" }, { hizo += "chat" }) } }; foto("88-timbre"); for (q in listOf("Contestar", "Rechazar", "Mejor escribirle")) regla.onNodeWithContentDescription(q).performClick(); check(hizo == listOf("si", "no", "chat")) }
     /** Lo que dibuja el sistema: la misma hoja que se le manda, al ancho que deja una notificación de Android 12 en adelante. */
@@ -140,6 +141,20 @@ class Capturas {
     }
     @Test fun mantenerFotoDelChat() { quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Charla("luna")), 3, antes = ::conFotos); espera(1_500); regla.onAllNodes(alTocar("Ver 6 fotos")).onLast().performTouchInput { longClick() }; espera(900); check(capas.abiertas); check(nav.actual is Ruta.Charla) }
     @Test fun recortar() { quieto(); abrir(Tema.OSCURO, listOf(Ruta.Pestanas, Ruta.Estudio("zoe"))); capas.recortar(f, foto(2), true) {}; foto("51-recortar") }
+    // -------------------------------------------------- solo Lía
+    @Test fun soloInicio() {
+        solo = true; quieto(); abrir(Tema.CLARO); foto("100-solo-inicio"); regla.onAllNodesWithText("Red de IA").assertCountEquals(0)
+        for (n in listOf("Zoe", "Akira", "Luna", "Emma", "Valeria")) regla.onAllNodesWithText(n, substring = true).assertCountEquals(0)
+        regla.onNodeWithContentDescription("Crear").performClick(); foto("101-solo-crear"); regla.onAllNodesWithText("Nuevo grupo").assertCountEquals(0); regla.onNodeWithText("Escribirle a Lía").performClick(); espera(900); check(nav.actual == Ruta.Charla("mia"))
+    }
+    @Test fun soloPestanas() {
+        solo = true; quieto(); abrir(Tema.OSCURO); espera(600); regla.onNodeWithContentDescription("Lía").performClick(); foto("102-solo-lia"); regla.onAllNodesWithContentDescription("Volver").assertCountEquals(0)
+        regla.onNodeWithContentDescription("Mensajes", substring = true).performClick(); foto("103-solo-mensajes"); regla.onAllNodesWithText("Grupos").assertCountEquals(0); regla.onAllNodesWithText("Lía").onFirst().assertExists()
+        regla.onNodeWithContentDescription("Llamar a Lía").performClick(); espera(900); check(nav.actual == Ruta.Llamada("mia"))
+    }
+    @Test fun soloBuscar() { solo = true; quieto(); abrir(Tema.CLARO, tab = 3); val t = f.chat("mia").mensajes.last { !it.mio && it.texto.length > 12 }.texto.take(12); regla.onNodeWithContentDescription("Buscar en lo que han platicado").performTextInput(t); foto("104-solo-buscar"); regla.onAllNodesWithText(t, substring = true).onFirst().assertExists() }
+    @Test fun soloAjustes() { solo = true; quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Ajustes)); foto("105-solo-ajustes"); regla.onAllNodesWithText("Panel de control").assertCountEquals(0); nav.ir(Ruta.Seccion("acerca")); foto("106-solo-acerca", 2_400); regla.onNodeWithText("La voz de Lía").assertExists(); nav.ir(Ruta.DeLia("voz")); foto("107-solo-voz"); regla.onNodeWithText("Oír una muestra").assertExists() }
+
     private val hechas = ArrayList<String>()
     /** Con respuestas que dio el servidor de verdad (ver RedTest). Las fechas se corren a hoy. */
     private fun conRed() { val d = System.currentTimeMillis() - RedTest.muestra("hilo")["publicacion"]!!.let { Motor.JSON.decodeFromJsonElement(DeRed.serializer(), it).a } - 40 * 60_000; f.red.manda = { r, _ -> hechas += r; Motor.JSON.parseToJsonElement(Regex("(\"a\"|\"ultima\"|\"creado\"): (\\d{13})").replace(RedTest.muestra(r).toString().replace("\":", "\": ")) { "${it.groupValues[1]}: ${it.groupValues[2].toLong() + d}" }) as kotlinx.serialization.json.JsonObject } }

@@ -23,13 +23,20 @@ import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.map
 import mx.fame.app.lia.*
 
-/** Estado de toda la app. Vive en el hilo principal; la red y el disco trabajan aparte. */
-class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, donde: String, primeras: String? = null) {
+const val LIA = "mia"
+
+/**
+ * Estado de toda la app. Vive en el hilo principal; la red y el disco trabajan aparte.
+ * [soloLia]: los demás personajes, los grupos y la red de IA están apagados. Su código y sus datos se conservan, pero nada de eso se ve ni le pide nada al servidor.
+ */
+class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, donde: String, primeras: String? = null, val soloLia: Boolean = true) {
     val almacen = Almacen(dir, alcance)
     var vida by mutableStateOf(almacen.vida() ?: Vida())
         private set
-    val chats = mutableStateMapOf<String, Chat>().apply { almacen.chats().forEach { put(it.id, it) } }
+    val chats = mutableStateMapOf<String, Chat>().apply { almacen.chats().forEach { if (!soloLia || it.id == LIA) put(it.id, it) } }
     private val servidor = Servidor(donde, { vida.conexion }, { c -> alcance.launch { if (vida.conexion != c) cambiar { it.copy(conexion = c) } } }, { vida.pase })
+    /** Quien hace el audio de una frase: siempre la voz de Lía, en el servidor. Las pruebas ponen una de mentira. */
+    internal var hacerVoz: suspend (String, Int, String, Boolean, String, String, Int) -> ByteArray = servidor::audio
     val red = Red(servidor::red, alcance) { vida.perfil.nombre }
     var llaves = Llaves(servidor::llaves, servidor::conexion)
     /** El servidor es privado y atiende a otro teléfono. Se arregla con la clave. */
@@ -47,8 +54,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     var alProgramar: () -> Unit = {}
     var alAbrir: (String) -> Unit = {}
     private val trabajos = HashMap<String, Job>()
-    /** Voz y oído del teléfono. Los pone la app; en las pruebas no hay. */
-    var habla: Habla? = null
+    /** El oído del teléfono. Lo pone la app; en las pruebas no hay. */
     var oido: Oido? = null
     /** Convierte un archivo en lo que se le enseña al modelo: una foto, o cuatro momentos de un video. La pone la app. */
     var ojos: (suspend (String) -> List<String>)? = null
@@ -65,19 +71,26 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     /** Chat → qué está haciendo la app en este momento. */
     val haciendo = mutableStateMapOf<String, String>()
 
-    val personajes get() = motor.personajes
+    val personajes = if (soloLia) motor.personajes.filter { it.slug == LIA } else motor.personajes
 
     @kotlinx.serialization.Serializable private data class Primera(val de: String, val texto: String)
     init {
         motor.deLaRed = { slug -> if (slug.esDeRed) (vida.conocidos[slug] ?: Conocido("Alguien de la red")).let { c -> Personaje(slug, c.nombre, c.edad, c.ciudad, c.oficio.ifEmpty { "personaje de la red" }, c.bio, c.tz, listOf(Bloque((0..6).toList(), hora(c.duerme), hora(c.despierta), "descansando", "sleep"), Bloque((0..6).toList(), hora(c.despierta), hora(c.duerme), "en la red", "free"))) } else null }
+        if (soloLia && !vida.soloLia) { if (vida.adulto) almacen.apartar(vida); cambiar { it.soloDeLia() } }
         if (vida.pase.isEmpty()) cambiar { it.copy(pase = nuevoPase()) }
         // Quien venía con los ajustes de fábrica recibe la iniciativa nueva; lo que alguien eligió a mano se respeta.
         if (!vida.masIniciativa) cambiar { v -> val i = v.ajustes.iniciativa; v.copy(masIniciativa = true, ajustes = v.ajustes.copy(iniciativa = if (i.alDia == 4 && i.motivos == setOf("dia", "platica", "planes", "carino")) i.copy(alDia = Iniciativa().alDia, motivos = Iniciativa.MOTIVOS) else i)) }
         // El feed nace con publicaciones que el mismo motor escribió antes; no llevan hora ni cifras.
         if (primeras != null) runCatching { Motor.JSON.decodeFromString<List<Primera>>(primeras) }.getOrNull()?.let { l ->
-            val todas = l.mapIndexed { i, x -> Publicacion("0-$i", x.de, x.texto, 0) }
+            val todas = l.mapIndexed { i, x -> Publicacion("0-$i", x.de, x.texto, 0) }.filter { p -> personajes.any { it.slug == p.de } }
             vida = vida.copy(publicaciones = if (vida.publicaciones.isEmpty()) todas else vida.publicaciones.map { p -> todas.find { it.id == p.id && it.de == p.de }?.let { p.copy(texto = it.texto) } ?: p })
         }
+    }
+    private fun Vida.soloDeLia(): Vida {
+        fun va(de: String?) = de == null || de == YO || de == LIA
+        return copy(soloLia = true, publicaciones = publicaciones.filter { va(it.de) }.map { p -> p.copy(comentarios = p.comentarios.filter { va(it.de) }) }, programadas = programadas.filter { va(it.de) },
+            avisos = avisos.filter { va(it.de) && it.tipo != "red" }, citas = citas.filter { va(it.de) }, entrante = entrante?.takeIf { va(it.personaje) }, siguiendo = siguiendo.filterTo(HashSet()) { va(it) },
+            fans = fans.filterKeys { it.endsWith(":$LIA") }, conocidos = emptyMap())
     }
     private fun hora(h: Int) = "%02d:00".format(h % 24)
     private fun nuevoId() = UUID.randomUUID().toString().take(13)
@@ -86,7 +99,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     fun ajustar(f: (Ajustes) -> Ajustes) = cambiar { it.copy(ajustes = f(it.ajustes)) }
 
     fun chat(id: String): Chat = chats[id] ?: Chat(id, listOf(id))
-    fun cambiarChat(id: String, f: (Chat) -> Chat) { val c = f(chat(id)); chats[id] = c; almacen.guardar(c) }
+    fun cambiarChat(id: String, f: (Chat) -> Chat) { if (soloLia && id != LIA) return; val c = f(chat(id)); chats[id] = c; almacen.guardar(c) }
 
     fun nombre(de: String) = if (de == YO) vida.perfil.nombre else motor.personaje(de).name
     fun titulo(c: Chat) = c.nombre ?: motor.personaje(c.id).name
@@ -246,7 +259,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         val tras = otros.takeLast(8).any { it.nota != null && ahora - it.a < 3_600_000 }
         return van.any { Llamadas.pideAudio(it.texto, tras) }
     }
-    suspend fun versionDelServidor(): String? = servidor.version()
+    suspend fun estadoDelServidor() = servidor.estado()
     private var dijeViejo = false
     /** Pidió un audio largo y salió corto porque el servidor es de antes: se dice qué hacer, una sola vez. */
     private suspend fun avisarViejo(id: String) {
@@ -256,14 +269,32 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
 
     /** Un audio largo que se va haciendo por frases mientras el modelo sigue contando. */
     private inner class Cinta(val de: String) {
-        val frases = ArrayList<String>(); private val tomas = ArrayList<kotlinx.coroutines.Deferred<ByteArray?>>()
-        fun graba(t: String, emocion: String) { val fin = if (t.trim().lastOrNull()?.isLetterOrDigit() == true) "${t.trim()}." else t; for (x in Llamadas.tomas(fin)) { frases += x; tomas += alcance.async { unaToma(x, vida.ajustes.voz.vozLia, emocion, de, ambienteDe(frases.first())) } } }
+        val frases = ArrayList<String>(); private val tomas = ArrayList<kotlinx.coroutines.Deferred<ByteArray?>>(); private val va = Grabacion()
+        fun graba(t: String, emocion: String) { val fin = if (t.trim().lastOrNull()?.isLetterOrDigit() == true) "${t.trim()}." else t; for (x in Llamadas.tomas(fin)) { frases += x; tomas += alcance.async { unaToma(x, vida.ajustes.voz.vozLia, emocion, de, ambienteDe(frases.first()), va) } } }
         fun tirar() { tomas.forEach { it.cancel() } }
-        /** null si alguna frase no se pudo hacer: se hará al reproducirla. */
+        /** null si alguna frase no salió ni insistiendo: se vuelve a grabar después. */
         suspend fun pcm(): ByteArray? = tomas.map { it.await() }.let { l -> if (l.isEmpty() || l.any { it == null }) null else unir(l.filterNotNull()) }
     }
     private fun ambienteDe(t: String) = if (vida.ajustes.voz.ambiente) Llamadas.ambiente(t) else ""
-    private suspend fun unaToma(t: String, perfil: Int, siente: String, de: String, ambiente: String): ByteArray? = intentar { sintetizarNota.withLock { servidor.audio(t, perfil, siente, false, de, ambiente) } }
+    /** Cómo va una grabación: si su voz de plano no contesta, no tiene caso esperar frase por frase. */
+    private class Grabacion { var tardanzas = 0; var rota = false }
+    internal var reposo = 2_000L
+    /** Hay una llamada, o está sonando: la voz es para eso. */
+    private val alTelefono get() = enLlamada != null || vida.entrante?.let { System.currentTimeMillis() < it.vence } == true
+    /** Una frase con su voz. Si no sale se vuelve a pedir, con más calma cada vez: nunca se cambia por otra voz. Si estás en una llamada espera a que termine. */
+    private suspend fun unaToma(t: String, perfil: Int, siente: String, de: String, ambiente: String, va: Grabacion = Grabacion()): ByteArray? {
+        for (i in 1..TOMAS) {
+            while (alTelefono) delay(500)
+            sintetizarNota.withLock {
+                if (va.rota) return null
+                val a = System.currentTimeMillis(); intentar { hacerVoz(t, perfil, siente, false, de, ambiente, 45_000) }.also { if (it == null && System.currentTimeMillis() - a > 20_000 && ++va.tardanzas >= 2) va.rota = true }
+            }?.let { return it }
+            if (va.rota) return null
+            if (i < TOMAS) delay(reposo * i)
+        }
+        va.rota = true
+        return null
+    }
     private fun unir(l: List<ByteArray>): ByteArray { val o = java.io.ByteArrayOutputStream(l.sumOf { it.size } + l.size * SILENCITO); l.forEachIndexed { i, x -> if (i > 0) o.write(ByteArray(SILENCITO)); o.write(x) }; return o.toByteArray() }
 
     private suspend fun entregarAudio(id: String, slug: String, cinta: Cinta, emocion: String) {
@@ -369,7 +400,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     private class Saludo(val de: String, val textos: List<String>, val perfil: Int, val audios: Map<String, kotlinx.coroutines.Deferred<ByteArray?>>)
     private fun prepararSaludo(id: String, dice: List<String>): Saludo {
         val l = dice.flatMap(::frasesLia).filter { x -> x.any { it.isLetterOrDigit() } }.ifEmpty { listOf(saludoPara(id)) }; val v = vida.ajustes.voz.vozLia
-        return Saludo(id, l, v, l.associateWith { t -> alcance.async { intentar { servidor.audio(t, v, "calma", false, id) } } })
+        return Saludo(id, l, v, l.associateWith { t -> alcance.async { intentar { hacerVoz(t, v, "calma", false, id, "", EN_LLAMADA) } } })
     }
     private fun perdida(e: Entrante) { if (e.personaje in chats) cambiarChat(e.personaje) { it.copy(mensajes = it.mensajes + Mensaje(nuevoId(), AVISO, "Llamada perdida de ${nombre(e.personaje)}", System.currentTimeMillis())) } }
     private var saludo: Saludo? = null
@@ -394,19 +425,27 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         leido[id] = t; leerAntes(id, false)
     }
 
-    fun vozEnVivo(id: String = "mia", alSonar: (String, Boolean) -> Unit) = HablaLia(habla, { t, v, e, bajo ->
-        saludo?.takeIf { it.de == id && it.perfil == v }?.audios?.get(t)?.await() ?: servidor.audio(t, v, e, bajo, id) // el fondo lo pone la llamada, parejo de principio a fin
-    }, Corriente(), alSonar)
+    fun vozEnVivo(id: String = "mia", alSonar: (String, Boolean) -> Unit) = HablaLia({ t, v, e, bajo ->
+        saludo?.takeIf { it.de == id && it.perfil == v }?.audios?.get(t)?.await() ?: hacerVoz(t, v, e, bajo, id, "", EN_LLAMADA) // el fondo lo pone la llamada, parejo de principio a fin
+    }, Corriente(), alSonar = alSonar)
+
+    private var lectura: Pair<Job, HablaLia>? = null
+    /** Lee en voz alta, con la voz de Lía. Si ya estaba leyendo, empieza con lo nuevo. */
+    fun leer(textos: List<String>, alFallar: () -> Unit) {
+        callarLectura(); if (enLlamada != null) return
+        val voz = HablaLia({ t, v, e, bajo -> hacerVoz(t, v, e, bajo, LIA, "", 30_000) }, intentos = 3) { _, _ -> }; val a = vida.ajustes.voz; voz.perfil = a.vozLia
+        lectura = alcance.launch { try { for (t in textos) if (!voz.decir(t, a.velocidad)) { alFallar(); break } } catch (e: CancellationException) { throw e } catch (_: Exception) { alFallar() } finally { voz.callar() } } to voz
+    }
+    fun callarLectura() { lectura?.let { (j, v) -> j.cancel(); v.callar() }; lectura = null }
 
     suspend fun saludar(id: String, voz: HablaLia) {
         val a = vida.ajustes.voz
         voz.perfil = a.vozLia
         val l = saludo?.takeIf { it.de == id }?.textos ?: listOf(saludoPara(id))
-        voz.turnoNuevo()
         val listas = kotlinx.coroutines.channels.Channel<HablaLia.Toma>(8)
         kotlinx.coroutines.coroutineScope {
             launch { try { for (t in l) for (x in pedazos(t)) listas.send(voz.preparar(x.first, "calma", x.second)) } finally { listas.close() } }
-            hablarSeguido(id, listas, voz, a) { throw Fallo("No pude iniciar el audio.") }
+            hablarSeguido(id, listas, voz, a) { throw Fallo(SIN_VOZ) }
         }
         voz.colita(); saludo = null
     }
@@ -415,24 +454,29 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     private fun precargar(m: Mensaje): kotlinx.coroutines.Deferred<ByteArray?> {
         val n = requireNotNull(m.nota)
         notas[m.id]?.let { return it }
-        if (m.texto.length > 145) return alcance.async { // uno largo no se queda en memoria
+        if (m.texto.length > 145) return alcance.async { // uno largo no se queda en memoria: solo mientras se graba, para no grabarlo dos veces
             intentar { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { cinta(m.id).takeIf { it.exists() }?.readBytes() } } ?: run {
-                val l = Llamadas.tomas(m.texto).map { unaToma(it, n.perfil, n.siente, m.de, n.ambiente) }
-                if (l.any { it == null }) null else unir(l.filterNotNull()).also { pcm -> guardarCinta(m.id, pcm); if (n.dura == 0) editarMensaje(m.de, m.id) { x -> x.copy(nota = x.nota?.copy(dura = pcm.size / 48, onda = ondaDe(pcm))) } }
+                val l = ArrayList<ByteArray>(); val va = Grabacion()
+                for (x in Llamadas.tomas(m.texto)) l += unaToma(x, n.perfil, n.siente, m.de, n.ambiente, va) ?: return@async null
+                unir(l).also { pcm -> guardarCinta(m.id, pcm); if (n.dura == 0) editarMensaje(m.de, m.id) { x -> x.copy(nota = x.nota?.copy(dura = pcm.size / 48, onda = ondaDe(pcm))) } }
             }
-        }
-        if (notas.size >= 24) notas.remove(notas.keys.first())?.cancel()
+        }.also { j -> notas[m.id] = j; j.invokeOnCompletion { alcance.launch { if (notas[m.id] === j) notas.remove(m.id) } } }
+        if (notas.size >= 24) notas.entries.firstOrNull { it.value.isCompleted }?.let { notas.remove(it.key) }
         val audio = alcance.async {
-            try {
-                sintetizarNota.withLock {
-                    if (enLlamada != null || vida.entrante != null) return@withLock null
-                    servidor.audio(m.texto, n.perfil, n.siente, false, m.de, n.ambiente)
-                }?.also { pcm -> if (n.dura == 0) editarMensaje(m.de, m.id) { x -> x.copy(nota = x.nota?.copy(dura = pcm.size / 48, onda = ondaDe(pcm))) } }
-            } catch (e: CancellationException) { throw e }
-              catch (_: Exception) { null }
+            unaToma(m.texto, n.perfil, n.siente, m.de, n.ambiente)?.also { pcm -> if (n.dura == 0) editarMensaje(m.de, m.id) { x -> x.copy(nota = x.nota?.copy(dura = pcm.size / 48, onda = ondaDe(pcm))) } }
         }
         notas[m.id] = audio
         return audio
+    }
+
+    private var regrabando: Job? = null
+    private val vueltas = HashMap<String, Int>()
+    /** Un audio que no se pudo grabar porque su voz no contestaba se vuelve a intentar solo, hasta seis veces. Uno a la vez, y nunca durante una llamada. */
+    fun grabarPendientes(): Job? {
+        if (regrabando?.isActive == true) return regrabando
+        if (alTelefono || grabando.isNotEmpty() || trabajos.values.any { it.isActive }) return null
+        val m = personajes.firstNotNullOfOrNull { p -> chats[p.slug]?.mensajes?.takeLast(12)?.lastOrNull { it.nota?.dura == 0 && notas[it.id]?.isActive != true && (vueltas[it.id] ?: 0) < 6 } } ?: return null
+        vueltas[m.id] = (vueltas[m.id] ?: 0) + 1; notas.remove(m.id); return alcance.launch { precargar(m).join() }.also { regrabando = it }
     }
 
     fun pararNota() {
@@ -454,11 +498,11 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         if (enLlamada != null) return
         sonando = m.id
         if (!n.oida) editarMensaje(m.de, m.id) { x -> x.copy(nota = x.nota?.copy(oida = true)) }
-        val salida = HablaLia(habla, { _, _, _, _ ->
+        val salida = HablaLia({ _, _, _, _ ->
             val pcm = precargar(m).await()
             if (pcm == null) { notas.remove(m.id); throw Fallo("Sin voz disponible") }
             pcm
-        }) { _, _ -> }
+        }, intentos = 1) { _, _ -> }
         salidaActual = salida
         salida.ritmo = ritmoNota
         salida.alAvanzar = { avanceNota = it }
@@ -466,7 +510,8 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
             try {
                 val a = vida.ajustes.voz
                 salida.perfil = n.perfil
-                if (!salida.reproducir(salida.preparar(m.texto, n.siente), a.voz, a.velocidad)) error()
+                val toma = salida.preparar(m.texto, n.siente)
+                if (!salida.reproducir(toma, a.velocidad) && salidaActual === salida) error()
             } catch (e: CancellationException) { throw e }
               catch (_: Exception) { error() }
               finally { if (salidaActual === salida) { sonando = null; salidaActual = null; notaEnPausa = false; avanceNota = 0f } }
@@ -527,7 +572,6 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         voz.volumen = volumenLia(t, voz.volumen)
         val ajustes = vida.ajustes.voz
         voz.perfil = ajustes.vozLia
-        voz.turnoNuevo()
         val turno = lista ?: pensarTurno(id, t, c, contexto, voz, ahora)
         try {
             kotlinx.coroutines.coroutineScope {
@@ -541,7 +585,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
                         contesta = true
                         tiempos = Tiempos(System.currentTimeMillis() - ahora, turno.pensado - turno.desde, turno.hablado - turno.pensado)
                         if (!sono) reaccion.cancel() // si el «a ver…» ya está sonando, la respuesta va pegada a él
-                    }) { throw Fallo("No se pudo reproducir la voz.") }
+                    }) { throw Fallo(SIN_VOZ) }
                 }
                 try {
                     val r = turno.fin.await()
@@ -557,8 +601,8 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         return !crisis
     }
 
-    /** Una oración en pedazos que la voz puede decir de una vez; el último trae la oración completa. */
-    private fun pedazos(t: String): List<Pair<String, String?>> = frasesLia(t).filter { x -> x.any { it.isLetterOrDigit() } }.let { l -> l.mapIndexed { i, x -> x to t.takeIf { i == l.lastIndex } } }
+    /** Una oración en pedazos que la voz puede decir de una vez; el último trae la oración completa. El servidor 3.8.2 a veces numera su respuesta: ese «1.» no se dice. */
+    internal fun pedazos(t: String): List<Pair<String, String?>> { val d = t.replace(NUMERADA, ""); return frasesLia(d).filter { x -> x.any { it.isLetterOrDigit() } }.let { l -> l.mapIndexed { i, x -> x to d.takeIf { i == l.lastIndex } } } }
     /** Cada frase entra a la fila en cuanto está lista, aunque todavía suene la anterior: así van pegadas. Se guarda solo lo que se alcanzó a oír. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private suspend fun hablarSeguido(id: String, listas: kotlinx.coroutines.channels.ReceiveChannel<HablaLia.Toma>, voz: HablaLia, a: AjustesDeVoz, alEmpezar: () -> Unit = {}, alFallar: () -> Nothing) = kotlinx.coroutines.coroutineScope {
@@ -576,11 +620,14 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
                 fila.close()
             } catch (e: CancellationException) { fila.cancel(); throw e } catch (e: Exception) { fila.close(e) }
         }
+        var oyo = false; var mudas = 0
         for (s in fila) {
-            if (!voz.oir(s, a.voz, a.velocidad)) alFallar()
+            if (!voz.oir(s, a.velocidad)) alFallar()
+            if (s.toma.pcm != null) oyo = true else if (++mudas >= 2 && !oyo) alFallar() // no es una frase suelta: su voz no contesta
             val dicho = s.toma.entera ?: continue
             cambiarChat(id) { it.copy(llamada = (it.llamada + Mensaje(nuevoId(), id, dicho, System.currentTimeMillis())).takeLast(LARGA)) }
         }
+        if (mudas > 0 && !oyo) alFallar()
     }
 
     /** Su misma voz diciendo «a ver…», hecha una vez y guardada en el teléfono. */
@@ -591,7 +638,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         if (!vida.ajustes.voz.reacciona) return
         for (t in Llamadas.REACCIONES) { val k = clave(t); if (k in reacciones) continue
             val f = java.io.File(almacen.voz, "$k.voz")
-            val pcm = intentar { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { f.takeIf { it.exists() }?.readBytes() } } ?: intentar { servidor.audio(t, vida.ajustes.voz.vozLia, "calma", false) }?.also { b -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { f.writeBytes(b) } } } ?: continue
+            val pcm = intentar { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { f.takeIf { it.exists() }?.readBytes() } } ?: intentar { hacerVoz(t, vida.ajustes.voz.vozLia, "calma", false, LIA, "", EN_LLAMADA) }?.also { b -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { f.writeBytes(b) } } } ?: continue
             reacciones[k] = pcm }
     }
 
@@ -846,26 +893,29 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         private set
     var falloFeed by mutableStateOf<String?>(null)
 
-    /** Pide una publicación nueva a quien lleva más tiempo sin publicar. */
-    fun pedirPublicacion() {
-        if (generando != null) return
+    private var feedEn = 0L
+    /** Pide una publicación nueva a quien lleva más tiempo sin publicar. [sola]: nadie la pidió, así que si no sale no se dice nada y se intenta más tarde. */
+    fun pedirPublicacion(sola: Boolean = false): Job? {
+        if (generando != null) return null
         val slug = personajes.map { it.slug }.shuffled().minBy { s -> vida.publicaciones.filter { it.de == s }.maxOfOrNull { it.a } ?: 0 }
         generando = slug; falloFeed = null
-        alcance.launch {
+        return alcance.launch {
             try {
                 val previas = vida.publicaciones.filter { it.de == slug }.take(3).joinToString(" ") { "«${it.texto.take(90)}»" }
                 val t = servidor.responder(slug, "", emptyList(), listOf(Servidor.Turno("user", PIDE_PUBLICACION + if (previas.isEmpty()) "" else " No repitas lo que ya publicaste: $previas", System.currentTimeMillis()))).burbujas
                 val id = nuevoId()
                 val p = Publicacion(id, slug, t.joinToString(" "), System.currentTimeMillis(), potencial = Social.potencial(id, Social.seguidoresDe(slug, vida, ahora) / 9, 0, t.first()))
                 cambiar { it.copy(publicaciones = (listOf(p) + it.publicaciones).take(400)) }
-            } catch (e: Fallo) { falloFeed = e.message } finally { generando = null }
+            } catch (e: Fallo) { if (sola) feedEn = System.currentTimeMillis() + 30 * 60_000 else falloFeed = e.message } finally { generando = null }
         }
     }
 
-    /** Si el feed está viejo, pide una publicación. No insiste mientras el servidor descansa. */
-    fun refrescarSiHaceFalta() {
+    /** Si el feed está viejo, pide una publicación. Nunca a media plática: el servidor primero te contesta a ti. */
+    fun refrescarSiHaceFalta(t: Long = System.currentTimeMillis()): Job? {
         val u = vida.publicaciones.filter { it.de != YO }.maxOfOrNull { it.a } ?: 0
-        if (vida.adulto && falloFeed == null && System.currentTimeMillis() - u > 2 * 3_600_000) pedirPublicacion()
+        if (!vida.adulto || ajeno || t < feedEn || t - u < (if (soloLia) 5 else 2) * 3_600_000L) return null
+        if (alTelefono || grabando.isNotEmpty() || trabajos.values.any { it.isActive } || chats.values.any { c -> pendientes(c).isNotEmpty() || t - (c.ultimo?.a ?: 0L) < 10 * 60_000 }) return null
+        return pedirPublicacion(true)
     }
 
     sealed interface Publicado { data class Si(val id: String) : Publicado; data object No : Publicado; data object Ayuda : Publicado }
@@ -1015,6 +1065,8 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     fun deRed(x: AvisoRed): String { val q = x.de?.nombre ?: "Alguien"; return when (x.tipo) { "sigue", "me gusta" -> "$q ${x.texto}"; "respondió" -> "$q te respondió: «${x.texto}»"; "comentó" -> "$q comentó: «${x.texto}»"; "publicó" -> "$q publicó: «${x.texto}»"; "grupo" -> "$q en un grupo tuyo: «${x.texto}»"; else -> "$q: ${x.texto}" } }
 
     // ---------------------------------------------------------------- avisos e hitos
+    /** Los logros que se pueden alcanzar: sin los demás personajes no hay grupos. */
+    val hitos = if (soloLia) Social.HITOS.filter { it.id != "grupo" } else Social.HITOS
     fun avisar(tipo: String, texto: String, de: String? = null, ref: String? = null) = cambiar { it.copy(avisos = (listOf(Aviso(nuevoId(), tipo, texto, System.currentTimeMillis(), de, ref)) + it.avisos).take(200)) }
 
     /** Celebra solo lo que acaba de pasar de verdad. */
@@ -1022,7 +1074,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         val t = System.currentTimeMillis()
         ahora = t
         val seg = Social.seguidores(vida, t)
-        val nuevos = Social.HITOS.filter { it.id !in vida.logros && it.cumple(vida, chats, seg, personajes.map { p -> p.slug }) }
+        val nuevos = hitos.filter { it.id !in vida.logros && it.cumple(vida, chats, seg, personajes.map { p -> p.slug }) }
         if (nuevos.isEmpty()) return
         cambiar { v -> v.copy(logros = v.logros + nuevos.associate { it.id to t }) }
         nuevos.forEach { avisar("logro", it.titulo, ref = it.id) }
@@ -1036,7 +1088,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     fun vestir(slug: String, f: (Apariencia) -> Apariencia) = cambiar { it.copy(apariencias = it.apariencias + (slug to f(it.apariencias[slug] ?: Apariencia()))) }
     fun restaurar(slug: String) = cambiar { it.copy(apariencias = it.apariencias - slug) }
 
-    fun fotosEnUso(): Set<String> = enUso().flatMapTo(HashSet()) { if (it.esVideo) listOf(it, it.portada) else listOf(it) }
+    fun fotosEnUso(): Set<String> = enUso().flatMapTo(HashSet()) { if (it.esVideo) listOf(it, it.portada) else listOf(it) } + almacen.fotosApartadas(chats.keys)
     private fun enUso(): Set<String> = buildSet {
         vida.programadas.forEach { addAll(it.fotos) }
         chats.values.forEach { c -> c.foto?.let(::add); c.mensajes.forEach { addAll(it.fotos) } }
@@ -1060,7 +1112,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         viejo["cfg"]?.let { t -> runCatching { j.decodeFromString<CfgVieja>(t) }.getOrNull()?.let { c -> if (vida.perfil.nombre.isEmpty()) cambiar { v -> v.copy(adulto = c.adult && !c.name.isNullOrBlank(), perfil = v.perfil.copy(nombre = c.name.orEmpty(), desde = System.currentTimeMillis())) } } }
         for ((k, t) in viejo) {
             val slug = k.removePrefix("chat:")
-            if (k == slug || !motor.existe(slug) || chats[slug] != null) continue
+            if (k == slug || !motor.existe(slug) || chats[slug] != null || soloLia && slug != LIA) continue
             val c = runCatching { j.decodeFromString<ChatViejo>(t) }.getOrNull() ?: continue
             val contestados = c.messages.indexOfLast { it.role == "character" } // lo que quedó sin respuesta se contesta al abrir el chat
             cambiarChat(slug) { x -> x.copy(recuerdos = c.memories, mensajes = c.messages.mapIndexed { i, m -> Mensaje(nuevoId(), when { m.role == "user" -> YO; m.role == "character" -> slug; m.kind == "ayuda" -> AYUDA; else -> AVISO }, m.text, m.at, estado = if (m.role == "user" && i > contestados) Estado.ENVIANDO else Estado.LEIDO) }) }
@@ -1081,6 +1133,12 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         fun sobran(n: Int, tope: Int) = if (n <= tope) 0 else (n - tope + 13) / 14 * 14
         const val SILENCIO = 60 * 60_000L
         private const val SILENCITO = 24_000 * 2 / 4 // un cuarto de segundo entre frases
+        private val NUMERADA = Regex("""^\s*1[.)](\s+|$)""")
+        /** Cuántas veces seguidas se pide una frase de un audio. */
+        private const val TOMAS = 4
+        /** Lo que se espera una frase en una llamada antes de volver a pedirla, en milisegundos. */
+        private const val EN_LLAMADA = 20_000
+        const val SIN_VOZ = "La voz de Lía no contesta. Si el servidor acaba de reiniciar, espera unos minutos y toca para volver a intentar."
         /** Cuántas fotos de un mismo mensaje se miran, y cuántos te escriben al día por lo que publicas. */
         const val MIRA = 4
         const val FANS_AL_DIA = 10

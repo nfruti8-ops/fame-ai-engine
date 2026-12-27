@@ -64,27 +64,17 @@ class LlamadaTest {
         } finally { hijo.cancelAndJoin() }
     }
 
-    @Test fun respaldoEInterrupcion() = runBlocking {
-        val dichas = mutableListOf<String>()
-        val local = object : Habla {
-            override suspend fun falta() = null
-            override suspend fun voces() = emptyList<Habla.Opcion>()
-            override suspend fun decir(texto: String, voz: String?, velocidad: Float): Boolean {
-                dichas += texto
-                return true
-            }
-            override fun callar() {}
-            override fun soltar() {}
-        }
-        val voz = HablaLia(local, { _, _, _, _ -> throw Fallo("sin servicio", 503) }) { _, respaldo -> assertTrue(respaldo) }
-        assertTrue(voz.decir("Hola", null, 1f))
+    /** Nunca suena otra voz: si la suya no contesta, no se oye nada y se avisa. */
+    @Test fun sinSuVozNoHablaNadieMas() = runBlocking {
+        var veces = 0
+        val voz = HablaLia({ _, _, _, _ -> veces++; throw Fallo("sin servicio", 503) }, intentos = 3) { _, _ -> fail() }
+        assertFalse(voz.decir("Hola", 1f)); assertEquals(3, veces)
         val espera = CompletableDeferred<ByteArray>()
-        val otra = HablaLia(local, { _, _, _, _ -> espera.await() }) { _, _ -> fail() }
-        val trabajo = async(start = CoroutineStart.UNDISPATCHED) { otra.decir("tarde", null, 1f) }
+        val otra = HablaLia({ _, _, _, _ -> espera.await() }) { _, _ -> fail() }
+        val trabajo = async(start = CoroutineStart.UNDISPATCHED) { otra.decir("tarde", 1f) }
         otra.callar()
         espera.completeExceptionally(Fallo("sin servicio", 503))
         assertFalse(trabajo.await())
-        assertEquals(listOf("Hola"), dichas)
     }
 
     @Test fun intenciones() {
@@ -109,7 +99,7 @@ class LlamadaTest {
         val hijo = SupervisorJob()
         val scope = CoroutineScope(coroutineContext + hijo)
         try {
-            val f = Fame(motor, dir.root, scope, "http://127.0.0.1:1/conexion.json")
+            val f = Fame(motor, dir.root, scope, "http://127.0.0.1:1/conexion.json", soloLia = false)
             f.cambiar { it.copy(adulto = true) }
             assertTrue(f.enviar("luna", "márcame"))
             val e = f.vida.entrante!!

@@ -6,6 +6,7 @@ import android.media.AudioTrack
 import android.media.PlaybackParams
 import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -40,10 +41,12 @@ fun frasesLia(texto: String): List<String> = buildList {
 
 /** Un reproductor por llamada. El PCM se queda en memoria y se libera al interrumpir. */
 class HablaLia(
-    private val respaldo: Habla?,
     private val pedir: suspend (String, Int, String, Boolean) -> ByteArray,
     /** En una llamada todo sale por una sola pista; las notas de voz usan una cada una. */
     private val corriente: Corriente? = null,
+    /** Cuántas veces se pide una frase. Si no sale, se queda por escrito: nunca se cambia por otra voz. */
+    private val intentos: Int = 2,
+    /** La frase que se oye, y si se quedó sin audio. */
     private val alSonar: (String, Boolean) -> Unit
 ) : Habla {
     var siente = "calma"
@@ -58,63 +61,63 @@ class HablaLia(
     private var enPausa = false
     private var pista: AudioTrack? = null
     private var generacion = 0
-    override suspend fun falta(): String? = null
-    override suspend fun voces() = (1..2).map { Habla.Opcion("$it", "Lia voz $it", true) }
 
     /** [entera]: la oración completa, en su último pedazo; así se guarda lo que de verdad se oyó. */
     internal class Toma(val frase: String, val pcm: ByteArray?, val turno: Int, val entera: String? = frase)
     internal class Suena(val toma: Toma, val trozo: Corriente.Trozo?)
-    private var respaldando = false
 
     /** La llamada empieza: el fondo suena desde ahora y hasta colgar. */
     fun abrirLlamada(fondo: Boolean) { corriente?.fondo = if (fondo) 1f else 0f; corriente?.volumen = volumen; corriente?.encender() }
-    /** Pega la frase a lo que ya está sonando. Si no hay voz del servidor, esa y las que sigan esperan su turno. */
+    /** Pega la frase a lo que ya está sonando. */
     internal fun encolar(toma: Toma, velocidad: Float): Suena {
         val c = corriente
-        if (c == null || toma.pcm == null || respaldando || toma.turno != generacion) { respaldando = true; return Suena(toma, null) }
+        if (c == null || toma.pcm == null || toma.turno != generacion) return Suena(toma, null)
         c.ritmo = ritmo ?: velocidad.coerceIn(.85f, 1.15f)
         return Suena(toma, c.poner(toma.pcm))
     }
-    /** Espera a que se oiga completa. Falso si se interrumpió. */
-    internal suspend fun oir(s: Suena, voz: String?, velocidad: Float): Boolean {
-        val t = s.trozo ?: return reproducir(s.toma, voz, velocidad)
+    /** Espera a que se oiga completa. Falso si se interrumpió. Una frase que no salió se lee en la pantalla y la plática sigue. */
+    internal suspend fun oir(s: Suena, velocidad: Float): Boolean {
+        if (s.toma.pcm == null) { if (s.toma.turno != generacion) return false; alSonar(s.toma.frase, true); delay((s.toma.frase.length * 45L).coerceIn(900L, 4_000L)); return s.toma.turno == generacion }
+        val t = s.trozo ?: return reproducir(s.toma, velocidad)
         if (!t.empezo.await()) return false
         alSonar(s.toma.frase, false)
         return t.fin.await() && s.toma.turno == generacion
     }
     /** Lo último que se escribió todavía se está oyendo: si el micrófono se abre antes, la escucha a ella. */
     internal suspend fun colita() { if (corriente != null) delay(Corriente.COLITA) }
-    internal fun turnoNuevo() { respaldando = false }
 
     internal suspend fun preparar(frase: String, emocion: String, entera: String? = frase): Toma {
         val turno = generacion
-        val pcm = try {
-            pedir(frase, perfil, emocion, volumen < .5f)
-        } catch (e: CancellationException) { throw e }
-          catch (e: Fallo) { if (e.codigo in listOf(403, 422)) throw e else null }
-          catch (_: Exception) { null }
-        currentCoroutineContext().ensureActive()
+        var pcm: ByteArray? = null
+        for (i in 1..intentos) {
+            pcm = try {
+                pedir(frase, perfil, emocion, volumen < .5f)
+            } catch (e: CancellationException) { throw e }
+              catch (e: Fallo) { if (e.codigo in listOf(403, 422)) throw e else null }
+              catch (_: Exception) { null }
+            currentCoroutineContext().ensureActive()
+            if (pcm != null || i == intentos) break
+            delay(300L * i)
+        }
         return Toma(frase, pcm, turno, entera)
     }
 
-    internal suspend fun reproducir(toma: Toma, voz: String?, velocidad: Float): Boolean {
-        val frase = toma.frase; val pcm = toma.pcm; val turno = toma.turno
-        if (turno != generacion) return false
-        if (pcm != null && sonar(pcm, frase, velocidad)) return turno == generacion
-        if (turno != generacion) return false
-        alSonar(frase, true)
-        return respaldo?.decirConVolumen(frase, voz, velocidad, volumen) == true && turno == generacion
-    }
+    /** Falso si se interrumpió o si no hay audio que poner. */
+    internal suspend fun reproducir(toma: Toma, velocidad: Float): Boolean =
+        toma.pcm != null && toma.turno == generacion && sonar(toma.pcm, toma.frase, velocidad) && toma.turno == generacion
 
     /** Un «a ver…» ya hecho, mientras llega la respuesta. */
     internal suspend fun reaccionar(frase: String, pcm: ByteArray, velocidad: Float) { sonar(pcm, frase, velocidad) }
 
-    override suspend fun decir(texto: String, voz: String?, velocidad: Float): Boolean {
-        for (frase in frasesLia(texto)) {
-            if (!frase.any { it.isLetterOrDigit() }) continue
-            if (!reproducir(preparar(frase, siente), voz, velocidad)) return false
+    override suspend fun decir(texto: String, velocidad: Float): Boolean = kotlinx.coroutines.coroutineScope {
+        val l = frasesLia(texto).filter { x -> x.any { it.isLetterOrDigit() } }
+        var lista: kotlinx.coroutines.Deferred<Toma>? = null // mientras suena una se va haciendo la que sigue
+        for ((i, frase) in l.withIndex()) {
+            val toma = lista?.await() ?: preparar(frase, siente)
+            lista = l.getOrNull(i + 1)?.let { async { preparar(it, siente) } }
+            if (!reproducir(toma, velocidad)) { lista?.cancel(); return@coroutineScope false }
         }
-        return true
+        true
     }
 
     private suspend fun sonar(pcm: ByteArray, frase: String, velocidad: Float): Boolean {
@@ -167,7 +170,7 @@ class HablaLia(
     }
 
     private fun aCompas(t: AudioTrack, v: Float) { t.playbackParams = PlaybackParams().setPitch(1f).setSpeed(v) }
-    /** Falso si no hay audio propio que detener a medias (la voz del teléfono no se puede pausar). */
+    /** Falso si no hay audio que detener a medias. */
     fun pausar(si: Boolean): Boolean {
         val t = pista ?: return false
         return runCatching { enPausa = si; if (si) t.pause() else { t.play(); ritmo?.let { aCompas(t, it) } } }.isSuccess
@@ -178,7 +181,6 @@ class HablaLia(
         enPausa = false
         runCatching { pista?.pause() }
         corriente?.vaciar()
-        respaldo?.callar()
     }
     override fun soltar() { callar(); corriente?.apagar() }
 }

@@ -29,7 +29,7 @@ fun NotaDeVoz(x: Mensaje, tinta: Color, fondo: Color, alTocar: (() -> Unit)?) {
     val punto = if (n.oida) Oida else SinOir
     Column(Modifier.width(262.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).pulsable(.88f, que = if (corre) "Pausar nota de voz" else "Reproducir nota de voz") { if (alTocar != null) alTocar() else f.reproducirNota(x) { capas.avisar(Ico.SONIDO, "No pude reproducir el audio") } }, Alignment.Center) {
+            Box(Modifier.size(40.dp).pulsable(.88f, que = if (corre) "Pausar nota de voz" else "Reproducir nota de voz") { if (alTocar != null) alTocar() else f.reproducirNota(x) { capas.avisar(Ico.SONIDO, "Su voz no contesta ahora. Se vuelve a grabar sola en un momento") } }, Alignment.Center) {
                 if (corre) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { repeat(2) { Box(Modifier.size(5.dp, 19.dp).background(tinta.copy(alpha = .75f), CircleShape)) } }
                 else Icono(Ico.PLAY, tam = 31.dp, tinte = tinta.copy(alpha = .75f), activo = true)
             }
@@ -43,7 +43,7 @@ fun NotaDeVoz(x: Mensaje, tinta: Color, fondo: Color, alTocar: (() -> Unit)?) {
                     }
                     val r = 6.dp.toPx(); drawCircle(punto, r, Offset(r + (size.width - 2 * r) * p, size.height / 2))
                 }
-                Texto(when { n.dura == 0 -> "Nota de voz"; suena -> minutos((n.dura * f.avanceNota).toLong()); else -> minutos(maxOf(1_000L, (n.dura + 500L))) }, Modifier.padding(top = 1.dp), Letra.cifras(Letra.nota), tinta.copy(alpha = .62f))
+                Texto(when { n.dura == 0 -> "Grabándose…"; suena -> minutos((n.dura * f.avanceNota).toLong()); else -> minutos(maxOf(1_000L, (n.dura + 500L))) }, Modifier.padding(top = 1.dp), Letra.cifras(Letra.nota), tinta.copy(alpha = .62f))
             }
             if (suena) Box(Modifier.size(48.dp), Alignment.Center) {
                 Box(Modifier.pulsable(.9f, que = "Cambiar velocidad") { f.otroRitmo() }.background(tinta.copy(alpha = .5f), CircleShape).padding(8.dp, 5.dp)) { Texto(when (f.ritmoNota) { 1f -> "1×"; 1.5f -> "1.5×"; else -> "2×" }, estilo = Letra.nota.copy(fontWeight = FontWeight.Bold), color = fondo, lineas = 1) }

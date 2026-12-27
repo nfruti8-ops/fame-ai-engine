@@ -59,8 +59,8 @@ class MainActivity : ComponentActivity() {
         if (!f.vida.importado) importarAnterior()
         abrirDe(intent)
         val fluidez = Fluidez(window) { f.vida.ajustes }
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { (application as App).publicar(); f.reintentarSolo(); f.atenderPublicaciones(); f.escribirPrimero(); f.escribirFan(); f.llamarDeLaNada(); delay(20_000) } } }
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { if (f.vida.adulto) f.red.escuchar({ f.vida.redVisto }) { l -> val n = f.recibir(l); if (n.isNotEmpty() && f.vida.ajustes.avisosDeRed && n.any { it.tipo != "publicó" }) taller.sonar(Sonido.AVISO) } } }
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { (application as App).publicar(); f.reintentarSolo(); f.grabarPendientes(); f.atenderPublicaciones(); f.escribirPrimero(); f.escribirFan(); f.llamarDeLaNada(); delay(20_000) } } }
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { if (f.vida.adulto && !f.soloLia) f.red.escuchar({ f.vida.redVisto }) { l -> val n = f.recibir(l); if (n.isNotEmpty() && f.vida.ajustes.avisosDeRed && n.any { it.tipo != "publicó" }) taller.sonar(Sonido.AVISO) } } }
         setContent {
             val sistema = isSystemInDarkTheme(); val a = f.vida.ajustes
             val oscuro = when (a.tema) { Tema.SISTEMA -> sistema; Tema.CLARO -> false; Tema.OSCURO -> true }
@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
             f.resolver(token, true)?.let { id -> nav.aTab(3); nav.ir(Ruta.Charla(id)); nav.ir(Ruta.Llamada(id, true)) }
             return
         }
-        i.getStringExtra("chat")?.let { id -> i.removeExtra("chat"); if (id in f.chats) { nav.aTab(3); nav.ir(Ruta.Charla(id)) } }; i.getLongExtra("hilo", 0).let { n -> if (n > 0) { i.removeExtra("hilo"); nav.ir(Ruta.HiloDeRed(n)) } }; i.getStringExtra("perfil")?.let { s -> i.removeExtra("perfil"); if (f.motor.existe(s)) nav.ir(Ruta.DePersonaje(s)) } }
+        i.getStringExtra("chat")?.let { id -> i.removeExtra("chat"); if (id in f.chats) { nav.aTab(3); nav.ir(Ruta.Charla(id)) } }; i.getLongExtra("hilo", 0).let { n -> if (n > 0) { i.removeExtra("hilo"); nav.ir(Ruta.HiloDeRed(n)) } }; i.getStringExtra("perfil")?.let { s -> i.removeExtra("perfil"); if (f.personajes.any { it.slug == s }) nav.ir(Ruta.DePersonaje(s)) } }
     override fun onStart() { super.onStart(); (application as App).enPantalla = ::llego; Notis.llamada(this, f, null); f.ahora = System.currentTimeMillis(); (nav.actual as? Ruta.Charla)?.let { f.abrir(it.id) } }
     override fun onStop() { super.onStop(); f.pararNota(); (application as App).enPantalla = null; f.vida.entrante?.let { Notis.llamada(this, f, it) }; f.abierto = null; f.almacen.yaMismo(); if (f.sinContestar().isNotEmpty()) Ronda.pronto(this) }
     override fun onDestroy() { super.onDestroy(); taller.soltar() }

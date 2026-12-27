@@ -12,9 +12,8 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
-    <!-- Para encontrar la voz y el reconocimiento de voz que ya trae el teléfono. -->
+    <!-- Para encontrar el reconocimiento de voz que ya trae el teléfono. La voz del teléfono no se usa: Lía habla siempre con la suya. -->
     <queries>
-        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
     </queries>
     <application

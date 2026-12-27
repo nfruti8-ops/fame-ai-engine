@@ -55,6 +55,7 @@ import kotlinx.coroutines.launch
 import mx.fame.app.diseno.*
 import mx.fame.app.nucleo.Chat
 import mx.fame.app.nucleo.Estado
+import mx.fame.app.nucleo.LIA
 import mx.fame.app.nucleo.Motor
 import mx.fame.app.nucleo.YO
 
@@ -63,9 +64,11 @@ fun Mensajes() {
     val f = LocalFame.current; val nav = LocalNav.current; val capas = LocalCapas.current; val ahora = ahoraVivo()
     val q = rememberTextFieldState(); var filtro by rememberSaveable { mutableIntStateOf(0) }
     val n = Motor.doblar(q.text.trim().toString())
-    val todos = f.chats.values.filter { it.mensajes.isNotEmpty() || it.esGrupo }
-    val vistos = todos.filter { c -> when (filtro) { 1 -> c.sinLeer > 0 && !c.archivado; 2 -> c.esGrupo && !c.archivado; 3 -> c.archivado; else -> !c.archivado } }
-        .filter { c -> n.isEmpty() || n in Motor.doblar(f.titulo(c)) || c.mensajes.any { n in Motor.doblar(it.texto) } }
+    val todos = if (f.soloLia) listOf(f.chat(LIA)) else f.chats.values.filter { it.mensajes.isNotEmpty() || it.esGrupo }
+    // Con una sola persona no hay nada que filtrar: arriba está su chat, y al buscar salen los mensajes.
+    val hallados = if (!f.soloLia || n.isEmpty()) emptyList() else todos.flatMap { c -> c.mensajes.filter { !it.esAviso && n in Motor.doblar(it.texto) }.map { c to it } }.sortedByDescending { it.second.a }.take(60)
+    val vistos = todos.filter { c -> if (f.soloLia) return@filter true; when (filtro) { 1 -> c.sinLeer > 0 && !c.archivado; 2 -> c.esGrupo && !c.archivado; 3 -> c.archivado; else -> !c.archivado } }
+        .filter { c -> n.isEmpty() || n in Motor.doblar(f.titulo(c)) || !f.soloLia && c.mensajes.any { n in Motor.doblar(it.texto) } }
         .sortedWith(compareByDescending<Chat> { it.fijado }.thenByDescending { it.mensajes.lastOrNull()?.a ?: 0 })
     val lista = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
@@ -75,18 +78,19 @@ fun Mensajes() {
                 Column(Modifier.statusBarsPadding().padding(20.dp, 10.dp, 14.dp, 0.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Texto("Mensajes", Modifier.weight(1f).semantics { heading() }, Letra.titular)
-                        BotonRedondo(Ico.MAS, "Nuevo", fondo = color.boton, tinte = color.enBoton) { capas.menuNuevo(nav) }
+                        if (f.soloLia) BotonRedondo(Ico.TELEFONO, "Llamar a Lía", fondo = color.boton, tinte = color.enBoton) { nav.ir(Ruta.Llamada(LIA)) }
+                        else BotonRedondo(Ico.MAS, "Nuevo", fondo = color.boton, tinte = color.enBoton) { capas.menuNuevo(nav) }
                     }
                 }
             }
-            item("busca") { Campo(q, "Buscar en tus chats", Modifier.padding(20.dp, 14.dp, 20.dp, 4.dp), Ico.BUSCAR, fondo = color.fondo.copy(alpha = .6f), forma = RoundedCornerShape(26.dp)) }
+            item("busca") { Campo(q, if (f.soloLia) "Buscar en lo que han platicado" else "Buscar en tus chats", Modifier.padding(20.dp, 14.dp, 20.dp, 4.dp), Ico.BUSCAR, fondo = color.fondo.copy(alpha = .6f), forma = RoundedCornerShape(26.dp)) }
             if (n.isEmpty()) {
                 item("historias") { FilaHistorias(Modifier.padding(top = 14.dp, bottom = 6.dp)) }
-                item("filtros") { LazyRow(Modifier.padding(vertical = 8.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { itemsIndexed(listOf("Todos", "Sin leer", "Grupos", "Archivados")) { i, t -> Ficha(t, i == filtro) { filtro = i } } } }
+                if (!f.soloLia) item("filtros") { LazyRow(Modifier.padding(vertical = 8.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { itemsIndexed(listOf("Todos", "Sin leer", "Grupos", "Archivados")) { i, t -> Ficha(t, i == filtro) { filtro = i } } } }
             }
-            if (vistos.isEmpty()) item("vacio") {
+            if (vistos.isEmpty() && hallados.isEmpty()) item("vacio") {
                 when {
-                    n.isNotEmpty() -> Vacio(Ico.BUSCAR, "Sin resultados", "Ningún chat dice «${q.text}».")
+                    n.isNotEmpty() -> Vacio(Ico.BUSCAR, "Sin resultados", if (f.soloLia) "Nadie ha dicho «${q.text}»." else "Ningún chat dice «${q.text}».")
                     filtro == 1 -> Vacio(Ico.DOBLE, "Todo leído", "Aquí aparecen los chats con mensajes nuevos.")
                     filtro == 2 -> Vacio(Ico.GRUPO, "Aún no tienes grupos", "Junta a varios personajes en una misma conversación.", boton = "Crear grupo") { nav.ir(Ruta.CrearGrupo) }
                     filtro == 3 -> Vacio(Ico.ARCHIVAR, "Nada archivado", "Desliza un chat hacia la izquierda para guardarlo aquí.")
@@ -94,6 +98,7 @@ fun Mensajes() {
                 }
             }
             items(vistos, { it.id }) { c -> FilaChat(c, ahora, Modifier.animateItem(placementSpec = motor.resorte(.85f, 380f))) }
+            items(hallados, { "m" + it.second.id }) { (c, x) -> Fila(Modifier.animateItem().padding(horizontal = 20.dp), { Avatar(if (x.mio) YO else c.id, 46.dp) }, if (x.mio) "Tú" else f.titulo(c), x.texto, { Texto(horaODia(x.a, ahora), estilo = Letra.nota, color = color.tenue) }) { nav.ir(Ruta.Charla(c.id)) } }
         }
     }
 }

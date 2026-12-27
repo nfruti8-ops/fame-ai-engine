@@ -80,26 +80,22 @@ fun dictado(texto: TextFieldState, alEmpezar: () -> Unit): Dictado {
     val empezar = conMicrofono {
         val oido = f.oido ?: return@conMicrofono
         s.launch {
-            oyendo = true; alEmpezar(); f.habla?.callar(); val antes = texto.text.toString().trimEnd().let { if (it.isEmpty()) "" else "$it " }
+            oyendo = true; alEmpezar(); f.callarLectura(); val antes = texto.text.toString().trimEnd().let { if (it.isEmpty()) "" else "$it " }
             try { when (val o = oido.escuchar { texto.setTextAndPlaceCursorAtEnd(antes + it) }) { is Oido.Oyo.Texto -> texto.setTextAndPlaceCursorAtEnd(antes + o.t.replaceFirstChar { it.lowercase() }); Oido.Oyo.Nada -> capas.avisar(Ico.MICROFONO, "No escuché nada"); is Oido.Oyo.Fallo -> capas.avisar(Ico.MICROFONO, o.por) } } finally { oyendo = false }
         }
     }
     return Dictado(oyendo) { if (oyendo) f.oido?.parar() else empezar() }
 }
 
-private var leyendo: Job? = null
-/** Lee en voz alta; si ya estaba leyendo, empieza con lo nuevo. */
-fun Capas.leer(f: Fame, t: String) {
-    val h = f.habla ?: return; leyendo?.cancel()
-    leyendo = CoroutineScope(Dispatchers.Main).launch { val falta = h.falta(); if (falta != null) avisar(Ico.SONIDO, falta) else { val v = f.vida.ajustes.voz; h.decir(t, v.voz, v.velocidad) } }
-}
+/** Lee en voz alta con la voz de Lía; si ya estaba leyendo, empieza con lo nuevo. */
+fun Capas.leer(f: Fame, t: String) = f.leer(listOf(t)) { avisar(Ico.SONIDO, "Su voz no contesta ahora. Intenta en un momento") }
 
 /** Con «leer lo que me escribe» activado, lee cada mensaje que llega con el chat abierto. */
 @Composable
 fun LeerLoNuevo(c: Chat, desde: Long) {
     val f = LocalFame.current; val u = c.mensajes.lastOrNull(); var dicho by remember { mutableStateOf(desde) }
-    LaunchedEffect(u?.id) { if (u == null) return@LaunchedEffect; val nuevos = c.mensajes.filter { !it.mio && !it.esAviso && it.nota == null && it.a > dicho }; if (nuevos.isEmpty()) return@LaunchedEffect; dicho = nuevos.last().a; val h = f.habla ?: return@LaunchedEffect; val v = f.vida.ajustes.voz; if (h.falta() == null) nuevos.forEach { h.decir(it.texto, v.voz, v.velocidad) } }
-    DisposableEffect(Unit) { onDispose { f.habla?.callar() } }
+    LaunchedEffect(u?.id) { if (u == null) return@LaunchedEffect; val nuevos = c.mensajes.filter { !it.mio && !it.esAviso && it.nota == null && it.a > dicho }; if (nuevos.isEmpty()) return@LaunchedEffect; dicho = nuevos.last().a; f.leer(nuevos.map { it.texto }) {} }
+    DisposableEffect(Unit) { onDispose { f.callarLectura() } }
 }
 
 private enum class Fase(val dice: String) { QUIETA("Toca para hablar"), OYENDO("Te escucho"), PENSANDO("Pensando · Toca para interrumpir"), HABLANDO("Toca para interrumpir") }
@@ -109,16 +105,16 @@ private enum class Fase(val dice: String) { QUIETA("Toca para hablar"), OYENDO("
 fun Llamada(slug: String, entrante: Boolean = false) {
     val f = LocalFame.current; val nav = LocalNav.current; val capas = LocalCapas.current; val taller = LocalTaller.current; val s = rememberCoroutineScope()
     var fase by remember { mutableStateOf(Fase.QUIETA) }; var dicho by remember { mutableStateOf("") }; var problema by remember { mutableStateOf<String?>(null) }; var vuelta by remember { mutableStateOf<Job?>(null) }
-    var respaldo by remember { mutableStateOf(false) }
+    var muda by remember { mutableStateOf(false) }
     var saludar by remember(slug) { mutableStateOf(entrante) }
     val viva = remember(f, slug) {
-        f.vozEnVivo(slug) { frase, local ->
+        f.vozEnVivo(slug) { frase, sinAudio ->
             fase = Fase.HABLANDO
-            dicho = frase; respaldo = local
+            dicho = frase; muda = sinAudio
         }
     }
     val falta by produceState<String?>("", viva) {
-        value = f.oido?.falta() ?: if (f.oido == null) "La voz no está disponible aquí." else viva.falta()
+        value = f.oido.let { if (it == null) "La voz no está disponible aquí." else it.falta() }
     }
     fun parar() { vuelta?.cancel(); vuelta = null; viva.soltar(); fase = Fase.QUIETA; dicho = "" }
     val empezar = conMicrofono {
@@ -202,7 +198,7 @@ fun Llamada(slug: String, entrante: Boolean = false) {
                     Avatar(slug, cara, Modifier.aparece(), compartido = Modifier.viaja("a-$slug"))
                 }
                 Texto(if (falta?.isNotEmpty() == true) "La voz no está lista" else fase.dice, Modifier.padding(top = 14.dp), Letra.menorFuerte, Color.White.copy(alpha = .86f), 1)
-                Texto((if (respaldo) "Voz del teléfono" else "Lia voz ${f.vida.ajustes.voz.vozLia}") + if (viva.volumen < .5f) " · Volumen bajo" else "", Modifier.padding(top = 1.dp), Letra.nota, Color.White.copy(alpha = .6f), 1)
+                Texto((if (muda) "Esta frase se quedó sin audio" else "Lia voz ${f.vida.ajustes.voz.vozLia}") + if (viva.volumen < .5f) " · Volumen bajo" else "", Modifier.padding(top = 1.dp), Letra.nota, Color.White.copy(alpha = .6f), 1)
             }
         }
         Row(Modifier.padding(top = 14.dp).background(color.superficie, CircleShape).padding(14.dp, 10.dp), Arrangement.spacedBy(22.dp), Alignment.CenterVertically) {

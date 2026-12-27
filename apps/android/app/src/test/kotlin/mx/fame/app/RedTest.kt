@@ -24,7 +24,7 @@ class RedTest {
     }
     private fun con(donde: String = "http://127.0.0.1:1/x", f: suspend (Fame) -> Unit) = runBlocking {
         val trabajo = SupervisorJob(); val dir = Files.createTempDirectory("red").toFile()
-        try { f(Fame(Motor(File("src/main/assets/fame.json").readText()), dir, CoroutineScope(trabajo + Dispatchers.Default), donde)) } finally { (trabajo as Job).cancelAndJoin(); dir.deleteRecursively() }
+        try { f(Fame(Motor(File("src/main/assets/fame.json").readText()), dir, CoroutineScope(trabajo + Dispatchers.Default), donde, soloLia = false)) } finally { (trabajo as Job).cancelAndJoin(); dir.deleteRecursively() }
     }
 
     @Test fun `entiende cada respuesta del servidor`() = con { f ->

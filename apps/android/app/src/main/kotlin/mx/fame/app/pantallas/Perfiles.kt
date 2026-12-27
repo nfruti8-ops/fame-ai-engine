@@ -83,16 +83,17 @@ internal fun Cabecera(portada: @Composable (Modifier) -> Unit, de: String, desli
 }
 internal val vidrio @Composable get() = Color.Black.copy(alpha = .38f)
 
+/** [pestana]: es una de las pestañas de abajo, así que no hay a dónde volver. */
 @Composable
-fun PerfilDePersonaje(slug: String) {
+fun PerfilDePersonaje(slug: String, pestana: Boolean = false) {
     val f = LocalFame.current; val nav = LocalNav.current; val capas = LocalCapas.current; val taller = LocalTaller.current; val ahora = ahoraVivo()
     val p = f.motor.personaje(slug); val a = f.apariencia(slug); val sigo = slug in f.vida.siguiendo; val lista = rememberLazyListState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val pubs = f.vida.publicaciones.filter { it.de == slug && !it.historia }.sortedByDescending { it.a }
-    LazyColumn(Modifier.fillMaxSize(), lista, PaddingValues(bottom = 40.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), lista, PaddingValues(bottom = if (pestana) AltoBarra + 24.dp else 40.dp)) {
         item("cabeza") {
             Cabecera({ Portada(a.portada, a.estilo, slug.hashCode() and 0xFF, a.acento, it) }, slug, { if (lista.firstVisibleItemIndex == 0) lista.firstVisibleItemScrollOffset.toFloat() else 0f }) {
-                BotonRedondo(Ico.ATRAS, "Volver", fondo = vidrio, tinte = Color.White) { nav.volver() }; Spacer(Modifier.weight(1f))
+                if (!pestana) BotonRedondo(Ico.ATRAS, "Volver", fondo = vidrio, tinte = Color.White) { nav.volver() }; Spacer(Modifier.weight(1f))
                 BotonRedondo(Ico.LAPIZ, "Personalizar apariencia", fondo = vidrio, tinte = Color.White) { nav.ir(Ruta.Estudio(slug)) }
             }
         }
@@ -157,7 +158,7 @@ fun MiPerfil() {
                 }
                 TarjetaFama(seg) { nav.ir(Ruta.Estadisticas) }
                 Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) {
-                    Cuadro(Ico.TROFEO, "Logros", "${v.logros.size} de ${Social.HITOS.size}", Modifier.weight(1f)) { nav.ir(Ruta.Logros) }
+                    Cuadro(Ico.TROFEO, "Logros", "${f.hitos.count { it.id in v.logros }} de ${f.hitos.size}", Modifier.weight(1f)) { nav.ir(Ruta.Logros) }
                     val r = Social.racha(f.chats, ahora); Cuadro(Ico.FUEGO, "Racha", if (r == 1) "1 día" else "$r días", Modifier.weight(1f), r > 0) { nav.ir(Ruta.Logros) }
                 }
                 Segmentos(listOf(0 to "Publicaciones", 1 to "Guardados"), tab, Modifier.padding(top = 20.dp)) { tab = it }
@@ -237,7 +238,7 @@ fun Estadisticas() {
                 top.forEach { p -> val n = Social.vistas(p, ahora); val b = remember(p.id) { Animatable(0f) }; val m = motor; LaunchedEffect(n) { b.animateTo(n.toFloat() / mx, m.entra(800, 200)) }; val t = color.tinta; val h = color.hundida
                     Column { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) { Texto(p.texto.ifEmpty { "Foto" }, Modifier.weight(1f), Letra.menor, lineas = 1); Texto(Social.corto(n), estilo = Letra.cifras(Letra.menorFuerte)) }; Canvas(Modifier.padding(top = 6.dp).fillMaxWidth().height(6.dp)) { drawRoundRect(h, cornerRadius = CornerRadius(9f)); drawRoundRect(t, size = Size(size.width * b.value, size.height), cornerRadius = CornerRadius(9f)) } } }
             }
-            Grupo { RenglonInterruptor("Modo viral", v.ajustes.viral, "Lo que publicas se vuelve viral, y todos los personajes lo comentan y te escriben", Ico.FUEGO) { f.ponerViral(it) } }
+            Grupo { RenglonInterruptor("Modo viral", v.ajustes.viral, if (f.soloLia) "Lo que publicas se vuelve viral, y Lía lo comenta y te escribe" else "Lo que publicas se vuelve viral, y todos los personajes lo comentan y te escriben", Ico.FUEGO) { f.ponerViral(it) } }
             Texto("FAME simula cuánta gente vería lo que publicas. Las cifras dependen solo de tus publicaciones y del tiempo; no son personas reales.", estilo = Letra.nota, color = color.tenue)
         }
     }
@@ -263,17 +264,17 @@ private fun Linea(p: List<Int>, modifier: Modifier) {
 fun Logros() {
     val f = LocalFame.current; val nav = LocalNav.current; val capas = LocalCapas.current; val r = Social.racha(f.chats)
     Column(Modifier.fillMaxSize()) {
-        Barra("Logros", nota = "${f.vida.logros.size} de ${Social.HITOS.size}") { nav.volver() }
+        Barra("Logros", nota = "${f.hitos.count { it.id in f.vida.logros }} de ${f.hitos.size}") { nav.volver() }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp, 6.dp).navigationBarsPadding(), Arrangement.spacedBy(12.dp)) {
             if (r > 0) Box(Modifier.aparece().fillMaxWidth().clip(RoundedCornerShape(Radio.hoja)).background(Color(0xFF0B0B0C)).padding(20.dp), Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Hoguera(Modifier.size(190.dp, 150.dp)); Contador("$r", estilo = Letra.marca, tinta = Color.White); Texto(if (r == 1) "día conversando" else "días seguidos conversando", estilo = Letra.fuerte, color = Color(0xFFD5D5D9)) } }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), maxItemsInEachRow = 2) {
-                Social.HITOS.forEachIndexed { i, h -> val cuando = f.vida.logros[h.id]
+                f.hitos.forEachIndexed { i, h -> val cuando = f.vida.logros[h.id]
                     Column(Modifier.weight(1f).height(176.dp).aparece(i + 1).pulsable(.96f, activo = true) { if (cuando != null) capas.dialogo(h.titulo) { c -> Logro(h, c::cerrar) { c.cerrar(); nav.ir(Ruta.Publicar(texto = "${h.titulo}. ${h.texto} #FAME")) } } }.clip(RoundedCornerShape(Radio.grande)).background(color.superficie).padding(16.dp), Arrangement.SpaceBetween) {
                         Box(Modifier.size(54.dp).clip(CircleShape).background(color.hundida), Alignment.Center) { if (cuando != null) Graffiti(Mezcla.portada(if (h.fuego) 1 else 0, i), Modifier.fillMaxSize()); Icono(if (cuando == null) Ico.CANDADO else if (h.fuego) Ico.FUEGO else when (h.id) { "mensaje" -> Ico.CHAT; "publicacion" -> Ico.LAPIZ; "amigo" -> Ico.CORAZON; "grupo" -> Ico.GRUPO; else -> Ico.PERFIL }, tam = 25.dp, tinte = if (cuando != null) Color.White else color.tenue, activo = cuando != null) }
                         Column { Texto(h.titulo, estilo = Letra.menorFuerte, color = if (cuando != null) color.tinta else color.suave, lineas = 2); Texto(if (cuando != null) dia(cuando, System.currentTimeMillis()) else "Por lograr", estilo = Letra.nota, color = color.tenue) }
                     }
                 }
-                if (Social.HITOS.size % 2 == 1) Spacer(Modifier.weight(1f))
+                if (f.hitos.size % 2 == 1) Spacer(Modifier.weight(1f))
             }
         }
     }

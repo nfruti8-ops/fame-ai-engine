@@ -373,7 +373,7 @@ fun Capas.menuMensaje(id: String, x: Mensaje, alResponder: () -> Unit, alEditar:
     OpcionMenu(Ico.RESPONDER, "Responder", turno = 1) { v.cerrar(); alResponder() }
     if (x.mio && x.texto.isNotEmpty()) OpcionMenu(Ico.LAPIZ, "Editar", turno = 2) { v.cerrar(); alEditar() }
     if (x.texto.isNotEmpty()) OpcionMenu(Ico.COPIAR, "Copiar", turno = 2) { v.cerrar(); copiar(ctx, x.texto); avisar(Ico.COPIAR, "Mensaje copiado") }
-    if (x.texto.isNotEmpty() && f.habla != null) OpcionMenu(Ico.SONIDO, "Escuchar", turno = 3) { v.cerrar(); leer(f, x.texto) }
+    if (x.texto.isNotEmpty() && !x.mio) OpcionMenu(Ico.SONIDO, "Escuchar", turno = 3) { v.cerrar(); leer(f, x.texto) }
     f.visto(x.fotos)?.let { vio -> OpcionMenu(Ico.OJO, "Qué vieron", "La descripción puede tener errores", 3) { v.cerrar(); dialogo("Qué vieron") { c -> Texto("Qué vieron", estilo = Letra.titulo, centro = true); Texto(vio.seVe.replaceFirstChar { it.uppercase() }, Modifier.padding(top = 8.dp, bottom = 20.dp), color = color.suave); Boton("Cerrar", Modifier.fillMaxWidth(), Tono.SUAVE) { c.cerrar() } } } }
     OpcionMenu(Ico.REENVIAR, "Reenviar", turno = 3) { v.cerrar(); elegirPersonaje("Reenviar a", grupos = true) { d -> taller.sonar(Sonido.ENVIAR); f.enviar(d, if (x.mio) x.texto else "${f.nombre(x.de)} me escribió: «${x.texto}»", x.fotos); nav.ir(Ruta.Charla(d)) } }
     OpcionMenu(Ico.ESTRELLA, if (x.destacado) "Quitar destacado" else "Destacar", turno = 4) { v.cerrar(); f.editarMensaje(id, x.id) { it.copy(destacado = !it.destacado) } }

@@ -251,6 +251,8 @@ data class Vida(
     val conocidos: Map<String, Conocido> = emptyMap(),
     /** El último aviso de la red que ya llegó a este teléfono. */
     val redVisto: Long = 0,
+    /** Ya se guardó aparte lo de los demás personajes: aquí solo queda lo de Lía y lo tuyo. */
+    val soloLia: Boolean = false,
 )
 
 @Serializable

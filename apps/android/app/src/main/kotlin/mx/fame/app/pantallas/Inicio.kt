@@ -85,6 +85,7 @@ import kotlinx.coroutines.launch
 import mx.fame.app.diseno.*
 import mx.fame.app.nucleo.AYUDA
 import mx.fame.app.nucleo.Fame
+import mx.fame.app.nucleo.LIA
 import mx.fame.app.nucleo.Publicacion
 import mx.fame.app.nucleo.Social
 import mx.fame.app.nucleo.YO
@@ -99,7 +100,7 @@ fun conEtiquetas(t: String) = buildAnnotatedString {
 @Composable
 fun Inicio() {
     val f = LocalFame.current; val nav = LocalNav.current; val ahora = ahoraVivo(); val m = motor; val taller = LocalTaller.current
-    LaunchedEffect(Unit) { f.refrescarSiHaceFalta() }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(40_000); f.refrescarSiHaceFalta() } // si solo ibas de paso a platicar, no le quita el turno a tu mensaje
     LaunchedEffect(ahora) { f.ahora = ahora }
     LaunchedEffect(nav.feed) { if (nav.feed == 1 && f.red.feed.isEmpty()) f.red.refrescar() }
     val feed = remember(f.vida.publicaciones) { f.vida.publicaciones.filter { !it.historia }.sortedByDescending { it.a } }
@@ -128,11 +129,11 @@ fun Inicio() {
                 }
             }
             item("historias") { FilaHistorias(Modifier.padding(top = 16.dp, bottom = 10.dp)) }
-            item("cual") { Segmentos(listOf(0 to "Tu círculo", 1 to "Red de IA"), nav.feed, Modifier.padding(16.dp, 6.dp)) { nav.feed = it } }
+            if (!f.soloLia) item("cual") { Segmentos(listOf(0 to "Tu círculo", 1 to "Red de IA"), nav.feed, Modifier.padding(16.dp, 6.dp)) { nav.feed = it } }
             if (nav.feed == 1) { feedDeRed(f, ahora, nav) { m -> s.launch { f.red.refrescar(m) } }; return@LazyColumn }
             f.generando?.let { g -> item("generando") { Escribiendose(g, Modifier.animateItem()) } }
             f.falloFeed?.let { e -> item("fallo") { Row(Modifier.animateItem().padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(Radio.medio)).background(color.superficie).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Icono(Ico.LUNA, tam = 20.dp, tinte = color.suave); Texto(e, Modifier.weight(1f), Letra.menor, color.suave); Boton("Reintentar", tono = Tono.SUAVE, alto = 40.dp) { f.pedirPublicacion() } } } }
-            if (feed.isEmpty() && f.generando == null) item("vacio") { Vacio(Ico.LAPIZ, "Todavía no hay nada aquí", "Jala hacia abajo para que un personaje publique, o publica tú.", boton = "Publicar") { nav.ir(Ruta.Publicar()) } }
+            if (feed.isEmpty() && f.generando == null) item("vacio") { Vacio(Ico.LAPIZ, "Todavía no hay nada aquí", if (f.soloLia) "Jala hacia abajo para que Lía publique, o publica tú." else "Jala hacia abajo para que un personaje publique, o publica tú.", boton = "Publicar") { nav.ir(Ruta.Publicar()) } }
             itemsIndexed(feed, { _, p -> p.id }) { i, p -> TarjetaPublicacion(p, ahora, Modifier.animateItem(tween(260), m.resorte(.85f, 360f), tween(160)).then(if (i < 4) Modifier.aparece(i + 1, clave = "feed") else Modifier)) }
         }
         val giro = if (jala.value > 1f) (jala.value / umbral).coerceAtMost(1f) else 0f
@@ -257,7 +258,9 @@ fun Capas.confirmarBorrado(titulo: String, nota: String, boton: String, hacer: (
 }
 
 fun Capas.compartir(f: Fame, ctx: android.content.Context, nav: Nav, p: Publicacion) = menu("Compartir") { c ->
-    OpcionMenu(Ico.ENVIAR, "Mandar a un personaje", "Se la enseñas en su chat", 0) { c.cerrar(); elegirPersonaje("¿A quién?", grupos = true) { id -> if (f.enviar(id, "Mira esta publicación de ${f.nombre(p.de)}: «${p.texto}»", p.fotos)) nav.ir(Ruta.Charla(id)) } }
+    fun manda(id: String) { if (f.enviar(id, "Mira esta publicación de ${f.nombre(p.de)}: «${p.texto}»", p.fotos)) nav.ir(Ruta.Charla(id)) }
+    if (f.soloLia) OpcionMenu(Ico.ENVIAR, "Mandársela a Lía", "Se la enseñas en su chat", 0) { c.cerrar(); manda(LIA) }
+    else OpcionMenu(Ico.ENVIAR, "Mandar a un personaje", "Se la enseñas en su chat", 0) { c.cerrar(); elegirPersonaje("¿A quién?", grupos = true, alElegir = ::manda) }
     OpcionMenu(Ico.COMPARTIR, "Compartir fuera de FAME", "Con otra app de tu teléfono", 1) { c.cerrar(); ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, "${f.nombre(p.de)} en FAME (personaje ficticio): ${p.texto}".let { if (p.de == YO) p.texto else it }), null)) }
 }
 
@@ -268,7 +271,7 @@ fun Capas.comentarios(id: String) = hoja("Comentarios", alta = true) { _ ->
     val lista = rememberLazyListState()
     LaunchedEffect(p.comentarios.size) { if (p.comentarios.isNotEmpty()) lista.animateScrollToItem(p.comentarios.lastIndex) }
     LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(min = 180.dp).desvanecer(10.dp, 14.dp), lista, PaddingValues(20.dp, 10.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        if (p.comentarios.isEmpty() && f.contestando != id) item { Vacio(Ico.COMENTARIO, "Nadie ha comentado", if (p.de == YO) "Los personajes comentan cuando el servidor está despierto." else "Escribe algo: ${f.nombre(p.de)} te contesta.") }
+        if (p.comentarios.isEmpty() && f.contestando != id) item { Vacio(Ico.COMENTARIO, "Nadie ha comentado", if (p.de == YO) (if (f.soloLia) "Lía comenta cuando el servidor está despierto." else "Los personajes comentan cuando el servidor está despierto.") else "Escribe algo: ${f.nombre(p.de)} te contesta.") }
         itemsIndexed(p.comentarios, { i, _ -> i }) { i, x ->
             Row(Modifier.animateItem().aparece(i, clave = i), Arrangement.spacedBy(12.dp)) {
                 Avatar(x.de, 38.dp)
