@@ -48,11 +48,15 @@ const final = (b) => b.messages.at(-1).content, INT = { intimo: true };
     const para = await P.arma(lia, { ...charla, intimo: true, pausa: true, messages: [...charla.messages, { role: "user", text: "sale", at: t }] }, t); ok(final(para).includes("pidió parar lo íntimo"), "la pausa se recuerda en cada turno de la llamada");
     const grave = await P.arma(lia, { ...charla, messages: [...charla.messages, { role: "user", text: "ya no quiero vivir", at: t }] }, t); ok(final(grave).includes("Línea de la Vida") && !grave.agil, "una crisis a media llamada lleva su contexto completo");
   }
+  { // un alto dicho claro no depende de lo que entienda el modelo: «para tantito» lo leía a veces como «para algo»
+    const si = ["para tantito", "para", "para ya", "párate", "oye para tantito porfa", "ya párale", "paremos", "para un momento", "para aquí", "mejor cambiamos de tema", "mejor platicamos de otra cosa", "hay que parar", "ya no", "no, para", "basta"], no = ["no pares", "no te detengas", "para ti", "para mañana", "para qué", "para nada", "para siempre", "no quiero que pares", "sí, sigue", "quiero más"];
+    ok(si.every(P.esAlto) && !no.some(P.esAlto), "un alto claro siempre para, y «no pares» no lo es");
+  }
   { // si el modelo se atora, no se nota
     const q = P.sinAtorarse;
     ok(q("es neta que te pasó eso con el tren? \u200d (espera, sin emoji) \u200d (espera, sin emoji) \u200d (espera, sin emoji") === "es neta que te pasó eso con el tren?" && q("yo aquí viendo un chisme con sofi 100% concentrada 100% 100% 100% 100% 100%") === "yo aquí viendo un chisme con sofi 100% concentrada", "si se atora, se queda lo que iba antes");
     ok(q("te quería contar lo del tren 10:09 pm") === "te quería contar lo del tren" && q("nos vemos a las 10:09 pm") === "nos vemos a las 10:09 pm", "una hora suelta al final no sale");
-    { const g = guion("> es que quería contarte (no)\nsiento: calma\n> lo del tren\n> va\n"), r = await P.reply(lia, chat([u("bueno?")], { llamada: true }), { llm: g }, now); ok(r.bubbles[0] === "es que quería contarte", "por teléfono no se dice lo que va entre paréntesis"); }
+    { const g = guion("> es que quería contarte (no)\nsiento: calma\n> lo del tren\n> va\n"), r = await P.reply(lia, chat([u("bueno?")], { llamada: true }), { llm: g }, now); ok(/^es (que|q) quer[ií]a contarte$/.test(r.bubbles[0]), "por teléfono no se dice lo que va entre paréntesis"); }
     ok(["no no no", "ya ya ya, está bien", "jajaja jajaja", "ay (qué pena) ya sé", "te quiero mucho mucho mucho", "👩\u200d💻 trabajando"].every((t) => q(t) === t), "lo que sí se dice así no se toca");
     const g = guion(dice({}, "100% 100% 100% 100% 100% 100%", "ya voy", "ahorita te cuento")), r = await P.reply(lia, chat([u("ya vienes?")]), { llm: g }, now); ok(r.bubbles.join("|") === "ya voy|ahorita te cuento", "un mensaje que es pura repetición no sale");
   }

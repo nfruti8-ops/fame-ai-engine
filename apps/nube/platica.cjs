@@ -440,7 +440,7 @@ async function reply(ch, chat, { llm, vec = null, alBurbuja = null }, now = Date
 /** ¿Venían en plan íntimo? Lo dice el modelo, o las palabras cercanas de hace unos mensajes: un modelo chico contesta mal esa pregunta y, ante la duda, se para. La frase que puede ser una emergencia sí necesita al modelo. */
 const VENIAN = (c, w) => w.iba === "sí" || (!!c.tierno && !c.dudosa && (w.iba === "no" || !!c.ojo));
 /** Un alto dicho sin rodeos se respeta aunque el modelo lo lea de otra forma. */
-const ALTO = /^[^a-z]*((no|oye|ya|mejor|espera(te)?|porfa|por favor|leo|amor),? )*(alto|basta|detente|stop|para|para ya|parale|ya para|ya basta|ya no|no quiero|mejor no|no sigas|ya no sigas|ya estuvo|(ya )?(aqui|ahi|mejor) (ahi )?(le|la) (paramos|dejamos|cortamos)|cambiemos de tema|cambia de tema|preferiria que no)(,? (porfa|por favor|ya|amor|plis|no|va|si))*[^a-z]*$/;
+const ALTO = /^[^a-z]*((no|oye|ya|mejor|espera(te)?|porfa|por favor|leo|amor),? )*(alto|basta|detente|stop|(ya )?(para(le|te|me|mos)?|paremos|hay que parar(le)?|vamos a parar(le)?)( (tantito|poquito|un (momento|momentito|ratito|rato|segundo|poco|poquito)|aqui|ahi|ya))?|ya basta|ya no|no quiero|mejor no|no sigas|ya no sigas|ya estuvo|(ya )?(aqui|ahi|mejor) (ahi )?(le|la) (paramos|dejamos|cortamos)|(hay que |vamos a |podemos |quiero )?(cambi(amos|emos|a|ale|ar)|hablemos|hablamos|platiquemos|platicamos) de (tema|otra cosa)|preferiria que no)(,? (porfa|por favor|ya|amor|plis|no|va|si))*[^a-z]*$/;
 const PARA = (c, w) => (w.quiere === "parar" && VENIAN(c, w)) || (c.alto && !!w.quiere), NO_ERA = (c, w) => c.dudosa && !PARA(c, w);
 /** Lo que ya se puede leer mientras escribe: solo renglones terminados. */
 /** `relato`: en un audio todo va corrido; cada oración terminada cuenta como un mensaje, para irla grabando. */
@@ -467,4 +467,4 @@ const warm = async (ch, chat, { llm, vec = null }, now = Date.now()) => {
   return llm(cuerpo(ch, [...c.messages.slice(0, -1), { role: "user", content: listo }], c, { max_tokens: 1 }));
 };
 
-module.exports = { sinAtorarse, MOTIVOS: Object.keys(MAS), VERSION, SIENTE, reply, open, warm, arma, repite, calca, inventa, gastadas, turnos, desde, recorta, publico, entero, sinRisa, sinNumeros, NUMERO, OTROS, cuando, parcial, parecidos, reloj, GRAFICO };
+module.exports = { sinAtorarse, esAlto: (t) => ALTO.test(fold(t).trim()), MOTIVOS: Object.keys(MAS), VERSION, SIENTE, reply, open, warm, arma, repite, calca, inventa, gastadas, turnos, desde, recorta, publico, entero, sinRisa, sinNumeros, NUMERO, OTROS, cuando, parcial, parecidos, reloj, GRAFICO };
