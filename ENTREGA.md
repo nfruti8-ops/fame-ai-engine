@@ -11,6 +11,36 @@ El ZIP contiene el proyecto completo para revisión y despliegue. La app instala
 - En **Voz** elige **Lia voz 1** o **Lia voz 2**. La elección se aplica a los chats individuales. También puedes apagar el ambiente, las notas espontáneas o las llamadas por iniciativa del personaje.
 - En una nota de voz, toca **Reproducir** o **Ver texto**. El audio se prepara en cuanto llega el mensaje. Se conservan hasta 24 tomas en memoria temporal. Si una toma ya salió de la memoria, se genera otra vez al tocarla. Si la síntesis falla, se vuelve a grabar con su misma voz (hasta la 3.8 se leía con la del teléfono).
 
+## 3.8.5 y app 3.11: le pides largo o corto y así lo hace
+
+Antes todos los audios iban obligados a 6 oraciones o más: «corto» no podía salir corto. Y «diciendo que me amas» no lo tomaba como tema, así que hablaba de su día.
+
+- **Largo, corto o de cierto tiempo.** «Un audio corto», «bien largo», «de 30 segundos», «de un minuto», «un mensaje largo», «dímelo corto», «mándame 5 mensajes». Vale para audios, mensajes y llamadas. Si no le dices nada, todo queda como estaba.
+- **Dice lo que le pides.** «Mándame un audio diciendo que me amas», «que diga feliz cumpleaños», «saludando a mi mamá». No mete otro tema.
+- **«Más largo», «estuvo muy corto», «más corto»** es lo mismo que acaba de contar, de otro tamaño.
+- **Si le dices cómo quieres que te escriba, se le queda.** «Escríbeme más corto», «tus audios son muy cortos», «no me mandes mensajes tan largos». Vale un día; con «siempre» o «de ahora en adelante», hasta que le digas otra cosa. Se quita con «escríbeme normal».
+- «El pelo largo», «un día muy largo» o «te mandé un audio largo» no piden nada.
+- En una emergencia, o si pides parar algo, el tamaño no manda.
+- **App 3.11:** entiende más formas de pedir el audio: «un audio corto», «di mi nombre en un audio» y, después de un audio, «corto», «otra vez» o «ahora uno diciendo…». Lo demás ya funciona con la 3.10.
+
+El tamaño lo limita la gramática con la que escribe el modelo, no solo la petición. Lo que pidió se lee de sus palabras (`medida.cjs`), sin usar el modelo ni tardar más. Un audio puede durar hasta unos dos minutos. Los segundos son aproximados: se cuentan las palabras, a 2.8 por segundo, que es como habla su voz.
+
+Medido con el modelo grande, en 4 hilos de un Xeon, una vez cada caso. Los dos primeros, con el código de la app y la voz real; en los demás lo que dura se calcula por las palabras:
+
+| Le pides | Sale | Listo en |
+|---|---|---|
+| Un audio corto diciendo buenas noches | 5 s | 21 s |
+| Un audio de un minuto diciendo por qué me quieres | 54 s | 56 s |
+| Un audio diciendo que me amas | unos 20 s | 24 s, sin contar la voz |
+| Un audio de 30 segundos de lo que vas a hacer mañana | unos 29 s | 29 s, sin contar la voz |
+| «Cuéntame algo largo», en el chat | 10 mensajes | 29 s |
+| «Cuéntame algo de un minuto», en llamada | unos 55 s | no se midió solo |
+| «Bien corto, me quieres?», en llamada | unos 5 s | la primera frase, a los 10.5 s sin nada leído antes |
+
+No se ha probado en un teléfono ni en el servidor de Oracle, que es más lento: un audio de un minuto va a tardar más en llegar.
+
+- Volver atrás: servidor `3abd235` (3.8.4); app `a52ac86` (3.10), publicada con un número de versión más alto. No hay que desinstalar.
+
 ## 3.10: en la llamada, su voz se oye mientras se va haciendo
 
 App y servidor 3.8.4. Con un servidor 3.8.2 o 3.8.3 la app sigue sirviendo: solo que cada frase llega completa, como antes.

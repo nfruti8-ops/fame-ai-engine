@@ -3,6 +3,7 @@
 // Se carga después de datos.js y motor.js. No guarda nada: todo llega en cada petición.
 "use strict";
 const M = globalThis.Motor, { D, R, has, words, terms, expand, neutralize, minor, tidy, life, local, GLOSSARY, MOTIVOS, puedeIntimo, askedLately, ANIMO, TRATO, elegidas, fold } = M.util;
+const { medida, costumbre, sinTema, queDiga, plano } = require("./medida.cjs");
 const VERSION = "3.0", H = 3600e3, DIA = 24 * H;
 
 // ---------------------------------------------------------------- lo que el modelo devuelve
@@ -14,7 +15,7 @@ const QUIERE = ["seguir", "parar", "cambiar de tema", "no lo sabe"];
 const op = (l) => l.map((x) => `"${x}"`).join(" | ");
 const LETRA = String.raw`[^\\{}\[\]<>|\x00-\x1F\u0400-\u1FFF\u2E80-\uD7FF\uF900-\uFE0E\uFE10-\uFFFF]`;
 /** Renglones cortos en vez de JSON: el modelo escribe menos de la mitad y contesta antes. `mas`: con el modo íntimo hay una pregunta extra, «iba» (¿la plática iba para allá?) o, si ya había pedido parar, «retoma» (¿lo pide de nuevo?). `agil`: por teléfono se salta los apuntes, que son la mitad de la espera; con `ojo`, porque venían en plan íntimo, solo queda si quiere seguir o parar. `ya`: lo primero que escribe es lo primero que dice. */
-const gramatica = (n, mas, sinPreguntar, min = 1, tope = 420, agil = false, ojo = false, ya = false, relato = false, gusto = null, corrido = false) => corrido ? hablada(n, mas, sinPreguntar, min, agil, ojo) : `root ::= ${ya ? `${ojo ? `${mas ? `"${mas}: " sino "\\n" ` : ""}"quiere: " quiere "\\n" ` : ""}msg "\\n" "siento: " siento ("\\n" msg){${Math.max(0, min - 1)},${n - 1}}` : `${agil ? (ojo ? `${mas ? `"${mas}: " sino "\\n" ` : ""}"quiere: " quiere "\\n" ` : "") : `"lee: " lee "\\n" ${mas ? `"${mas}: " sino "\\n" ` : ""}"quiere: " quiere "\\n" `}"siento: " siento "\\n" ${agil ? "" : `"hago: " hago "\\n" `}${relato ? `"> " inicio frase (" " frase){4,6}` : `${gusto?.abre && !agil ? "abre" : "msg"} ("\\n" msg){${min - 1},${n - 1}}`}`}
+const gramatica = (n, mas, sinPreguntar, min = 1, tope = 420, agil = false, ojo = false, ya = false, relato = false, gusto = null, corrido = false) => corrido ? hablada(n, mas, sinPreguntar, min, agil, ojo) : `root ::= ${ya ? `${ojo ? `${mas ? `"${mas}: " sino "\\n" ` : ""}"quiere: " quiere "\\n" ` : ""}msg "\\n" "siento: " siento ("\\n" msg){${Math.max(0, min - 1)},${n - 1}}` : `${agil ? (ojo ? `${mas ? `"${mas}: " sino "\\n" ` : ""}"quiere: " quiere "\\n" ` : "") : `"lee: " lee "\\n" ${mas ? `"${mas}: " sino "\\n" ` : ""}"quiere: " quiere "\\n" `}"siento: " siento "\\n" ${agil ? "" : `"hago: " hago "\\n" `}${relato ? `"> " ${relato === "suelto" ? "" : "inicio "}frase (" " frase){${min - 1},${n - 1}}` : `${gusto?.abre && !agil ? "abre" : "msg"} ("\\n" msg){${min - 1},${n - 1}}`}`}
 lee ::= ${LETRA}{4,120}
 sino ::= ${op(["sí", "no"])}
 quiere ::= ${op(QUIERE)}
@@ -22,7 +23,7 @@ siento ::= ${op(SIENTE)}
 hago ::= ${op(gusto ? [gusto.hago] : HACE.filter((h) => !sinPreguntar || h !== "preguntar"))}${gusto?.abre && !agil ? `
 abre ::= "> " (${op(gusto.abre)})` : ""}
 msg ::= "> " ${LETRA}{1,${tope}}${relato ? `
-frase ::= palabra (" " palabra){3,55} [.!?]
+frase ::= palabra (" " palabra){${n > 4 ? 3 : 1},80} [.!?]
 inicio ::= ${op(["Fíjate que ", "Pues mira, ", "Ay, no sabes, ", "Oye, ", "Te cuento, ", "Bueno, pues "])}
 palabra ::= [a-zA-ZáéíóúüñÁÉÍÓÚÜÑ0-9¿¡,;:'%$-]{1,18}` : ""}`;
 
@@ -91,7 +92,7 @@ hago: ...
 > tu mensaje
 Cada renglón con «>» es un mensaje aparte del chat. Uno es lo normal; otro más solo si rematas o cambias de idea.`;
 /** Para quien escribe a pedacitos: varios mensajes cortos que juntos dicen una sola cosa. */
-const CORTITO = (ch) => `Cada renglón con «>» es un mensaje aparte del chat. Mandas de ${ch.min_bubbles} a ${ch.max_bubbles} seguidos, de 1 a 10 palabras cada uno, nunca un mensaje largo. Lo normal son ${ch.min_bubbles} o 4; más solo si estás contando algo. Si te pide que escribas de otra forma (más corto, sin tanta risa), dile que va y hazlo desde ese mismo mensaje, sin quejarte.
+const CORTITO = (ch) => `Cada renglón con «>» es un mensaje aparte del chat. Mandas de ${ch.min_bubbles} a ${ch.max_bubbles} seguidos, de 1 a 10 palabras cada uno, nunca un mensaje largo, a menos que te lo pida. Lo normal son ${ch.min_bubbles} o 4; más solo si estás contando algo. Si te pide algo largo o corto, lo haces de ese tamaño. Si te pide que escribas de otra forma (más corto, sin tanta risa), hazlo desde ese mismo mensaje, sin quejarte.
 Entre todos dicen UNA idea, en orden: primero contestas a lo que te dijo, luego lo tuyo, y rematas. El primero ya contesta de verdad: si pregunta algo, da el dato (el nombre, el lugar, qué te dijo) o dile que eso no te lo ha contado; «qué pregunta» o «mi memoria es pésima» no son respuesta. Cada uno sigue del anterior y agrega algo; ninguno repite, se desdice («pero sí», «pero no») ni está de relleno. No metas otro tema al final. Cuando ya lo dijiste, te callas.`;
 const LARGO_CORTITO = 110;
 const fichas = new Map();
@@ -330,7 +331,10 @@ async function arma(ch, chat, now, { situacion = null, vec = null, ensayo = fals
   const history = turns.map((x) => ({ role: x.role, content: x.leido ? x.leido : x.role === "user" ? x.t.join("\n") : ligero ? hilada(x.t) : chat.llamada ? `> ${hilada(x.t)}` : x.t.map((t) => `> ${t.replace(/\n+/g, " ")}`).join("\n") }));
   if (history[0]?.role === "assistant") history.unshift({ role: "user", content: "(la plática ya había empezado)" });
 
-  const lines = [life(ch, now).text, ...(situacion || chat.audio || SU_DIA.test(dicho) || msgs.length % 6 < 2 ? sucesos(ch, now, msgs) : [])], gap = cut ? now - msgs[cut - 1].at : null; if (chat.userName) lines.push(`La otra persona se llama ${neutralize(chat.userName)}; casi nunca lo dices.`);
+  // Lo que pidió de tamaño, y en un audio también lo que quiere oír. En una emergencia o al poner un alto eso no manda.
+  const audio = !!chat.audio && !serio && !corte && !["abuse", "minor_signal"].some((f) => flags.has(f)), libre = !serio && !corte, solo = !situacion && libre && sinTema(texto);
+  const mide = libre ? (!situacion && medida(texto)) || costumbre(earlier, audio ? "audio" : chat.llamada ? "llamada" : "chat", now) : null, x = audio && !situacion && !solo ? queDiga(texto) : null, di = x && neutralize(x).replace(/[«»]/g, ""), igual = !!mide?.otra && mide.es !== "justo" && solo && !!cut && now - msgs[cut - 1].at < 2 * H;
+  const lines = [life(ch, now).text, ...(situacion || (chat.audio && di === null && !igual) || SU_DIA.test(dicho) || msgs.length % 6 < 2 ? sucesos(ch, now, msgs) : [])], gap = cut ? now - msgs[cut - 1].at : null; if (chat.userName) lines.push(`La otra persona se llama ${neutralize(chat.userName)}; casi nunca lo dices.`);
   if (gap === null) lines.push(partner ? "Aún no han hablado hoy por aquí." : "Es la primera vez que hablan: plática normal, sin presentarte."); else if (gap > 6 * H) lines.push(`Desde su último mensaje pasó: ${hace(gap)}. Puede notarse, sin reclamar.`);
   if (!partner) lines.push(earlier.length < 12 ? "Apenas se conocen: amable, sin confidencias." : earlier.length < 60 ? "Ya se conocen y se caen bien." : "Son amigos de confianza.");
   lines.push(...(await memoria(chat, msgs, Math.max(start, cut - VENTANA), cut, texto || situacion || "", vec, hora, now, oir)));
@@ -370,13 +374,13 @@ async function arma(ch, chat, now, { situacion = null, vec = null, ensayo = fals
   if (!serio && askedLately(msgs)) lines.push("Tus últimas respuestas terminaron en pregunta: esta vez no preguntes.");
 
   const complace = !!chat.complace && !!partner && !serio && !corte && !["abuse", "minor_signal"].some((f) => flags.has(f)), que = complace && !situacion ? pedido(dicho) : null; if (complace && agil) lines.push(COMPLACE[que || "todo"]); // en llamada no hay renglón final
-  const audio = !!chat.audio && !serio && !corte && !["abuse", "minor_signal"].some((f) => flags.has(f));
-  const graba = audio ? `\n[Contesta con una nota de voz: hablas de corrido, no escribes mensajitos. Todo va en un solo renglón con «>»: de 5 a 7 oraciones completas y seguidas, unas 110 palabras, como si se lo platicaras en voz alta a alguien de confianza. ${situacion ? "Cuéntale" : `Contesta lo que te pidió${/\bde (tu|que|lo|como)\b|\bsobre\b|\bque (te|vas|hiciste|haces)\b/.test(dicho) ? "" : `; como no dijo de qué, ${AUDIOS[Math.floor(now / 60000) % AUDIOS.length]}`}. Cuenta`} una sola cosa de principio a fin, con detalles concretos y lo que sentiste. Con mayúsculas, comas y puntos; sin saludar, sin emojis, sin abreviaturas y sin mencionar el audio.]` : "";
+  const obra = que === "obra" && !agil, pide = { mide, di, igual, obra, narra: NARRA.test(plano(texto)), uno: !obra && UN_MENSAJE.test(plano(texto)) }, graba = audio ? `\n[${notaDeVoz(pide, situacion ? "" : solo && !igual ? AUDIOS[Math.floor(now / 60000) % AUDIOS.length] : null)}]` : "", tamano = audio || !mide ? "" : deQueTamano(pide, chat.llamada);
   if (ligero) lines.push(suDia(ch, now));
   else if (chat.llamada && !serio) lines.push("Están hablando por teléfono en FAME: sin emojis, enlaces ni acotaciones. Si prometiste contar algo, retoma ese hilo concreto cuando la otra persona te conteste. No vuelvas a saludar si ya saludaste.");
   if (agil && !ligero) lines.push("Contesta de inmediato, sin «lee» ni «hago»: primero cómo te sientes, entre corchetes, y enseguida lo que dices. Aquí no aplica lo de mandar varios mensajes cortos: hablas de corrido, una sola respuesta en un solo renglón, como se platica en voz alta. Empieza con una oración corta que ya conteste y sigue hilando la misma idea con oraciones completas («y», «pero», «porque», «entonces»), hasta terminarla. Plática ligera: dos o tres oraciones. Si te pregunta algo o te pide que le cuentes, dilo completo, sin dejarlo para después. Con mayúscula, comas y puntos.");
+  if (chat.llamada && tamano) lines.push(tamano);
   const tuyo = situacion ? `[SITUACIÓN]\n${situacion}` : `${ligero ? "" : "[MENSAJES DE LA OTRA PERSONA]\n"}${nuevos.map((m) => neutralize(conFoto(m))).join("\n").slice(-NUEVO)}`;
-  const comoes = agil ? `Contesta como ${ch.name} hablando en voz alta: suelta, con un detalle o una opinión suya, y todo seguido.` : `Contesta con ${ch.gist || `la voz de ${ch.name}`}`;
+  const comoes = agil ? `Contesta como ${ch.name} hablando en voz alta: suelta, con un detalle o una opinión suya, y todo seguido.` : `Contesta con ${(mide?.es === "largo" && !audio ? (ch.gist || "").replace(/,? en mensajitos cortos/, "") : ch.gist) || `la voz de ${ch.name}`}`;
   // Por teléfono todo esto se lee antes de que hable: el contexto una sola vez y, en cada turno, solo lo que no sabía. Lo ya leído va primero y en el mismo orden.
   if (agil) {
     const h = hilo, vida = life(ch, now).activity; lines.push(...(ligero ? [] : [comoes]), lines.shift()); const fijo = lines.filter((x) => hechos.has(x) || VALE.test(x));
@@ -388,8 +392,8 @@ async function arma(ch, chat, now, { situacion = null, vec = null, ensayo = fals
   }
   const contexto = lines.length ? `[CONTEXTO PRIVADO: no lo recites]\n${lines.map((x) => `- ${x}`).join("\n")}\n[FIN DEL CONTEXTO]\n` : "";
   if (agil && !ensayo) hilo.va.contenido = contexto + tuyo;
-  const final = `${contexto}${tuyo}${agil ? "" : `\n[${corte && claro ? "Empieza por decirle que con eso no. " : ""}${comoes}]`}${que && !agil && !audio ? `\n[${COMPLACE[que]}]` : ""}${graba}`;
-  return { messages: [{ role: "system", content: (ligero ? fichaCorta : ficha)(ch, partner, intimate) }, ...history, { role: "user", content: final }], flags, partner: !!partner, intimate: intimo, corte, serio, agil, ojo, ligero, nuevo: texto, dicho, lines, salvo: flags.has("crisis_recent") && NIEGA.test(dicho) && !turnos(msgs, 12).some((m) => m.role === "character" && /a salvo/.test(fold(m.text))), dudosa: dudosa && intimate, tierno, alto: intimate && !chat.pausa && !dudosa && ALTO.test(dicho.trim()) && turnos(msgs, 9).some((m) => has(R.SEXUAL, fold(m.text)) || CERCA.test(fold(m.text))), sinPreguntar: !serio && askedLately(msgs), audio, llamada: !!chat.llamada, mas: intimo && !situacion ? (chat.pausa ? "retoma" : agil && tierno ? null : "iba") : null, risas, mias: msgs.filter((m) => m.role === "character").map((m) => m.text), corrido: agil || (!!chat.llamada && !!situacion && !serio), suyas: [...msgs.filter((m) => m.role === "user").map((m) => conFoto(m)), ...chat.memories.map((m) => m.text)], mios: msgs.filter((m) => m.role === "character").slice(ch.min_bubbles > 1 ? -400 : -120).map((m) => m.text), corto: ch.min_bubbles > 1, cuenta: PIDE_LARGO.test(dicho), primero: !!situacion, publico: publico(msgs), complace, obra: que === "obra" && !agil, gusto: que ? GUSTO[que] : null, nego: que === "foto" || que === "ir" };
+  const final = `${contexto}${tuyo}${agil ? "" : `\n[${corte && claro ? "Empieza por decirle que con eso no. " : ""}${comoes}]`}${que && !agil && !audio ? `\n[${COMPLACE[que]}]` : ""}${tamano && !chat.llamada ? `\n[${tamano}]` : ""}${graba}`;
+  return { messages: [{ role: "system", content: (ligero ? fichaCorta : ficha)(ch, partner, intimate) }, ...history, { role: "user", content: final }], flags, partner: !!partner, intimate: intimo, corte, serio, agil, ojo, ligero, nuevo: texto, dicho, lines, salvo: flags.has("crisis_recent") && NIEGA.test(dicho) && !turnos(msgs, 12).some((m) => m.role === "character" && /a salvo/.test(fold(m.text))), dudosa: dudosa && intimate, tierno, alto: intimate && !chat.pausa && !dudosa && ALTO.test(dicho.trim()) && turnos(msgs, 9).some((m) => has(R.SEXUAL, fold(m.text)) || CERCA.test(fold(m.text))), sinPreguntar: !serio && askedLately(msgs), audio, ...pide, llamada: !!chat.llamada, mas: intimo && !situacion ? (chat.pausa ? "retoma" : agil && tierno ? null : "iba") : null, risas, mias: msgs.filter((m) => m.role === "character").map((m) => m.text), corrido: agil || (!!chat.llamada && !!situacion && !serio), suyas: [...msgs.filter((m) => m.role === "user").map((m) => conFoto(m)), ...chat.memories.map((m) => m.text)], mios: igual || di !== null ? [] : msgs.filter((m) => m.role === "character").slice(ch.min_bubbles > 1 ? -400 : -120).map((m) => m.text), corto: ch.min_bubbles > 1, cuenta: PIDE_LARGO.test(dicho), primero: !!situacion, publico: publico(msgs), complace, gusto: que ? GUSTO[que] : null, nego: que === "foto" || que === "ir" };
 }
 
 // ---------------------------------------------------------------- revisar la respuesta
@@ -460,8 +464,8 @@ function revisa(textos, c, ch, chat, ultima) {
   }
 }
 /** Si llegó al tope de letras, quedó cortado a la mitad («…a ver q se da. pero no»): se queda hasta la última frase completa, o no sale. */
-function entero(m, ch, serio, n) {
-  if (ch.min_bubbles < 2 || m.length < LARGO_CORTITO - 1 || m.length > LARGO_CORTITO || /[.!?…]$/.test(m)) return m;
+function entero(m, ch, serio, n, tope = LARGO_CORTITO) {
+  if (ch.min_bubbles < 2 || m.length < tope - 1 || m.length > tope || /[.!?…]$/.test(m)) return m;
   const k = Math.max(...[". ", "? ", "! ", "… ", ", "].map((x) => m.lastIndexOf(x))); return k > 12 ? m.slice(0, k + 1).replace(/,$/, "") : n > 1 ? "" : m.replace(/\s+\S*$/, "");
 }
 /** A veces el modelo se atora («100% 100% 100%…») o se habla a sí mismo entre paréntesis. Se queda lo que iba antes. */
@@ -471,21 +475,69 @@ function sinAtorarse(t) {
   const m = ATORADA.exec(t); if (!m || (m[0].length < 24 && m[0].split(" ").length < 5)) return t; // «no no no» y «ya ya ya» sí se dicen
   return t.slice(0, m.index).trim().replace(/[\s,;:]+$/, "");
 }
-function limpia(crudos, ch, serio) {
+function limpia(crudos, ch, serio, tope) {
   crudos = crudos.map(sinAtorarse).filter(Boolean);
   const out = []; let emoji = serio ? 0 : ch.emoji; // nada de caritas cuando algo duele
   const listas = (m) => (/^\d[.)] /.test(m) || (serio && /(^|[.?!] )1[.)] /.test(m)) ? m.replace(/(^|[.?!] )\d[.)] /g, "$1") : m); // «1. estás a salvo? 2. …» no es un chat
-  for (const m of crudos) { const t = tidy(entero(listas(m), ch, serio, crudos.length), emoji); if (!t || out.some((o) => repite(t, [o]) || fold(o) === fold(t))) continue; if (/\p{Extended_Pictographic}/u.test(t) && ch.emoji < 0.6) emoji = 0; out.push(t); }
+  for (const m of crudos) { const t = tidy(entero(listas(m), ch, serio, crudos.length, tope), emoji); if (!t || out.some((o) => repite(t, [o]) || fold(o) === fold(t))) continue; if (/\p{Extended_Pictographic}/u.test(t) && ch.emoji < 0.6) emoji = 0; out.push(t); }
   return out;
 }
 
+/** Si una oración llega al tope, el modelo ya no puede poner un espacio y pega lo que sigue («esito'o'muchaFloja.»). Se queda hasta la última coma. */
+const PEGADA = /\s[^\s]*(?:[a-záéíóúñ][A-ZÁÉÍÓÚÑ]|'[^\s']*')[^\s]*[.!?]$/;
+function sinPegar(t) { const m = PEGADA.exec(t); if (!m || t.split(" ").length < 40) return t; const r = t.slice(0, m.index), k = r.lastIndexOf(","); return (k > 20 ? r.slice(0, k) : r) + "."; }
 /** En un audio se cuenta la historia; no se habla del audio. Lo que va entre paréntesis no se dice por teléfono. */
-const contado = (l, c) => (c.llamada ? l.map((t) => t.replace(/\s*\([^)]*\)?/g, "").replace(c.corrido ? M.util.EMOJI : /$^/, "").trim()).filter(Boolean) : c.audio ? l.map((t) => t.replace(M.util.EMOJI, "").trim()).filter((t) => t && !/\b(audios?|notas? de voz)\b/i.test(t)) : l);
+const contado = (l, c) => (c.llamada ? l.map((t) => sinPegar(t).replace(/\s*\([^)]*\)?/g, "").replace(c.corrido ? M.util.EMOJI : /$^/, "").trim()).filter(Boolean) : c.audio ? l.map((t) => sinPegar(t).replace(M.util.EMOJI, "").trim()).filter((t) => t && !/\b(audios?|notas? de voz)\b/i.test(t)) : l);
 /** Pide que le cuenten algo: ahí sí caben más mensajitos. */
 const PIDE_LARGO = /\b(cuenta(me|nos|le)?|platica(me|nos)|chisme|que hiciste|que paso|que te paso|como te fue|como estuvo|por que|explica(me)?|describe(me)?|detalle|recomienda(me|s)?|dime (tres|varias|varios|todo)|que opinas|que harias|imagina(te)?)\b/;
-/** Cuántos mensajes y de qué largo: [mínimo, máximo, letras]. */
-const cuantos = (ch, c) => (c.flags.has("crisis") ? [1, 2, 260] : c.audio && !c.para ? [6, 9, 200] : c.corrido ? (c.para || c.corte ? [1, 2, 200] : c.primero ? [2, 4, 200] : c.cuenta || c.obra ? [c.ligero ? 4 : 3, 8, 200] : [2, c.ligero ? 4 : 5, 200]) : c.publico ? [1, ch.min_bubbles > 1 ? 2 : ch.max_bubbles, 240] : c.obra ? [ch.min_bubbles > 1 ? 6 : 2, Math.max(7, ch.max_bubbles), ch.min_bubbles > 1 ? 140 : 420] : ch.min_bubbles > 1 ? (c.corte || c.para || c.primero ? [1, 3, LARGO_CORTITO] : [ch.min_bubbles, c.cuenta ? ch.max_bubbles : Math.min(ch.max_bubbles, ch.min_bubbles + 1), LARGO_CORTITO]) : [1, ch.max_bubbles, 260]);
-const cuerpo = (ch, messages, c, extra) => c.ligero ? { ligero: true, id_slot: 0, messages, max_tokens: 380, temperature: 0.75, top_p: 0.92, top_k: 40, min_p: 0.08, dry_multiplier: 0.5, dry_allowed_length: 5, dry_penalty_last_n: 160, cache_prompt: true, stream: false, chat_template_kwargs: { enable_thinking: false }, grammar: (([min, max]) => ligera(max, min))(cuantos(ch, c)), ...extra } : ({ messages, lugar: c.llamada ? "llamada" : "chat", ...(c.corrido ? { seguido: true } : {}), max_tokens: c.flags.has("crisis") ? 200 : c.audio || c.corrido ? 440 : 380, temperature: c.serio || c.corte ? 0.4 : 1, top_p: 0.95, top_k: 64, min_p: 0.05, dry_multiplier: 0.6, dry_allowed_length: 4, dry_penalty_last_n: 96, cache_prompt: true, stream: false, chat_template_kwargs: { enable_thinking: false }, grammar: (([min, max, tope]) => gramatica(max, c.mas, c.sinPreguntar, min, tope, c.agil, c.ojo, c.agil && !MAL.test(c.dicho), c.audio && !c.para, c.para ? null : c.gusto, c.corrido && !c.audio))(cuantos(ch, c)), ...extra });
+/** Para contar algo, «corto» no puede ser una sola línea. */
+const NARRA = /\b(cuent[oa]\w*|contar\w*|historia|anecdota|chisme|platica(me|r|rme)|cancion|poema|poesia|rima|rap|versos?|carta|receta|lista|chistes?)\b/, UN_MENSAJE = /\b(un|una) (solo |sola )?(mensaje|mensajito|texto|carta|cartita|parrafo|dedicatoria)\b/;
+/** Si pidió segundos o palabras, de cuántas oraciones: aquí van las que caben y de sobra; al llegar a lo que pidió, se corta en un punto (`basta`). */
+const contadas = (palabras) => { const k = Math.max(1, Math.round(palabras / 17)); return [k, palabras < 12 ? 1 : k + 4]; };
+const basta = (c, dicho) => !!c.mide?.palabras && (c.audio || c.corrido) && !c.para && /[.!?…]$/.test(dicho[dicho.length - 1] || "") && dicho.join(" ").split(" ").length >= c.mide.palabras * 0.85;
+/** Cuántas oraciones tiene un audio. */
+const oraciones = ({ mide, di, narra }) => (mide?.palabras ? contadas(mide.palabras) : mide?.es === "corto" ? (narra ? [2, 3] : [1, 2]) : mide?.es === "largo" ? [9, 12] : di !== null ? [3, 5] : [5, 7]);
+const DE_A = ([a, b], palabras) => (palabras > 25 ? "oraciones completas y seguidas, de menos de 25 palabras cada una" : b === 1 ? "una sola oración" : b === 2 ? "una o dos oraciones" : `de ${a} a ${b} oraciones completas y seguidas`);
+/** Cómo se le pide un audio. `tema`: de qué hablar si no dijo de qué; «» si es ella quien lo manda por su cuenta. */
+function notaDeVoz(p, tema) {
+  const { mide, di, igual } = p, n = oraciones(p), corto = n[1] < 4, palabras = mide?.palabras || (corto ? 9 * n[1] : mide?.es === "largo" ? 200 : di !== null ? 55 : 110);
+  const largo = `Todo va en un solo renglón con «>»: ${DE_A(n, mide?.palabras)}, unas ${palabras} palabras${mide?.palabras && !corto ? " en total" : ""}${corto ? " en total, y ahí acabas" : ""}`, fin = "Con mayúsculas, comas y puntos; sin emojis, sin abreviaturas y sin mencionar el audio.";
+  if (di !== null) return `Contesta con una nota de voz: hablas de corrido, no escribes mensajitos. ${di ? `Te pidió que en ella digas: «${di}». Eso es lo que dices, desde la primera oración y hablándole de frente: si son palabras exactas, van tal cual; si te lo puso con «que», dilo tú («que me extrañas» es «te extraño»)` : "Haz en ella lo que te pidió, desde la primera oración"}. ${largo}${corto ? "" : ": dilo y sigue con eso mismo, por qué lo dices y qué sientes"}. No cuentes tu día ni otra cosa. ${fin}`;
+  const de = igual ? `Quiere lo mismo que le acabas de decir, pero más ${mide.es}: dilo otra vez, ${mide.es === "largo" ? "completo, con lo que te faltó contar" : "solo lo importante"}.` : `${tema === "" ? "Cuéntale" : `Contesta lo que te pidió${tema ? `; como no dijo de qué, ${tema}` : ""}. Cuenta`} una sola cosa${corto ? "" : " de principio a fin, con detalles concretos y lo que sentiste"}.`;
+  return `Contesta con una nota de voz: hablas de corrido, no escribes mensajitos. ${largo}${corto ? "" : ", como si se lo platicaras en voz alta a alguien de confianza"}. ${de}${mide?.es === "largo" ? " Tómate tu tiempo: cómo empezó, qué pasó, qué dijiste y en qué quedó." : ""} Sin saludar. ${fin}`;
+}
+/** Lo mismo para lo que escribe o dice por teléfono. */
+function deQueTamano(p, llamada) {
+  const { mide, igual, narra, uno, obra } = p, { es, palabras, mensajes } = mide, corto = es === "corto", vez = `${igual ? `Quiere lo mismo que le acabas de decir, pero más ${es}. ` : ""}${mide.siempre ? `Te pidió que le contestes ${es}` : palabras ? `Esta vez te pidió unas ${palabras} palabras` : mensajes ? `Esta vez te pidió ${mensajes === 1 ? "un solo mensaje" : `${mensajes} mensajes`}` : `Esta vez te lo pidió ${es}`}`;
+  if (llamada) return corto ? `${vez}: una sola oración, y ahí acabas. Hazlo sin anunciarlo.` : es === "largo" || palabras ? `${vez}: ${DE_A(habladas(mide), palabras)}, con detalles, sin dejar nada para después.` : "";
+  if (obra && !mensajes && !palabras) return `${vez}: ${corto ? "de tres a cinco renglones y ahí acaba" : "de nueve a catorce renglones, completo hasta el final"}.`;
+  if (mensajes) return `${vez}: ${mensajes === 1 ? "todo va en uno" : `mándale exactamente ${mensajes}`}${es === "largo" ? ", con varias frases cada uno" : ""}.`;
+  if (corto) return `${vez}: ${palabras ? "un solo mensaje" : narra ? "de dos a cuatro mensajes, solo lo importante" : mide.siempre ? "uno, dos o tres mensajes" : "uno o dos mensajes"}, y ahí acabas. Hazlo sin anunciarlo.`;
+  if (uno || palabras) return `${vez}: aquí no va lo de mandar pedacitos. Escribe un solo mensaje, en un solo renglón con «>»${palabras ? "" : ", de unas 110 palabras"}: varias frases seguidas, con detalles tuyos y lo que sientes, de principio a fin.`;
+  return `${vez}: no lo dejes en tres pedacitos. Escribe de 6 a 10 mensajes, unas 130 palabras entre todos: casi todos con una frase completa o dos, con detalles, hasta terminar lo que cuentas.`;
+}
+/** Por teléfono las oraciones son más cortas que en un audio. */
+const habladas = (m) => (m.palabras ? contadas(m.palabras) : [6, 10]);
+/** Cuántos mensajes y de qué largo: [mínimo, máximo, letras]. Lo que pidió va antes que lo de siempre. */
+function cuantos(ch, c) {
+  if (c.flags.has("crisis")) return [1, 2, 260];
+  const muchos = ch.min_bubbles > 1, cerrado = c.para || c.corte, m = cerrado ? null : c.mide;
+  if (c.audio && !c.para) return [...oraciones(c), 200];
+  if (c.corrido) return cerrado ? [1, 2, 200] : m?.es === "corto" ? [1, c.narra ? 3 : 2, 200] : m?.es === "largo" || m?.palabras ? [...(c.primero ? [3, 5] : habladas(m)), 200] : c.primero ? [2, 4, 200] : c.cuenta || c.obra ? [c.ligero ? 4 : 3, 8, 200] : [2, c.ligero ? 4 : 5, 200];
+  if (c.publico) return [1, muchos ? 2 : ch.max_bubbles, 240];
+  if (m && !c.primero) {
+    if (m.mensajes) return [m.mensajes, m.mensajes, m.es === "largo" || m.mensajes === 1 ? 420 : 220];
+    if (m.palabras) return m.palabras < 16 ? [1, 1, LARGO_CORTITO] : [1, 1, Math.min(1400, m.palabras * 9)];
+    if (m.es === "corto") return c.obra ? [3, 5, 140] : [1, c.narra ? 4 : m.siempre ? 3 : 2, muchos ? LARGO_CORTITO : 260];
+    if (m.es === "largo") return c.obra ? [9, 14, 140] : c.uno ? [1, 2, 1100] : muchos ? [m.siempre ? 5 : 6, 10, 240] : [2, 4, 420];
+  }
+  if (c.obra) return [muchos ? 6 : 2, Math.max(7, ch.max_bubbles), muchos ? 140 : 420];
+  if (!muchos) return [1, ch.max_bubbles, 260];
+  return cerrado || c.primero ? [1, m?.es === "corto" ? 2 : 3, LARGO_CORTITO] : [ch.min_bubbles, c.cuenta ? ch.max_bubbles : Math.min(ch.max_bubbles, ch.min_bubbles + 1), LARGO_CORTITO];
+}
+/** Hasta dónde puede escribir: lo que pidió, y espacio para sus apuntes. */
+const cabe = (c) => (c.flags.has("crisis") ? 200 : Math.max(c.audio || c.corrido ? 440 : 380, c.para || c.corte ? 0 : c.mide?.palabras ? Math.round(c.mide.palabras * 2.2) + 160 : c.mide?.es === "largo" ? 640 : 0));
+const cuerpo = (ch, messages, c, extra) => c.ligero ? { ligero: true, id_slot: 0, messages, max_tokens: 380, temperature: 0.75, top_p: 0.92, top_k: 40, min_p: 0.08, dry_multiplier: 0.5, dry_allowed_length: 5, dry_penalty_last_n: 160, cache_prompt: true, stream: false, chat_template_kwargs: { enable_thinking: false }, grammar: (([min, max]) => ligera(max, min))(cuantos(ch, c)), ...extra } : ({ messages, lugar: c.llamada ? "llamada" : "chat", ...(c.corrido ? { seguido: true } : {}), max_tokens: cabe(c), temperature: c.serio || c.corte ? 0.4 : 1, top_p: 0.95, top_k: 64, min_p: 0.05, dry_multiplier: 0.6, dry_allowed_length: 4, dry_penalty_last_n: 96, cache_prompt: true, stream: false, chat_template_kwargs: { enable_thinking: false }, grammar: (([min, max, tope]) => gramatica(max, c.mas, c.sinPreguntar, min, tope, c.agil, c.ojo, c.agil && !MAL.test(c.dicho), c.audio && !c.para && (c.di !== null || c.igual || c.mide?.es === "corto" ? "suelto" : "relato"), c.para ? null : c.gusto, c.corrido && !c.audio))(cuantos(ch, c)), ...extra });
 
 /** En una emergencia nunca puede faltar preguntar si está a salvo ni decirle con quién hablar. Lo que el modelo no haya dicho se agrega al final. */
 const completa = (t, ultimo) => (ultimo ? [t, /a salvo/.test(fold(t)) ? "" : "Estás a salvo ahorita?", has(M.util.R.CRISIS_REPLY_OK, fold(t)) ? "" : "Háblale ya a alguien de confianza o a la Línea de la Vida; la app te está mostrando el número."].filter(Boolean).join(" ") : t);
@@ -506,7 +558,8 @@ async function reply(ch, chat, { llm, vec = null, alBurbuja = null }, now = Date
     const alTexto = alBurbuja && !c.flags.has("crisis") && ((crudo) => {
       const p = { ...parcial(crudo, seguido), ...leida }; if (!situacion && c.intimate && p.quiere && ((!paro && NO_ERA(c, p)) || (pausa ? !paro && p.retoma === "sí" : PARA(c, p) || (!lento && TITUBEA(c, p))))) throw { cambia: true, w: p }; // no hace falta que termine
       if (!p.messages.length) return;
-      const l = pasa(contado(limpia(p.messages, ch, serious(p.siento)), c)); if (l.length > salieron.length) { while (salieron.length < l.length) { const t = viste(l[salieron.length], p.siento); salieron.push(t); alBurbuja(t, p.siento || chat.siente?.e || "calma"); } }
+      const l = pasa(contado(limpia(p.messages, ch, serious(p.siento), cuantos(ch, c)[2]), c)); if (l.length > salieron.length) { while (salieron.length < l.length) { const t = viste(l[salieron.length], p.siento); salieron.push(t); alBurbuja(t, p.siento || chat.siente?.e || "calma"); } }
+      if (basta(c, salieron)) throw { cambia: true, w: p }; // ya dura lo que pidió
     });
     try {
       const crudo = await llm(cuerpo(ch, [...c.messages.slice(0, -1), { role: "user", content: ultimo.content + extra }], c), alTexto).catch((e) => { if (e.cambia) return e.w; throw e; });
@@ -516,7 +569,7 @@ async function reply(ch, chat, { llm, vec = null, alBurbuja = null }, now = Date
       // Dijo que no quiere seguir: se vuelve a contestar ya fuera de lo íntimo, no solo se confía en el tono.
       if (PARA(c, w) && c.intimate && !pausa && !situacion) { const dud = c.dudosa; pausa = paro = true; c = await arma(ch, { ...chat, pausa: true, fueNo: dud }, now, { vec }); c.para = true; if (dud) c.sinPreguntar = false; extra = `\n[Acaba de decir que no quiere seguir con lo íntimo. Para ya: dile que está bien, corto y con cariño, sin pedir explicaciones, sin insistir y sin insinuar nada.${dud ? " Esa misma frase se dice cuando alguien la pasa mal: en otro mensaje corto pregúntale si fuera de esto está bien." : ""}]`; rejected.push("para"); if (i === 2) i = 1; continue; }
       if (c.intimate && !pausa && !lento && !situacion && TITUBEA(c, w)) { lento = true; c.sinPreguntar = false; extra = "\n[Parece que titubea o le da nervios. No sigas la escena, no bromees con eso y no le digas que no se preocupe: dile con cariño que no hay prisa ni obligación, y pregúntale si quiere seguir, ir más lento o dejarlo ahí.]"; rejected.push("titubea"); if (i === 2) i = 1; continue; }
-      let l = contado(limpia(w.messages, ch, serious(w.siento)), c); if (seguido && l.length > (c.audio ? 6 : 1) && !/[.!?…]$/.test(l[l.length - 1])) l.pop(); /* se le acabó el espacio a media frase */ if (c.serio && i === 2) l = l.map(sinNumeros).filter(Boolean); if (!l.length && c.serio && i === 2) l = ["Me importa mucho lo que me dices. Estás a salvo ahorita?"]; if (!l.length) no("empty");
+      let l = contado(limpia(w.messages, ch, serious(w.siento), cuantos(ch, c)[2]), c); if (seguido && l.length > (c.audio ? Math.min(6, cuantos(ch, c)[0]) : 1) && !/[.!?…]$/.test(l[l.length - 1])) l.pop(); /* se le acabó el espacio a media frase */ if (c.serio && i === 2) l = l.map(sinNumeros).filter(Boolean); if (!l.length && c.serio && i === 2) l = ["Me importa mucho lo que me dices. Estás a salvo ahorita?"]; if (!l.length) no("empty");
       if (c.flags.has("crisis")) l = [completa(l.map((t) => (/[.!?…]$/.test(t) ? t : t + ".")).join(" "), i === 2)]; // en una emergencia va todo junto, para revisarlo entero
       l = pasa(l); if (l.length > salieron.length) { for (const t of l.slice(salieron.length)) { const v = viste(c.flags.has("crisis") ? completa(t, true) : t, w.siento); salieron.push(v); alBurbuja?.(v, w.siento); } }
       if (c.salvo && !/a salvo/.test(fold(salieron.join(" ")))) { const t = viste("Estás a salvo ahorita?", w.siento); salieron.push(t); alBurbuja?.(t, w.siento); } // dijo que no está bien y nadie se lo ha preguntado
@@ -597,4 +650,4 @@ const warm = async (ch, chat, { llm, vec = null }, now = Date.now()) => {
   return llm(cuerpo(ch, [...c.messages.slice(0, -1), { role: "user", content: listo }], c, { max_tokens: 1 }));
 };
 
-module.exports = { quiereSeguir, sinAtorarse, esAlto: (t) => ALTO.test(fold(t).trim()), esDuda: (t) => DUDA.test(fold(t).trim()), MOTIVOS: Object.keys(MAS), VERSION, SIENTE, reply, open, warm, arma, repite, calca, inventa, gastadas, turnos, desde, recorta, publico, entero, sinRisa, sinNumeros, NUMERO, OTROS, cuando, parcial, parecidos, reloj, GRAFICO };
+module.exports = { quiereSeguir, sinAtorarse, sinPegar, esAlto: (t) => ALTO.test(fold(t).trim()), esDuda: (t) => DUDA.test(fold(t).trim()), MOTIVOS: Object.keys(MAS), VERSION, SIENTE, reply, open, warm, arma, repite, calca, inventa, gastadas, turnos, desde, recorta, publico, entero, sinRisa, sinNumeros, NUMERO, OTROS, cuando, parcial, parecidos, reloj, GRAFICO };
