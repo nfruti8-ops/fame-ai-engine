@@ -42,17 +42,29 @@ object Llamadas {
 
     /** «Cuéntame algo por audio», «mándame un audio de tu día», «dímelo en nota de voz». */
     private val porAudio = Regex("""\b(?:audio|audios|audito|audiito|nota de voz|notita de voz|mensaje de voz)\b""")
-    private val quiereOir = Regex("""\b(?:manda(?:me|melo|s)?|mandar(?:me|melo)?|mandes|envia(?:me|melo)?|graba(?:me|melo)?|cuenta(?:me|melo)?|contar(?:me)?|cuentes|platica(?:me)?|dime(?:lo)?|haz(?:me)?|pasa(?:me)?|quiero|quisiera|echa(?:me|te)?|contesta(?:me)?|explica(?:me)?|otro)\b""")
+    private val quiereOir = Regex("""\b(?:manda(?:me|melo|s)?|mandar(?:me|melo)?|mandes|envia(?:me|melo|s)?|enviar(?:me)?|envies|graba(?:me|melo|s)?|grabar(?:me)?|grabes|cuenta(?:me|melo)?|contar(?:me)?|cuentes|platica(?:me)?|di|dime(?:lo)?|dilo|digas|decir(?:me|lo)?|haz(?:me|lo)?|pasa(?:me)?|quiero|quisiera|necesito|ocupo|echa(?:me|te)?|contesta(?:me)?|responde(?:me)?|explica(?:me)?|canta(?:me)?|saluda(?:me)?|lee(?:me)?|regala(?:me)?|dedica(?:me)?|otro)\b""")
     private val mioElAudio = Regex("""\b(?:no (?:me )?(?:mandes|manda|envies|quiero|grabes)|te (?:mando|mande|envio|envie|grabo|grabe)|(?:mi|tu|ese|este|el) audio|(?:oiste|escuchaste|oi|escuche))\b""")
     private val directo = Regex("""(?<!no )(?<!no me )\b(?:manda|envia|graba|pasa|echa|haz)(?:me|te)? (?:el|tu|ese|este) (?:audio|audito|nota de voz)\b""")
-    private val soloAudio = Regex("""(?:(?:un|otro|por|en|ahora|ay|y|con) )*(?:audio|audito|nota de voz)(?: (?:porfa|por favor|amor|mi amor|bebe|plis|largo|mas|si|va))*""")
+    private const val TAMANO = """(?:larg[oa]s?|larguit[oa]s?|larguisim[oa]s?|cort[oa]s?|cortit[oa]s?|cortisim[oa]s?|breves?|rapid[oa]|rapidit[oa]|detallado)"""
+    private const val DURA = """(?:como |mas de |minimo |solo |nomas )*(?:\d+|un|una|dos|tres|medio) ?(?:segundos?|segs?|s|minutos?|mins?)(?: y medio)?"""
+    private val soloAudio = Regex("""(?:(?:un|uno|otro|por|en|ahora|ay|y|con|mejor|pero|si|no|oye|amor) )*(?:audio|audito|nota de voz)(?: (?:porfa|por favor|amor|mi amor|bebe|plis|tuyo|muy|bien|mas|pero|que sea|asi|si|va|$TAMANO|(?:de|que dure) $DURA|de (?:buenas noches|buenos dias|buenas tardes|tu dia|lo que .+|como .+)|(?:contando|cantando|hablando|saludando|felicitando|leyendo)\w* .+))*""")
+    /** Lo que quiere que diga no dice si lo pide: «mándame un audio diciendo que te mando un beso». */
+    private val loQueDiga = Regex("""\b(?:diciendo\w*|(?:que|donde|en (?:el|la) que) (?:solo |nomas )?(?:me |le |nos )?digas?|y (?:me |le )?di(?:me|le|gas)?)\b.*""")
     private val suVoz = Regex("""\b(?:quiero|quisiera|dejame|necesito|extrano|se me antoja) (?:oir|oirte|escuchar|escucharte)(?: tu voz)?$|\b(?:cuenta|di|platica|explica)(?:me|melo)\b.*\bcon tu voz\b""")
-    private val pideMas = Regex("""\b(?:mas larg[oa]s?|muy cort[oa]s?|cortit[oa]s?|dur[oae]n? (?:muy )?(?:poco|poquito|mas)|(?:solo|nomas|de) \d+ (?:segundos|minutos?)|un minuto|(?:manda|graba|echa)(?:me|te)? otro)\b""")
-    /** [trasAudio]: hace poco le mandó uno, así que «más largo» o «mándame otro» también hablan de eso. */
+    /** Quiere otro, o de otro tamaño: vale en cualquier parte del mensaje. */
+    private val pideMas = Regex("""\b(?:(?:mas|muy|tan|bien|demasiado|super) $TAMANO|cortit[oa]s?|larguit[oa]s?|dur[oae]n? (?:muy |bien )?(?:poco|poquito|mas|menos|mucho|$DURA)|(?:solo|nomas|de) $DURA|un minuto|(?:manda|graba|echa|haz)(?:me|te)? (?:otro|uno)|alargalo|acortalo)\b""")
+    /** Estas solo si es todo lo que dijo. */
+    private val pideMasSolo = Regex("""(?:(?:pero|ahora|mejor|no|si|y|que sea|hazlo|uno|otro|algo|lo quiero|te dije|dije|que) )*$TAMANO(?: porfa| por favor| amor)*|(?:repitelo|repitemelo|dilo otra vez|dilo de nuevo|otra vez|de nuevo|otro)(?: porfa| por favor| amor)*""")
+    private val otroQueDiga = Regex("""(?:(?:ahora|y|pero|oye|amor|mejor) )*(?:ahora|y|otro|uno|algo)""")
+    private val deOtraCosa = Regex("""\b(?:fotos?|videos?|mensajes?|llamadas?|no (?:me )?(?:mandes|manda|hagas|grabes|envies|quiero|hace falta)|pelo|cabello|dia|noche|semana|falda|vestido|junta|viaje|camino|pelicula|serie)\b""")
+    /** [trasAudio]: hace poco le mandó uno, así que «más largo», «corto» o «mándame otro» también hablan de eso. */
     fun pideAudio(t: String, trasAudio: Boolean = false): Boolean {
-        val x = plano(t).trim(' ', '.', ',', '!', '?', '¡', '¿'); if (x.length > 300) return false
-        return directo.containsMatchIn(x) || soloAudio.matches(x) || suVoz.containsMatchIn(x) || (trasAudio && pideMas.containsMatchIn(x) && !Regex("""\b(?:no|foto|video|mensajes?)\b""").containsMatchIn(x)) ||
-            (porAudio.containsMatchIn(x) && quiereOir.containsMatchIn(x) && !mioElAudio.containsMatchIn(x))
+        val todo = plano(t); if (todo.length > 300) return false
+        val x = todo.replace(loQueDiga, "").trim()
+        if (directo.containsMatchIn(x) || soloAudio.matches(x) || suVoz.containsMatchIn(todo)) return true
+        if (porAudio.containsMatchIn(x) && quiereOir.containsMatchIn(x) && !mioElAudio.containsMatchIn(x)) return true
+        if (!trasAudio || deOtraCosa.containsMatchIn(x)) return false
+        return pideMas.containsMatchIn(x) || pideMasSolo.matches(x) || (x.length < todo.length && otroQueDiga.matches(x))
     }
 
     /** Un relato en pedazos que la voz puede decir de una vez. Una oración larga respira en una coma, o en un espacio si no hay. */

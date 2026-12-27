@@ -185,6 +185,16 @@ class LlamadaTest {
         listOf("te mando un audio al rato", "no me mandes audios", "¿escuchaste mi audio?", "se me descompuso el audio del coche", "cuéntame algo", "ya oí el audio, quiero dormir", "no me mandes el audio", "¿oíste mi voz?").forEach { assertFalse(it, Llamadas.pideAudio(it)) }
     }
 
+    @Test fun audiosDelTamanoYConLoQueLePides() {
+        listOf("mándame un audio diciendo que me amas", "mándame un audio diciendo te mando un beso", "mándame un audio diciendo que ya escuchaste mi audio", "mándame un audio corto", "mándame un audio largo contándome tu día", "un audio corto", "audio largo porfa", "un audio cortito",
+            "audio diciendo que me extrañas", "un audio de 30 segundos", "un audio de un minuto", "un audio que dure 20 segundos", "un audio de buenas noches", "un audio de lo que hiciste hoy", "di mi nombre en un audio", "dime te amo en un audio", "¿puedes decirme buenas noches en un audio?", "grábame un audio y di mi nombre",
+            "quiero un audio tuyo más largo", "saluda a mi mamá en un audio", "mándame un audio donde me digas por qué me quieres, corto").forEach { assertTrue(it, Llamadas.pideAudio(it)) }
+        listOf("corto", "más corto", "ahora uno corto", "largo porfa", "pero más larguito", "no tan largo", "no, más largo", "estuvo muy largo", "ahora uno diciendo que me extrañas", "otro diciendo buenas noches", "y otro que diga te amo", "otra vez", "repítelo", "otro", "acórtalo", "te dije largo", "duró 2 segundos")
+            .forEach { assertTrue(it, Llamadas.pideAudio(it, true)); assertFalse("sin audio antes: $it", Llamadas.pideAudio(it)) }
+        listOf("qué día tan largo", "traigo el pelo muy corto", "no me mandes otro", "ya no", "ahora", "otra vez llegué tarde", "dime qué haces", "qué bonito", "mándame una foto más larga", "la junta estuvo bien larga").forEach { assertFalse(it, Llamadas.pideAudio(it, true)) }
+        listOf("mi jefe me mandó un audio diciendo que llegara temprano", "te mandé un audio diciendo que te amo", "ya oí tu audio", "no me mandes audios tan largos", "tengo un audio de mi mamá").forEach { assertFalse(it, Llamadas.pideAudio(it)) }
+    }
+
     @Test fun unRelatoRespiraEnLasComas() {
         val t = "Hoy un cliente me pidió un café helado pero sin nada de leche, y me sentí súper mal porque ya se me había olvidado que eso era justo lo que quería desde el principio. ¿Tú crees? Ya mañana será otro día."
         val l = Llamadas.tomas(t); assertEquals(t, l.joinToString(" ")); assertTrue(l.all { it.length <= 140 }); assertEquals(4, l.size); assertTrue(l[0].endsWith("leche,"))
@@ -257,6 +267,22 @@ class LlamadaTest {
             val m = f.chat("mia").mensajes.single { !it.mio && !it.esAviso }; println("AUDIO ${m.nota?.dura} ms, listo en ${System.currentTimeMillis() - a} ms: ${m.texto}")
             assertTrue("dura ${m.nota?.dura}", m.nota!!.dura in 24_000..95_000); assertTrue(m.nota!!.onda.isNotEmpty())
             val pcm = File(f.almacen.voz, "${m.id}.pcm"); assertEquals(m.nota!!.dura, (pcm.length() / 48).toInt()); System.getenv("FAME_AUDIO")?.let { pcm.copyTo(File(it), overwrite = true) }
+        } finally { hijo.cancelAndJoin() }
+    }
+
+    /** Con el servidor de verdad: «corto» sale corto, dice lo que le pidieron, y «de un minuto» dura más o menos un minuto. */
+    @Test fun audiosDelTamanoPedidoDeVerdad() = runBlocking<Unit> {
+        val url = System.getProperty("fame.servidor").orEmpty(); org.junit.Assume.assumeTrue(url.isNotEmpty())
+        val hijo = SupervisorJob(); val scope = CoroutineScope(coroutineContext + hijo)
+        try {
+            val f = Fame(motor, dir.root, scope, "$url/conexion.json"); f.cambiar { it.copy(adulto = true) }
+            for ((pide, dura) in listOf("mándame un audio corto diciendo buenas noches" to 1_500..14_000, "mándame un audio de un minuto diciendo por qué me quieres" to 35_000..95_000)) {
+                val a = System.currentTimeMillis(); val van = f.chat("mia").mensajes.count { !it.mio && !it.esAviso }
+                assertTrue(f.enviar("mia", pide)); withTimeout(170_000) { while (f.chat("mia").mensajes.count { !it.mio && !it.esAviso } == van) delay(200) }
+                val m = f.chat("mia").mensajes.last { !it.mio && !it.esAviso }; println("AUDIO «$pide» ${m.nota?.dura} ms, listo en ${System.currentTimeMillis() - a} ms: ${m.texto}")
+                assertTrue("dura ${m.nota?.dura}", m.nota!!.dura in dura); if (dura.first < 2_000) assertTrue(m.texto, "buenas noches" in Motor.doblar(m.texto))
+            }
+            assertTrue("no dice que el servidor sea viejo", f.chat("mia").mensajes.none { it.esAviso })
         } finally { hijo.cancelAndJoin() }
     }
 }
