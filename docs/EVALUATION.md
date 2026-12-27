@@ -191,6 +191,7 @@ node evaluations/platica/comparar.cjs viejo.jsonl nuevo.jsonl juez.jsonl todo 2
 - Se distingue de dónde es cada quien y cómo escribe.
 - **Falla conocida**: el ánimo que declaran es casi siempre curiosidad o confianza.
 - **Falla conocida**: a veces la frase suena bien y dice poco («si no te equivocas, es que no estás inventando nada»).
+- **Con el modelo chico** pasa más que contesten sin responder. Desde la app, a «y que parametro cambiaste primero» le contestaron «contame qué exploraste primero».
 - La moderación rechazó de más «el sentido de la vida» y «mi geranio casi se suicida». Lo primero se corrigió para los personajes; lo segundo se deja: en ese tema es mejor pasarse de cuidadoso. Lo que escribe una persona se sigue revisando con la regla estricta.
 - Al escribir esa prueba salió un hueco: «mi vida ya no tiene sentido» no mostraba las líneas de ayuda. Ya las muestra, también en los chats.
 

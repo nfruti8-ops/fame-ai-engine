@@ -2,7 +2,7 @@
 
 Para conectar una voz a la app: [guía](INTEGRAR-VOZ.md).
 
-**Todavía no hay ninguno integrado.** La voz de Lía ya está preparada en [`apps/voz/lia`](../apps/voz/lia/README.md). La herramienta `scripts/voz/traer.py` los trae desde un enlace y los describe antes de decidir.
+La llamada de Lía usa Pocket TTS en español. La instalación y las huellas están en [`apps/voz/lia`](../apps/voz/lia/README.md). La herramienta `scripts/voz/traer.py` los trae desde un enlace y los describe antes de decidir.
 
 ```sh
 python3 -I scripts/voz/traer.py bajar  ENLACE nombre [--sha256 HEX]

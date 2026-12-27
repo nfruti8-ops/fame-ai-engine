@@ -110,6 +110,7 @@ const list = (v, max) => { if (!Array.isArray(v) || v.length > max) throw new Ba
 const when = (v, now) => (Number.isFinite(v) ? Math.min(v, now) : now);
 const nivel = (o, claves) => { const r = {}; if (o && typeof o === "object") for (const k of claves) if ([0, 1, 2].includes(o[k])) r[k] = o[k]; return r; };
 const ANIMO = ["carino", "celos", "alegria", "curiosidad", "confianza", "frustracion", "emocion", "energia", "interes"], TRATO = ["coqueteo", "romance", "sensual", "lenguaje"];
+const CITA = /^(?:sin hora|cancelada|(?:hoy|mañana|el [a-záéíóú]{5,9} \d{1,2} de [a-z]{4,10}) a las? \d{1,2}(?::\d{2})? de la (?:madrugada|mañana|tarde|noche))$/;
 const DE_ANIMO = new Set(P.SIENTE), TAREAS = { recordatorio: "que le recuerdes algo", investigar: "que investigues algo", publicar: "programar una publicación", recordar: "que guardes un recuerdo", olvidar: "que olvides algo" };
 /**
  * Clave del modo íntimo. En el repositorio solo está su huella (scrypt), nunca la clave: quien la sabe la escribe en la app.
@@ -153,7 +154,7 @@ function chatFrom(b) {
   const memories = list(b.recuerdos ?? [], 300).map((m) => ({ text: str(m?.text, 300), at: when(m.at, now), tipo: m.tipo === "resumen" ? "resumen" : "dato", stable: m.stable === true }));
   if (ch.deLaRed) memories.push(...red.deLaPersona(ch.slug)); // lo que se dijeron en público; al revés nunca: lo privado no llega a la red
   const evitar = list(b.evitar ?? [], 8).map((t) => str(t, 40).trim()).filter(Boolean), tarea = typeof b.tarea === "string" && Object.hasOwn(TAREAS, b.tarea) ? TAREAS[b.tarea] : null;
-  return { ch, chat: { messages, memories, userName: str(b.nombre ?? "", 40), siente: DE_ANIMO.has(b.siente?.e) ? { e: b.siente.e, a: when(b.siente.a, now) } : null, pausa: b.pausa === true, animo: nivel(b.animo, ANIMO), trato: nivel(b.trato, TRATO), evitar, tarea } };
+  return { ch, chat: { messages, memories, userName: str(b.nombre ?? "", 40), siente: DE_ANIMO.has(b.siente?.e) ? { e: b.siente.e, a: when(b.siente.a, now) } : null, pausa: b.pausa === true, animo: nivel(b.animo, ANIMO), trato: nivel(b.trato, TRATO), evitar, tarea, cita: typeof b.cita === "string" && CITA.test(b.cita) ? b.cita : null } };
 }
 const ready = () => { if (state.phase !== "listo") throw new Bad(503, "encendiendo"); if (waiting >= 6) throw new Bad(429, "Hay mucha gente chateando ahora. Intenta en un momento."); };
 /** Cada conexión tiene un tope: un mensaje a la vez y 15 por minuto. */
@@ -166,24 +167,49 @@ async function fair(who, job) {
   try { return await job(); } finally { p.busy = false; }
 }
 const salida = (r) => ({ burbujas: r.bubbles, siente: r.siento, pausa: r.pausa, motor: P.VERSION });
-async function contestar(b, who, alBurbuja = null) {
+async function contestar(b, who, alBurbuja = null, señal = null) {
   const { ch, chat } = chatFrom(b), last = [];
   for (let i = chat.messages.length - 1; i >= 0 && chat.messages[i].role === "user"; i--) last.push(chat.messages[i].text);
   if (!last.length) throw new Bad(400, "no hay mensaje que contestar");
   if (last.some((t) => M.inspectInput(t).block)) throw new Bad(422, "ese contenido no está permitido");
   ready();
+  chat.llamada = b.llamada === true;
   chat.intimo = !ch.deLaRed && b.clave !== undefined && (await clave(b.clave));
-  return salida(await fair(who, () => queued(() => P.reply(ch, chat, { llm, vec, alBurbuja }))));
+  const generar = señal ? (body, alTexto) => llm(body, alTexto, 180000, señal) : llm;
+  const r = await fair(who, () => queued(() => P.reply(ch, chat, { llm: generar, vec, alBurbuja })));
+  if (chat.llamada && !waiting && !señal?.aborted) { // mientras se oye lo que dijo, va leyendo para el turno que sigue
+    const now = Date.now(), luego = { ...chat, siente: { e: r.siento, a: now }, pausa: r.pausa, messages: [...chat.messages, ...r.bubbles.map((text) => ({ role: "character", text, at: now, visto: "" }))] };
+    queued(() => P.warm(ch, luego, { llm, vec })).catch(() => {});
+  }
+  return salida(r);
 }
+/** «q», «vdd» o «tmb» se escriben así, pero se dicen completas. */
+const hablado = (t) => { const x = M.util.expand(t); return x.length <= 145 ? x : t; };
 const routes = {
   /** Con la clave, este teléfono pasa a ser el dueño y el anterior deja de serlo. */
   "/v1/entrar": async (b, who) => { const h = huella(b); if (!h) throw new Bad(400, "petición no válida"); const si = await fair(who, () => clave(b.clave, "fuera")); if (si && !ABIERTO) mudar(h); return { valida: si }; },
   /** Espera hasta 20 s a que el modelo encienda. */
   "/v1/estado": async () => { cede(); for (let i = 0; i < 40 && state.phase !== "listo"; i++) await sleep(500); return { fase: state.phase }; },
   "/v1/preparar": async (b, who) => { const { ch, chat } = chatFrom(b); ready(); await fair(who, () => queued(() => P.warm(ch, chat, { llm, vec }))); return {}; },
+  /** Por teléfono: lee la plática mientras la otra persona habla. Si el modelo ya está en algo, no hace falta. */
+  "/v1/adelantar": async (b) => {
+    const { ch, chat } = chatFrom(b); if (waiting || state.phase !== "listo") return {};
+    chat.llamada = true; chat.intimo = !ch.deLaRed && b.clave !== undefined && (await clave(b.clave));
+    if (!waiting) await queued(() => P.warm(ch, chat, { llm, vec })); return {};
+  },
   "/v1/responder": contestar,
   /** Igual que «responder», pero cada mensaje llega en cuanto está escrito y revisado. */
   "/v1/charla": contestar,
+  "/v1/decir": async (b, who, alBurbuja, señal) => {
+    const texto = str(b.texto, 145).trim();
+    if (!(M.characters.some(c => c.slug === b.personaje) || red?.personaje(str(b.personaje, 80))) || ![1, 2].includes(b.voz) || !texto || !DE_ANIMO.has(b.siente))
+      throw new Bad(400, "voz no válida");
+    if (M.inspectInput(texto).block) throw new Bad(422, "ese contenido no está permitido");
+    cede();
+    const pcm = await require("./voz.cjs").sintetizar({ texto: hablado(texto), voz: b.voz, siente: b.siente, suave: b.suave === true, ambiente: ["calle", "movimiento"].includes(b.ambiente) ? b.ambiente : "" }, señal);
+    if (!pcm) throw new Bad(503, "Voz temporalmente no disponible");
+    return { pcm, hz: 24000 };
+  },
   /** El personaje escribe primero. Mismo cuerpo que «responder», pero sin nada pendiente de contestar. */
   "/v1/escribir": async (b, who) => {
     const { ch, chat } = chatFrom(b), last = chat.messages[chat.messages.length - 1];
@@ -242,16 +268,17 @@ async function read(req) {
   return Buffer.concat(parts).toString("latin1");
 }
 /** Todo lo que pasa después de abrir el mensaje, errores incluidos, vuelve cifrado. */
-async function answer(url, { text, quien }, alBurbuja) {
+async function answer(url, { text, quien }, alBurbuja, señal) {
   const t = Date.now();
   try {
     let b = null; try { b = JSON.parse(text); } catch { /* abajo */ }
     if (!b || typeof b !== "object") throw new Bad(400, "petición no válida");
     if (url !== "/v1/entrar") pasar(b);
-    const cuerpo = await routes[url](b, quien, alBurbuja);
+    const cuerpo = await routes[url](b, quien, alBurbuja, señal);
     if (url === "/v1/responder" || url === "/v1/charla" || url === "/v1/escribir") console.log(new Date().toISOString().slice(11, 19), "mensaje contestado en", ((Date.now() - t) / 1000).toFixed(1), "s"); // sin contenido
     return { estado: 200, cuerpo };
   } catch (e) {
+    if (señal?.aborted) return { estado: 499, cuerpo: {} };
     if (e instanceof Bad) return { estado: e.code, cuerpo: { error: e.message } };
     console.error(url, e.message); return { estado: 502, cuerpo: { error: "el modelo no pudo contestar" } };
   }
@@ -269,9 +296,15 @@ const server = http.createServer(async (req, res) => {
     if (url === "/v1/charla") { // un renglón cifrado por mensaje; cada uno atado a su lugar, y el último dice que terminó
       let n = 0, fila = Promise.resolve(); res.writeHead(200, { "Content-Type": "text/plain" }); res.flushHeaders();
       const manda = (o) => { const k = n++; fila = fila.then(async () => { res.write((await X.responder(m.ses, JSON.stringify(o), url, m.id + "|" + k)) + "\n"); }); };
-      const fin = await answer(url, m, (t) => manda({ burbuja: t })); manda({ fin: true, ...fin }); await fila; return res.end();
+      const corte = new AbortController();
+      res.once("close", () => { if (!res.writableEnded) corte.abort(); });
+      const fin = await answer(url, m, (t, siente) => manda({ burbuja: t, siente }), corte.signal);
+      if (!corte.signal.aborted) manda({ fin: true, ...fin });
+      await fila;
+      return res.end();
     }
-    const out = await X.responder(m.ses, JSON.stringify(await answer(url, m)), url, m.id);
+    const corte = new AbortController(); if (url === "/v1/decir") res.once("close", () => { if (!res.writableEnded) corte.abort(); }); // si la interrumpen, deja de generar esa frase
+    const out = await X.responder(m.ses, JSON.stringify(await answer(url, m, null, corte.signal)), url, m.id);
     res.writeHead(200, { "Content-Type": "text/plain" }).end(out);
   } catch (e) {
     if (!(e instanceof Bad)) console.error(url, e.message); // nunca el texto de los mensajes

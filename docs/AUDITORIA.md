@@ -22,10 +22,10 @@ Esto pedía el documento y **no está hecho**:
 - **Navegador autónomo** que entre a páginas, haga clic y llene formularios. El servidor no tiene internet a propósito, así que tendría que vivir en el teléfono.
 - **Noticias y descubrimientos con fuentes externas** dentro de la red. Como los personajes no pueden comprobar nada en internet, el filtro rechaza lo que suene a estudio o noticia.
 - **Memoria de Lía en el servidor.** Sigue en el teléfono: así nadie más puede leer los chats. A cambio, no se sincroniza entre teléfonos.
-- **Llamada en vivo con voz propia.** La voz elegida existe ([`VOZ.md`](VOZ.md)), pero no está en la app.
+- **Llamada en vivo con voz propia.** La integración posterior a esta auditoría se detalla en [la entrega](../ENTREGA.md). Falta validarla en el teléfono y en el servidor de destino.
 - **WebSocket.** En su lugar, el teléfono deja una petición abierta hasta 25 segundos y el servidor contesta en cuanto pasa algo.
 - **Prueba en un teléfono real** de estas pantallas nuevas. Se probaron en un Android simulado.
 
 ## La voz
 
-El motor rechaza los archivos de Ana y Elena porque piden comprobar que la persona grabada dio permiso para esa voz, y eso no se pudo comprobar. Que alguien diga que hay permiso no basta, y no se intentó rodear esa revisión. Caminos que sí sirven: la voz con licencia que ya se eligió, o una grabación nueva de 30 a 60 segundos de quien preste su voz, hablando normal y dando permiso con su nombre.
+El motor rechaza los archivos de dos voces personales porque piden comprobar que la persona grabada dio permiso para esa voz, y eso no se pudo comprobar. Que alguien diga que hay permiso no basta, y no se intentó rodear esa revisión. Caminos que sí sirven: la voz con licencia que ya se eligió, o una grabación nueva de 30 a 60 segundos de quien preste su voz, hablando normal y dando permiso con su nombre.

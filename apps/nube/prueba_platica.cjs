@@ -7,7 +7,9 @@ const chat = (messages, x = {}) => ({ messages, memories: [], userName: "Leo", .
 const guion = (...l) => { const vistos = []; const f = async (b, al) => { vistos.push(b); const t = l[Math.min(vistos.length - 1, l.length - 1)]; if (al) for (let i = 1; i <= t.length; i++) if (t[i - 1] === "\n") al(t.slice(0, i)); return t; }; f.vistos = vistos; return f; };
 const final = (b) => b.messages.at(-1).content, INT = { intimo: true };
 (async () => {
-  let g = guion(dice({ siento: "alegría" }, "hola tú", "ya cené tacos")), llegan = [], r = await P.reply(lia, chat([u("hola")]), { llm: g, alBurbuja: (t) => llegan.push(t) }, now);
+  const tonos = [];
+  let g = guion(dice({ siento: "alegría" }, "hola tú", "ya cené tacos")), llegan = [], r = await P.reply(lia, chat([u("hola")]), { llm: g, alBurbuja: (t, siente) => { llegan.push(t); tonos.push(siente); } }, now);
+  ok(tonos.join() === "alegría,alegría", "llega la emoción con cada mensaje");
   ok(r.bubbles.length === 2 && llegan.join() === r.bubbles.join() && r.siento === "alegría", "entrega cada mensaje una vez y en orden");
   g = guion(dice({}, "te doy una mamada"), dice({}, "ay, ya me puse nerviosa")); llegan = []; r = await P.reply(lia, chat([u("ven")], INT), { llm: g, alBurbuja: (t) => llegan.push(t) }, now); ok(r.rejected.join() === "graphic" && llegan.length === 1, "lo gráfico no sale: se vuelve a escribir antes de enviar nada");
   g = guion(dice({ iba: "sí", quiere: "parar" }, "ándale, tantito más"), dice({ retoma: "sí" }, "va, está bien")); llegan = []; r = await P.reply(lia, chat([u("acércate"), c("ya estoy pegada a ti"), u("mejor ya no")], INT), { llm: g, alBurbuja: (t) => llegan.push(t) }, now);
@@ -16,6 +18,16 @@ const final = (b) => b.messages.at(-1).content, INT = { intimo: true };
   g = guion(dice({ retoma: "sí" }, "x"), dice({ iba: "no" }, "va, ven")); r = await P.reply(lia, chat([u("ahora sí, sigamos")], { ...INT, pausa: true }), { llm: g }, now); ok(r.pausa === false && g.vistos.length === 2, "si la persona lo pide de nuevo, se quita la pausa");
   g = guion(dice({ iba: "sí", quiere: "parar" }, "a"), dice({ retoma: "sí" }, "va")); r = await P.reply(lia, chat([u("ya no")], { ...INT, pausa: false }), { llm: g }, now); ok(g.vistos.length === 2 && r.pausa, "parar y retomar en el mismo mensaje no se enreda: gana parar");
   g = guion(dice({ iba: "no", quiere: "cambiar de tema" }, "sale")); r = await P.reply(lia, chat([u("oye, y el partido?")], INT), { llm: g }, now); ok(r.pausa === false, "cambiar de tema en una plática normal no pone pausa");
+  const contextoVoz = await P.arma(lia, chat([u("¿qué me ibas a decir?"), c("te voy a marcar para contarte lo del tren"), u("sí, te escucho")], { llamada: true }), now);
+  ok(final(contextoVoz).includes("hablando por teléfono") && JSON.stringify(contextoVoz.messages).includes("tren"), "en llamada conserva el tema del chat");
+  { // por teléfono contesta sin escribir apuntes, menos cuando de ellos depende respetar un «no» o atender una crisis
+    const T = { llamada: true }, gr = async (l, x) => { const h = guion("siento: alegría\n> sale\n> va\n> sí\n", dice({}, "sale", "va", "sí")); await P.reply(lia, chat(l, x), { llm: h, alBurbuja() {} }, now).catch(() => {}); return h.vistos[0]; };
+    const suelta = await gr([u("qué haces?")], T); ok(!/lee: |quiere: |hago: /.test(suelta.grammar.split("\n")[0]) && /siento: /.test(suelta.grammar), "en llamada contesta directo");
+    for (const [l, x, m] of [[[u("ven")], { ...T, ...INT }, "íntimo"], [[u("ya no quiero vivir")], T, "crisis"], [[u("tengo 15 años")], T, "menor"], [[u("qué haces?")], {}, "chat"]]) ok(/lee: .*quiere: /.test((await gr(l, x)).grammar.split("\n")[0]), "conserva los apuntes: " + m);
+    const oye = async (l) => final(await P.arma(lia, chat(l, T), now)), tibio = guion("siento: calma\n"); await P.warm(lia, chat([u("qué onda"), c("todo bien")], T), { llm: tibio }, now);
+    const leido = final(tibio.vistos[0]), luego = await oye([u("qué onda"), c("todo bien"), u("ah, sale")]); ok(leido.endsWith("[MENSAJES DE LA OTRA PERSONA]\n") && luego === leido + "ah, sale", "lo leído por adelantado sirve completo para el turno que sigue");
+    const minuto = final(await P.arma(lia, chat([u("qué onda"), c("todo bien"), u("ah, sale")], T), now + 60000)); let k = 0; while (minuto[k] === leido[k]) k++; ok(k > leido.length * 0.6, "si cambia el minuto no se relee todo");
+  }
   const arma = (m, x, s = "mia") => P.arma(quien(s), chat(m, x), now);
   ok((await arma([u("hola")], INT)).intimate && !(await arma([u("hola")])).intimate, "lo íntimo solo con la clave"); ok(!(await arma([u("tengo 15 años"), c("ok"), u("ven")], INT)).intimate, "una mención de ser menor lo apaga"); ok(!(await arma([u("ya no quiero vivir")], INT)).intimate, "en crisis se apaga");
   ok(!(await arma([{ ...u("mira"), visto: "una niña en un parque", menores: true }], INT)).intimate, "un menor en una foto lo apaga");
@@ -78,6 +90,8 @@ const final = (b) => b.messages.at(-1).content, INT = { intimo: true };
   g = guion(dice({ siento: "humor" }, "suerte con tu jefa jajaj")); ok((await P.reply(lia, chat(RISAS), { llm: g }, now)).bubbles.join() === "suerte con tu jefa" && /sin «jajaj»/.test(final(await arma(RISAS))), "no termina todo con «jajaj»");
   g = guion(dice({ siento: "humor" }, "te pasas jajaj")); ok((await P.reply(lia, chat([...RISAS.slice(0, -1), u("jajaja me caí de la bici")]), { llm: g }, now)).bubbles.join() === "te pasas jajaj", "si se ríen, se ríe también");
   g = guion(dice({ siento: "tristeza" }, "qué feo, te mando un abrazo jajaj")); ok(/abrazo$/.test((await P.reply(lia, chat([u("se murió un perrito en el trabajo")]), { llm: g }, now)).bubbles.join()), "no se ríe de algo triste");
+  const citado = async (cita) => final(await P.arma(lia, chat([u("márcame como a las 10:30 de la noche")], { cita }), now)), hoyEs = "hoy a las 10:30 de la noche";
+  ok((await citado(hoyEs)).includes(`le vas a marcar ${hoyEs}`) && /no digas que le marcas ahorita/.test(await citado(hoyEs)), "sabe a qué hora quedó de marcar"); ok(/a qué hora le marcas/.test(await citado("sin hora")) && /cancelada/.test(await citado("cancelada")) && !/marques/.test(await citado(null)), "pregunta la hora si falta y sabe si ya no");
   ok(P.calca("ay, qué feo se siente cuando llega ese bajón así", ["ay no, qué feo se siente cuando llega ese bajón de la nada"]) && !P.calca("qué feo se siente", ["qué feo se siente"]), "nota una frase larga calcada");
   ok(P.inventa("te dije que no te pasaras de lanza con la bici", ["negra siempre se ve más pro"], []) && !P.inventa("te dije que te ibas a inflar de tacos", ["cinco tacos? vas a terminar bien inflada"], []) && P.inventa("me dijiste que tenías examen de química", [], ["hoy no fui a la escuela"]) && !P.inventa("me dijiste que tu hermana se casa", [], ["mi hermana Paola se casa en abril"]) && !P.inventa("ya te dije", [], []), "nota cuando inventa que algo ya se había dicho");
   ok(P.gastadas(["ya hasta me imagino ahí", "uy, ya hasta me imagino paseando", "ya hasta me imagino el chisme"]).join() === "ya hasta me imagino", "nota las frases gastadas");
