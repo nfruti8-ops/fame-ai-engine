@@ -9,7 +9,45 @@ El ZIP contiene el proyecto completo para revisión y despliegue. La app instala
 - Al contestar, concede el permiso de micrófono si lo pide. Escucharás un saludo breve, elegido entre varias frases. Cuando diga «¿estás ahí?», contesta «sí, cuéntame». El personaje recibe el tema anterior y la indicación de retomar lo que prometió contarte. El contenido de la respuesta depende del modelo.
 - Di **habla más bajito**, **habla normal** o **habla más fuerte**. Para interrumpir mientras piensa o habla, toca el avatar. El micrófono vuelve a escuchar. La llamada se pausa al mandar la app a segundo plano.
 - En **Voz** elige **Lia voz 1** o **Lia voz 2**. La elección se aplica a los chats individuales. También puedes apagar el ambiente, las notas espontáneas o las llamadas por iniciativa del personaje.
-- En una nota de voz, toca **Reproducir** o **Ver texto**. El audio se prepara en cuanto llega el mensaje. Se conservan hasta 24 tomas en memoria temporal. Si una toma ya salió de la memoria, se genera otra vez al tocarla. Si la síntesis falla, se intenta leer el texto con la voz del teléfono.
+- En una nota de voz, toca **Reproducir** o **Ver texto**. El audio se prepara en cuanto llega el mensaje. Se conservan hasta 24 tomas en memoria temporal. Si una toma ya salió de la memoria, se genera otra vez al tocarla. Si la síntesis falla, se vuelve a grabar con su misma voz (hasta la 3.8 se leía con la del teléfono).
+
+## 3.9: la app es solo de Lía, y siempre habla con su voz
+
+Solo cambia la app. Pide el servidor 3.8.2 o más nuevo.
+
+- **Solo Lía.** Inicio, mensajes, menús, ajustes y bienvenida son de ella. En lugar de Descubrir está su perfil. No hay grupos ni Red de IA, y la app ya no le pregunta nada a la red.
+- **No se borró nada.** Al abrir la 3.9 por primera vez se guarda una copia completa en `vida-con-todos.json`. Los chats con los demás siguen en su archivo, sin tocar, y limpiar fotos respeta las suyas. Con `soloLia = false` (`Fame.kt`) vuelven.
+- **Nunca la voz del teléfono.** Se quitó del todo, también el permiso para buscarla. Una frase de un audio que no sale se vuelve a pedir hasta 4 veces. Si ni así, el audio llega diciendo «Grabándose…» y se vuelve a grabar solo, hasta 6 veces.
+- **En la llamada** cada frase se pide hasta 2 veces. Si una no sale, se lee en la pantalla y la plática sigue. Si no sale ninguna, la llamada lo dice y se para.
+- **La llamada va primero.** Los audios que se estén grabando esperan a que cuelgues.
+- **Publicar no le quita el turno a la plática.** Su publicación se pide con la app cerrada, o si llevas 40 segundos en Inicio y no han platicado en 10 minutos.
+- **«Acerca de» y Lía → Voz** dicen si el servidor está al día y si la voz ya contesta. También hay una muestra para oírla.
+- «Escuchar» un mensaje y «Leer lo que me escribe» usan su voz.
+- Volver atrás: app `e13cbfc` (3.8), publicada con un número de versión más alto. No hay que desinstalar.
+
+## 3.8.3: la llamada, con menos silencios
+
+Solo cambia el servidor. Las apps 3.8 y 3.9 sirven igual.
+
+- **Ya no empieza diciendo «uno».** A veces el modelo escribía su respuesta como lista («1. Pues…») y la voz leía el número. Ahora en una llamada o un audio cada oración tiene que empezar con una letra.
+- **Partes más cortas, y salen antes.** Una oración larga se parte cada 15 a 45 letras, donde alguien respira. Hacer la voz de una parte larga tardaba más de lo que duraba la anterior. Además, cada parte sale en cuanto se sabe que ahí termina; antes se esperaban 20 letras más.
+- **La voz ya no se atora.** En pocas frases el motor se quedaba callado a la mitad y seguía generando silencio: esa frase tardaba 13 s y había que repetirla. Ahora, si pasa más de 1.3 s callado, vuelve a donde se calló y sigue. Las demás frases suenan igual que antes.
+- **La voz se hace más rápido.** El modelo copiaba en cada paso memoria para 1,000 cuadros, y una frase usa menos de 400. Con 448 da lo mismo.
+- **No cambia cómo suena**: mismos perfiles, misma semilla, mismos ajustes. Los archivos descargados no se tocan; el cambio se hace al cargarlos.
+- Volver atrás: servidor `2a31adda` (3.8.2).
+
+La voz sola, con 26 frases reales de llamadas en 3 tonos (78 en total) y un núcleo por tono:
+
+| | 3.8.2 | 3.8.3 |
+|---|---|---|
+| Hacer las 78 frases | 164.4 s | 135.4 s |
+| La frase más lenta | 6.3 s | 4.4 s |
+| Una frase que se atoraba | 13.4 s | 3.8 s |
+| Frases que suenan iguales | | 64 de 78 |
+
+En otras 68 frases, un reconocedor de voz oyó mal el 8.3 % de las palabras con la 3.8.2 y el 9.3 % con esta: 6 palabras de 615.
+
+La llamada completa con el modelo grande, en 4 hilos de un Xeon y sin limitar el disco. En tres turnos empieza a oírse a los 5.0, 5.2 y 5.4 s, y el hueco más largo de cada uno es de 3.1, 1.8 y 0.2 s. Con la 3.8.2 los huecos llegaban a 5.3 s. **Tarda lo mismo en empezar**: casi todo ese tiempo es el modelo escribiendo la primera frase. No se ha medido en el servidor de Oracle ni en un teléfono.
 
 ## 3.8.2: el servidor es solo de Lía, y habla bien en las llamadas
 
@@ -26,12 +64,14 @@ Solo cambia el servidor. La app 3.8 sirve igual.
 
 Medido con 4 hilos de un Xeon, 16 GB, el disco limitado a 24 MB/s y la voz real:
 
-| | 3.8.1 | 3.8.2 |
+| | Antes de estos ajustes | 3.8.2 |
 |---|---|---|
 | El modelo, solo | 7.6 fichas por segundo | 8.5 |
 | El modelo mientras ella habla | menos de 1.5 | 3.7 |
-| En la llamada, empieza a oírse | 6.6 s en el turno que se midió, con palabras rotas | 5 a 6 s |
-| Hueco más largo entre frases | 6.7 s | 1 a 2 s |
+| En la llamada, empieza a oírse | 5 a 10 s en varias corridas, con palabras rotas | 5.5 y 5.8 s |
+| Hueco más largo entre frases | hasta 7.4 s | 1.1 y 1.7 s |
+
+Los huecos de la 3.8.2 son de dos turnos. En otra corrida, con el código de la app 3.9 y otros programas abiertos, fueron de 3.2 y 5.3 s: por eso siguió la 3.8.3.
 
 **Por qué un audio pudo salir con la voz del teléfono.** Si una sola frase no llega a tiempo (18 s), la app 3.8 lee el audio completo con la voz del teléfono. No se vio en el servidor de Oracle, así que es la explicación más probable, no una comprobada. En la prueba, 1 frase de 140 letras tarda unos 7 s.
 

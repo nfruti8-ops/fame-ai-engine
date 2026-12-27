@@ -13,7 +13,7 @@ MODELOS=$(realpath -m "${MODELS_DIR:-../../models}"); HILOS=${HILOS:-$(getconf _
 [ -s "$LLAVE" ] || (umask 077; head -c 96 /dev/urandom | base64 | tr -d '\n' > "$LLAVE")
 echo "1/4  Modelos (hasta 21 GB la primera vez)"; COMPLETO=1 ../../scripts/download_model.sh "$MODELOS"
 echo "2/4  Servidor aislado"; mkdir -p www; cp ../android-prueba/www/* www/
-# La voz de las llamadas (173 MB la primera vez) va aparte: si no se puede instalar, el chat enciende igual y la app usa la voz del teléfono. FAME_VOZ=0 la apaga.
+# La voz de las llamadas (173 MB la primera vez) va aparte: si no se puede instalar, el chat enciende igual, sin audios ni llamadas (las apps de antes de la 3.9 usan la voz del teléfono). FAME_VOZ=0 la apaga.
 voz() { python3 ../voz/lia/modelos.py "$MODELOS/voz" && docker compose --profile voz up -d --build --quiet-pull --force-recreate voz; }
 if [ "${FAME_VOZ:-1}" = 1 ]; then voz 2>&1 | tail -3 || echo "La voz no se pudo encender; el chat sigue."
 else docker compose --profile voz rm -sf voz >/dev/null 2>&1 || true; fi
