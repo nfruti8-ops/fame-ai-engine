@@ -14,10 +14,11 @@ MODELOS=$(realpath -m "${MODELS_DIR:-../../models}"); HILOS=${HILOS:-$(getconf _
 echo "1/4  Modelos (hasta 21 GB la primera vez)"; COMPLETO=1 ../../scripts/download_model.sh "$MODELOS"
 echo "2/4  Servidor aislado"; mkdir -p www; cp ../android-prueba/www/* www/
 # La voz de las llamadas (173 MB la primera vez) va aparte: si no se puede instalar, el chat enciende igual, sin audios ni llamadas (las apps de antes de la 3.9 usan la voz del teléfono). FAME_VOZ=0 la apaga.
-voz() { python3 ../voz/lia/modelos.py "$MODELOS/voz" && docker compose --profile voz up -d --build --quiet-pull --force-recreate voz; }
+# Si no se puede armar de nuevo (sin internet, o un sitio que ya no existe), se queda con la que ya estaba armada.
+voz() { python3 ../voz/lia/modelos.py "$MODELOS/voz" && { docker compose --profile voz up -d --build --quiet-pull --force-recreate voz || docker compose --profile voz up -d --no-build --force-recreate voz; }; }
 if [ "${FAME_VOZ:-1}" = 1 ]; then voz 2>&1 | tail -3 || echo "La voz no se pudo encender; el chat sigue."
 else docker compose --profile voz rm -sf voz >/dev/null 2>&1 || true; fi
-docker compose up -d --build --quiet-pull --force-recreate 2>&1 | tail -3
+docker compose up -d --build --quiet-pull --force-recreate 2>&1 | tail -3 || { echo "No se pudo armar de nuevo; se enciende con lo que ya estaba armado."; docker compose up -d --no-build --force-recreate 2>&1 | tail -3; }
 echo "3/4  Encendiendo el modelo…"
 local=http://127.0.0.1:8085
 # El modelo grande tarda varios minutos en salir del disco y se mide antes de atender.

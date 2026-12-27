@@ -38,6 +38,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import mx.fame.app.diseno.*
 import mx.fame.app.nucleo.Chat
 import mx.fame.app.nucleo.Mensaje
+import mx.fame.app.nucleo.Modo
 import mx.fame.app.nucleo.Motor
 import mx.fame.app.nucleo.Tema
 import mx.fame.app.pantallas.AvisoLlamada
@@ -87,9 +88,10 @@ class MainActivity : ComponentActivity() {
             f.resolver(token, true)?.let { id -> nav.aTab(3); nav.ir(Ruta.Charla(id)); nav.ir(Ruta.Llamada(id, true)) }
             return
         }
-        i.getStringExtra("chat")?.let { id -> i.removeExtra("chat"); if (id in f.chats) { nav.aTab(3); nav.ir(Ruta.Charla(id)) } }; i.getLongExtra("hilo", 0).let { n -> if (n > 0) { i.removeExtra("hilo"); nav.ir(Ruta.HiloDeRed(n)) } }; i.getStringExtra("perfil")?.let { s -> i.removeExtra("perfil"); if (f.personajes.any { it.slug == s }) nav.ir(Ruta.DePersonaje(s)) } }
+        i.getStringExtra("agente")?.let { id -> i.removeExtra("agente"); f.usar(Modo.AGENTE); nav.aTab(0); f.agente.abrir(id); return }
+        i.getStringExtra("chat")?.let { id -> i.removeExtra("chat"); if (id in f.chats) { f.usar(Modo.PAREJA); nav.aTab(3); nav.ir(Ruta.Charla(id)) } }; i.getLongExtra("hilo", 0).let { n -> if (n > 0) { i.removeExtra("hilo"); nav.ir(Ruta.HiloDeRed(n)) } }; i.getStringExtra("perfil")?.let { s -> i.removeExtra("perfil"); if (f.personajes.any { it.slug == s }) { f.usar(Modo.PAREJA); nav.ir(Ruta.DePersonaje(s)) } } }
     override fun onStart() { super.onStart(); (application as App).enPantalla = ::llego; Notis.llamada(this, f, null); f.ahora = System.currentTimeMillis(); (nav.actual as? Ruta.Charla)?.let { f.abrir(it.id) } }
-    override fun onStop() { super.onStop(); f.pararNota(); (application as App).enPantalla = null; f.vida.entrante?.let { Notis.llamada(this, f, it) }; f.abierto = null; f.almacen.yaMismo(); if (f.sinContestar().isNotEmpty()) Ronda.pronto(this) }
+    override fun onStop() { super.onStop(); f.pararNota(); (application as App).enPantalla = null; f.vida.entrante?.let { Notis.llamada(this, f, it) }; f.abierto = null; f.almacen.yaMismo(); if (f.sinContestar().isNotEmpty() || f.vida.modo == Modo.AGENTE && f.agente.ocupado) Ronda.pronto(this) }
     override fun onDestroy() { super.onDestroy(); taller.soltar() }
 
     /** Con la app a la vista basta un sonido; si no, lo cuenta [Notis]. */

@@ -56,6 +56,7 @@ import kotlinx.coroutines.withContext
 import mx.fame.app.BuildConfig
 import mx.fame.app.diseno.*
 import mx.fame.app.nucleo.Calidad
+import mx.fame.app.nucleo.Modo
 import mx.fame.app.nucleo.Movimiento
 import mx.fame.app.nucleo.Servidor
 import mx.fame.app.nucleo.Social
@@ -70,6 +71,10 @@ fun PantallaAjustes() {
     val f = LocalFame.current; val nav = LocalNav.current; val v = f.vida; val capas = LocalCapas.current; fun ir(s: String): () -> Unit = { nav.ir(Ruta.Seccion(s)) }
     Hoja("Ajustes") {
         Row(Modifier.fillMaxWidth().pulsable(.98f) { nav.ir(Ruta.EditarPerfil) }.clip(RoundedCornerShape(Radio.grande)).background(color.superficie).padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Avatar(YO, 62.dp); Column(Modifier.weight(1f)) { Texto(v.perfil.nombre, estilo = Letra.subtitulo, lineas = 1); Texto("@${v.perfil.usuario.ifEmpty { sugerirUsuario(v.perfil.nombre) }}", estilo = Letra.menor, color = color.suave) }; Icono(Ico.LAPIZ, tam = 20.dp, tinte = color.suave) }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Texto("Modo", Modifier.padding(start = 6.dp), Letra.menorFuerte, color.suave); CualLia()
+            Texto(if (v.modo == Modo.PAREJA) "Lía es tu pareja: te escribe, te llama y recuerda lo suyo." else "Lía es tu asistente de trabajo. Mientras tanto no te escribe ni te llama por su cuenta como pareja; lo que le pediste a una hora sí llega.", Modifier.padding(horizontal = 6.dp), Letra.menor, color.suave)
+        }
         Column { Texto("Tema", Modifier.padding(start = 6.dp, bottom = 10.dp), Letra.menorFuerte, color.suave); ElegirTema() }
         f.personajes.firstOrNull { it.pareja }?.let { p -> Row(Modifier.fillMaxWidth().pulsable(.98f) { nav.ir(Ruta.DeLia("core")) }.clip(RoundedCornerShape(Radio.grande)).background(color.superficie).padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Avatar(p.slug, 52.dp); Column(Modifier.weight(1f)) { Texto("LÍA CORE", estilo = Letra.subtitulo); Texto("Cómo te trata, qué recuerda y qué puede hacer", estilo = Letra.menor, color = color.suave) }; Icono(Ico.ADELANTE, tam = 17.dp, tinte = color.tenue) } }
         Grupo("Experiencia") {
@@ -80,7 +85,11 @@ fun PantallaAjustes() {
             Renglon("Accesibilidad", icono = Ico.ACCESO, alTocar = ir("accesibilidad"))
         }
         if (!f.soloLia) Grupo("Red de IA") { Renglon("Panel de control", nota = "Pausar, límites y cómo va el servidor", icono = Ico.GLOBO, alTocar = { nav.ir(Ruta.PanelDeRed) }) }
-        Grupo("Otras apps") { Renglon("Llaves para otras apps", nota = "Conecta tu IA a lo que tú hagas", icono = Ico.CAPAS, alTocar = ir("llaves")) }
+        if (v.modo == Modo.AGENTE) Grupo("LÍA AGENTE") {
+            Renglon("Lo que sabe de tu trabajo", nota = f.agente.cuaderno.saber.size.let { if (it == 0) "Todavía nada" else "$it cosas" }, icono = Ico.CHISPA, alTocar = { nav.ir(Ruta.DeAgente("saber")) })
+            Renglon("Cómo quieres que trabaje", nota = f.agente.cuaderno.como.lineSequence().first().ifEmpty { "Con lo de fábrica" }, icono = Ico.LAPIZ, alTocar = { nav.ir(Ruta.DeAgente("como")) })
+        }
+        Grupo("Servidor y otras apps") { Renglon("Servidor", nota = v.servidor?.url?.substringAfter("://") ?: "El de fábrica", icono = Ico.DISCO, alTocar = ir("servidor")); Renglon("Llaves para otras apps", nota = "Conecta tu IA a lo que tú hagas", icono = Ico.CAPAS, alTocar = ir("llaves")) }
         Grupo("Conversaciones") {
             Renglon("Notificaciones", nota = if (v.ajustes.notificaciones) "Activadas" else "Apagadas", icono = Ico.CAMPANA, alTocar = ir("notificaciones"))
             Renglon(if (f.soloLia) "Lía" else "Personajes", nota = "Apariencia y recuerdos", icono = Ico.PERFIL, alTocar = ir("personajes"))
@@ -128,6 +137,7 @@ fun SeccionAjustes(cual: String) {
     val f = LocalFame.current; val nav = LocalNav.current; val capas = LocalCapas.current; val a = f.vida.ajustes; val taller = LocalTaller.current; val ctx = LocalContext.current
     when (cual) {
         "llaves" -> LlavesDeApi()
+        "servidor" -> MiServidor()
         "movimiento" -> Hoja("Movimiento y efectos") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Segmentos(listOf(Movimiento.COMPLETO to "Completo", Movimiento.SUAVE to "Suave", Movimiento.REDUCIDO to "Reducido"), a.movimiento) { v -> f.ajustar { it.copy(movimiento = v) } }; Texto(when (a.movimiento) { Movimiento.COMPLETO -> "Resortes, rebotes, transiciones y fondos que respiran."; Movimiento.SUAVE -> "Las mismas transiciones, sin rebote."; else -> "Solo fundidos cortos. Sin desplazamientos ni fondos en movimiento." }, estilo = Letra.menor, color = color.suave); PruebaMovimiento() }
             Grupo("Grano del aerosol") { Column(Modifier.background(color.superficie).padding(18.dp), Arrangement.spacedBy(12.dp)) { Box(Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(16.dp))) { Graffiti(Mezcla.acceso(), Modifier.fillMaxSize()) }; Deslizador(a.grano / 1.6f, "Intensidad del grano") { v -> f.ajustar { it.copy(grano = v * 1.6f) } } } }

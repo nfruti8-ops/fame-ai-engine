@@ -78,6 +78,7 @@ import mx.fame.app.diseno.*
 import mx.fame.app.nucleo.Calidad
 import mx.fame.app.nucleo.Fame
 import mx.fame.app.nucleo.LIA
+import mx.fame.app.nucleo.Modo
 import mx.fame.app.nucleo.Movimiento
 import mx.fame.app.nucleo.Tema
 import mx.fame.app.nucleo.esDeRed
@@ -99,6 +100,7 @@ sealed interface Ruta {
     data object Ajustes : Ruta
     data class Seccion(val cual: String) : Ruta
     data class DeLia(val cual: String) : Ruta
+    data class DeAgente(val cual: String) : Ruta
     data class DeInforme(val id: String) : Ruta
     data object EditarPerfil : Ruta
     data object Estadisticas : Ruta
@@ -239,7 +241,7 @@ private fun Pantallas(nav: Nav) {
 
 @Composable
 private fun Pantalla(r: Ruta) = when (r) {
-    Ruta.Pestanas -> Pestanas()
+    Ruta.Pestanas -> AnimatedContent(LocalFame.current.vida.modo, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) }, label = "modo") { if (it == Modo.AGENTE) PantallaAgente() else Pestanas() }
     is Ruta.Charla -> Conversacion(r.id)
     is Ruta.DePersonaje -> if (r.slug.esDeRed) PerfilDeRed(r.slug) else PerfilDePersonaje(r.slug)
     is Ruta.Estudio -> Estudio(r.slug)
@@ -255,6 +257,7 @@ private fun Pantalla(r: Ruta) = when (r) {
     Ruta.Ajustes -> PantallaAjustes()
     is Ruta.Seccion -> SeccionAjustes(r.cual)
     is Ruta.DeLia -> Lia(r.cual)
+    is Ruta.DeAgente -> DeAgente(r.cual)
     is Ruta.DeInforme -> PantallaInforme(r.id)
     Ruta.EditarPerfil -> EditarPerfil()
     Ruta.Estadisticas -> Estadisticas()

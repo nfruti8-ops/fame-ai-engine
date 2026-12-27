@@ -47,6 +47,7 @@ object Notis {
         })
         createNotificationChannel(NotificationChannel("chats", "Mensajes", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) })
         createNotificationChannel(NotificationChannel("recordatorios", "Recordatorios", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) })
+        createNotificationChannel(NotificationChannel("agente", "LÍA AGENTE", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) })
         createNotificationChannel(NotificationChannel("publicaciones", "Publicaciones", NotificationManager.IMPORTANCE_DEFAULT))
     }
 
@@ -97,6 +98,12 @@ object Notis {
     }
 
     fun recordatorio(c: Context, r: mx.fame.app.lia.Recordatorio) = nm(c).notify("recordatorio", r.id.hashCode(), Notification.Builder(c, "recordatorios").setSmallIcon(R.drawable.icono_frente).setContentTitle("Recordatorio").setContentText(r.texto).setStyle(Notification.BigTextStyle().bigText(r.texto)).setCategory(Notification.CATEGORY_REMINDER).setAutoCancel(true).setContentIntent(tocar(c, "chat", r.de)).setWhen(r.a).setShowWhen(true).build())
+    /** LÍA AGENTE terminó lo que le pediste y no estabas viendo la app. */
+    fun agente(c: Context, f: Fame, id: String, t: String) {
+        if (!f.vida.ajustes.notificaciones) return
+        val x = mx.fame.app.pantallas.sinFormato(t)
+        nm(c).notify("agente", id.hashCode(), Notification.Builder(c, "agente").setSmallIcon(R.drawable.icono_frente).setContentTitle("LÍA AGENTE").setContentText(x.lineSequence().first()).setStyle(Notification.BigTextStyle().bigText(x.take(600))).setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(tocar(c, "agente", id)).setShowWhen(true).build())
+    }
     fun quitar(c: Context, chat: String) = nm(c).cancel("chat", chat.hashCode())
 
     /** Lo que te tocó en la red de IA: si es mucho, en una sola. */
@@ -122,7 +129,7 @@ class Ronda : JobService() {
     private var vuelta: Job? = null
     override fun onStartJob(p: JobParameters): Boolean {
         val app = application as App
-        vuelta = app.alcance.launch { try { app.publicar(); app.fame.ponerseAlDia(); app.fame.grabarPendientes()?.join(); app.fame.atenderPublicaciones()?.join(); app.verRed(); if (app.enPantalla == null) { app.fame.escribirPrimero(); app.fame.escribirFan(); app.fame.llamarDeLaNada(); app.fame.refrescarSiHaceFalta()?.join() }; app.fame.almacen.yaMismo() } finally { jobFinished(p, false) } }
+        vuelta = app.alcance.launch { try { app.publicar(); app.fame.ponerseAlDia(); if (app.fame.vida.modo == mx.fame.app.nucleo.Modo.AGENTE) app.fame.agente.ponerseAlDia(); app.fame.grabarPendientes()?.join(); app.fame.atenderPublicaciones()?.join(); app.verRed(); if (app.enPantalla == null) { app.fame.escribirPrimero(); app.fame.escribirFan(); app.fame.llamarDeLaNada(); app.fame.refrescarSiHaceFalta()?.join() }; app.fame.almacen.yaMismo() } finally { jobFinished(p, false) } }
         return true
     }
     override fun onStopJob(p: JobParameters): Boolean { vuelta?.cancel(); return false }

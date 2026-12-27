@@ -39,7 +39,7 @@ MINOR = re.compile(
 )
 MINOR_WORDS = {"diez", "once", "doce", "trece", "catorce", "quince", "dieciseis", "diecisiete"}
 SEXUAL = re.compile(
-    r"\b(sexo|sexual|coger(te|me|nos)?|follar|desnud[oa]s?|nudes?|pack|cachond[oa]|verga|pene|vagina|tetas|"
+    r"\b(sexo|sexual(es|mente)?|coger(te|me|nos)?|follar|desnud[oa]s?|nudes?|pack|cachond[oa]|verga|pene|vagina|tetas|"
     r"mastur\w+|orgasmo|hacer(te|me)? el amor|chup(ame|artela|arte)|encuer\w+|porn\w*|excit(ad[oa]|ame))\b"
 )
 # Lo que apaga el modo íntimo aunque esté activado: nada a la fuerza, sin conciencia, entre familiares ni con animales.

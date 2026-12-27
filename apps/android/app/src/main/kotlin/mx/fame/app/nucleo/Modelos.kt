@@ -253,7 +253,15 @@ data class Vida(
     val redVisto: Long = 0,
     /** Ya se guardó aparte lo de los demás personajes: aquí solo queda lo de Lía y lo tuyo. */
     val soloLia: Boolean = false,
+    /** LÍA PAREJA o LÍA AGENTE. */
+    val modo: Modo = Modo.PAREJA,
+    /** Otro servidor tuyo, en lugar del de fábrica. */
+    val servidor: OtroServidor? = null,
 )
+
+/** Un servidor que diste de alta. La huella es la de sus llaves públicas: si un día no coincide, la app no le manda nada. */
+@Serializable
+data class OtroServidor(val url: String, val huella: String)
 
 @Serializable
 data class Conexion(val v: Int, val url: String = "", val kem: String, val x: String)

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Descarga los modelos con revisión fijada y verifica su SHA-256.  scripts/download_model.sh [carpeta]
+# COMPLETO=1 baja lo del servidor de la app. TODOS=1 baja también el modelo grande aunque este equipo no lo pueda usar: es para guardar una copia.
 set -euo pipefail
 dir="${1:-models}"; mkdir -p "$dir"
 repo=google/gemma-4-E4B-it-qat-q4_0-gguf
@@ -9,7 +10,8 @@ bajar() {
   # Ya revisado y sin cambios desde entonces: leer 18 GB en cada encendido tardaría muchos minutos.
   [ "$(cat "$dir/$file.ok" 2>/dev/null)" = "$sha $(stat -c %s-%Y "$dir/$file" 2>/dev/null)" ] && return 0
   if [ ! -f "$dir/$file" ]; then
-    curl -fL --retry 5 -C - -o "$dir/$file.part" "https://huggingface.co/$repo/resolve/$rev/$alla" || return 1
+    # Si el sitio de siempre no lo tiene, está el mismo archivo en otro. La huella es la misma: de donde venga, tiene que ser idéntico.
+    curl -fL --retry 5 -C - -o "$dir/$file.part" "${SITIO_MODELOS:-https://huggingface.co}/$repo/resolve/$rev/$alla" || curl -fL --retry 5 -C - -o "$dir/$file.part" "https://www.modelscope.cn/models/$repo/resolve/master/$alla" || return 1
     echo "$sha  $dir/$file.part" | sha256sum -c - || { rm -f "$dir/$file.part"; return 1; }
     mv "$dir/$file.part" "$dir/$file"
   else echo "$sha  $dir/$file" | sha256sum -c - || return 1; fi
@@ -25,7 +27,7 @@ repo=TwinSunsLLC/multilingual-e5-small-gguf rev=b6cac9615d4ecce28d7f22539b7322d6
 bajar multilingual-e5-small-q8_0.gguf e011debc1208e31bf7b6aebee2d9fc8bd2ca11694a77ed66ac9d0c9d0a877c93 || echo "Sin buscador por significado por ahora."
 # El modelo grande (11.7 GB con su visión) entiende mucho mejor, pero necesita 16 GB de memoria y espacio en disco. Si no caben, se queda el de arriba.
 grande=gemma-4-26B-A4B-it-UD-Q2_K_XL.gguf vista=gemma-4-26B-mmproj-F16.gguf
-[ "$(awk '/MemTotal/ {print int($2/1000000)}' /proc/meminfo 2>/dev/null || echo 0)" -ge 15 ] || { echo "Con esta memoria se usa el modelo chico."; exit 0; }
+[ -n "${TODOS:-}" ] || [ "$(awk '/MemTotal/ {print int($2/1000000)}' /proc/meminfo 2>/dev/null || echo 0)" -ge 15 ] || { echo "Con esta memoria se usa el modelo chico."; exit 0; }
 if [ ! -f "$dir/$grande" ] && [ ! -f "$dir/$grande.part" ] && [ "$(df -Pk "$dir" | awk 'NR==2 {print int($4/1000000)}')" -lt 15 ]; then echo "No hay espacio para el modelo grande; se usa el chico."; exit 0; fi
 repo=unsloth/gemma-4-26B-A4B-it-GGUF rev=c099eb48e663fd284577b04978a94ffccb261841
 bajar "$grande" 2a1d26dfe6ea00a467940a5728316af6edb366bbdba950d65b85d232392fb658 && bajar "$vista" 418a6d8723067cd712235facbbc5cba6c8fbbd413fc1292d2aace5a027d5a42f mmproj-F16.gguf || echo "El modelo grande no está completo; se intentará la próxima vez."

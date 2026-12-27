@@ -11,6 +11,28 @@ El ZIP contiene el proyecto completo para revisión y despliegue. La app instala
 - En **Voz** elige **Lia voz 1** o **Lia voz 2**. La elección se aplica a los chats individuales. También puedes apagar el ambiente, las notas espontáneas o las llamadas por iniciativa del personaje.
 - En una nota de voz, toca **Reproducir** o **Ver texto**. El audio se prepara en cuanto llega el mensaje. Se conservan hasta 24 tomas en memoria temporal. Si una toma ya salió de la memoria, se genera otra vez al tocarla. Si la síntesis falla, se vuelve a grabar con su misma voz (hasta la 3.8 se leía con la del teléfono).
 
+## 3.9.0 y app 3.12: LÍA PAREJA y LÍA AGENTE, y copia completa de todo
+
+**Dos modos.** Arriba, en Inicio, y en Ajustes → Modo hay un selector. LÍA PAREJA sigue como estaba. LÍA AGENTE es tu asistente de trabajo: piensa, explica, planea, escribe, calcula, traduce y programa.
+
+- **Solo una está activa.** Con LÍA AGENTE, Lía no te escribe, ni te llama, ni publica por su cuenta. Los recordatorios y las llamadas que le pediste a una hora sí llegan.
+- **No se mezclan.** Cada una tiene sus pláticas, su memoria y sus instrucciones, y cambiar no borra nada. Para que una sepa algo de la otra se lo pasas tú, de uno en uno: botón **+** → **Lo que sabe de tu trabajo**.
+- **Contesta conforme escribe**, con títulos, listas, tablas y código que se copia con un toque. La detienes cuando quieras, y si escribes mientras contesta, deja eso y contesta a todo junto.
+- **Si cierras la app, termina sola** y te avisa. Si pasas a LÍA PAREJA, se queda quieta y sigue cuando vuelves.
+- Todavía no tiene internet, archivos ni tareas: es la fase 2. Si le pides algo así, te dice que no puede.
+
+Lía pareja no cambió: en 39 peticiones distintas (chat, audios, llamadas, crisis, clave) lo que el servidor le manda al modelo es idéntico, letra por letra, al de la 3.8.5.
+
+Medido con el modelo real, en 4 hilos de un Xeon: 15 de 15 trabajos bien, empieza a contestar en 1 a 2.5 segundos y termina en 3 a 22; un texto de 270 palabras, 48. Más en [docs/AGENTE.md](docs/AGENTE.md).
+
+**Copia completa.** La carpeta `FAME-respaldo` trae el proyecto, el instalador, la app, la voz de Lía y el buscador de recuerdos. En otro servidor se instala con un renglón y la app se cambia en Ajustes → Servidor → **Cambiar de servidor**. El modelo (11.7 GB) no cabe en un mensaje: el instalador lo baja y comprueba que sea idéntico, y `bash instalar.sh guardar` hace la copia con todo adentro en un disco tuyo. Guía: [docs/RESPALDO.md](docs/RESPALDO.md).
+
+Se probó en un Ubuntu 24.04 recién hecho, aquí mismo: instalar, el primer mensaje, la voz, reiniciar el equipo e instalar dos veces. No se ha probado en una computadora de casa ni en otra nube.
+
+**Un hueco que se cerró:** la regla que protege a menores no reconocía «sexuales» en plural.
+
+- Volver atrás: servidor `respaldo/servidor-3.8.5`; app `respaldo/app-3.11`, publicada con un número de versión más alto. No hay que desinstalar.
+
 ## 3.8.5 y app 3.11: le pides largo o corto y así lo hace
 
 Antes todos los audios iban obligados a 6 oraciones o más: «corto» no podía salir corto. Y «diciendo que me amas» no lo tomaba como tema, así que hablaba de su día.

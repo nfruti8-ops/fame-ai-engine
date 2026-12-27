@@ -28,9 +28,10 @@ import mx.fame.app.lia.Informe
 class Fallo(message: String, val codigo: Int = 0) : Exception(message)
 
 /** Cliente del servidor que ya existe (`apps/nube`). Rutas: estado, entrar, charla, responder, escribir, clave, investigar, resumir, llaves y las de la red de IA. */
-class Servidor(private val donde: String, private val guardada: () -> Conexion?, private val guardar: (Conexion) -> Unit, private val pase: () -> String = { "" }) {
+class Servidor(private val donde: String, private val guardada: () -> Conexion?, private val guardar: (Conexion) -> Unit, private val pase: () -> String = { "" }, private val otro: () -> OtroServidor? = { null }) {
     private var enlace: Pair<String, Sesion>? = null
     private val conectar = Mutex()
+    @Volatile private var vuelta = 0
 
     /** El servidor contesta a cada teléfono de uno en uno. */
     private val turno = Mutex()
@@ -50,15 +51,23 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
 
     private suspend fun enlace(): Pair<String, Sesion> = conectar.withLock {
         enlace ?: withContext(Dispatchers.IO) {
-            val fresca = runCatching {
+            val o = otro(); val v = vuelta
+            val fresca = if (o != null) runCatching { presentar(o.url) }.getOrNull()?.also { if (huella(it) != o.huella) throw Fallo(NO_ES) } else runCatching {
                 val (s, t) = leer("$donde?${System.currentTimeMillis() / 60_000}", espera = 15_000)
                 Motor.JSON.decodeFromString<Conexion>(t).takeIf { s == 200 && it.v == 2 }?.let { if (it.url.isEmpty()) it.copy(url = donde.substringBeforeLast('/')) else it }
             }.getOrNull()?.takeIf { PERMITIDA.matches(it.url) }
             if (fresca != null) guardar(fresca)
-            val c = fresca ?: guardada() ?: throw Fallo(DESCANSAN)
-            (c.url to Sesion(c)).also { enlace = it; actual = c }
+            val c = fresca ?: guardada()?.takeIf { o == null || huella(it) == o.huella } ?: throw Fallo(DESCANSAN)
+            (c.url to Sesion(c)).also { if (v == vuelta) { enlace = it; actual = c } } // si cambiaron de servidor mientras tanto, esto ya no vale
         }
     }
+
+    /** Las llaves públicas de un servidor que no es el de fábrica. La dirección es la que se dio, no la que él diga. Lanza si no contesta como FAME. */
+    private fun presentar(url: String): Conexion { val (s, t) = leer("$url/conexion.json", espera = 15_000); return Motor.JSON.decodeFromString<Conexion>(t).also { require(s == 200 && it.v == 2) }.copy(url = url) }
+    /** Lo mismo, para enseñar su huella antes de usarlo. */
+    suspend fun conocer(url: String): String = withContext(Dispatchers.IO) { try { huella(presentar(url)) } catch (e: Exception) { throw Fallo("Ahí no contesta un servidor de FAME. Revisa la dirección y que esté encendido.") } }
+    /** Cambió el servidor: lo siguiente se conecta desde el principio. */
+    fun olvidar() { vuelta++; enlace = null; actual = null; sinCharla = false; sinAdelanto = 0 }
 
     private suspend fun intentar(ruta: String, cuerpo: String): JsonObject? = try {
         val (url, ses) = enlace()
@@ -176,6 +185,32 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
         } catch (e: IOException) { if (n > 0) throw Fallo(DESCANSAN); return null } catch (e: java.security.GeneralSecurityException) { if (n > 0) throw Fallo(DESCANSAN); return null } catch (e: IllegalArgumentException) { if (n > 0) throw Fallo(DESCANSAN); return null }
     }
 
+    /**
+     * LÍA AGENTE. No hace fila con Lía pareja: si ella tiene algo que contestar, el servidor le da el turno y aquí se empieza de nuevo ([alReiniciar]).
+     * Cada renglón viene cifrado y atado a su lugar, como en [charlar].
+     */
+    suspend fun agente(cuerpo: JsonObject, alTrozo: (String) -> Unit, alReiniciar: () -> Unit): JsonObject {
+        val ruta = "/v1/agente"; val leer = "leer" in cuerpo; val t = JsonObject(cuerpo + ("pase" to JsonPrimitive(pase()))).toString(); var dio = false
+        suspend fun una(): JsonObject? = try {
+            val (url, ses) = enlace(); val p = withContext(Dispatchers.IO) { ses.pedir(t, ruta) }; val c = withContext(Dispatchers.IO) { mandar(url + ruta, p.datos, 400_000) }
+            try {
+                val estado = recibir(c) { c.responseCode }; if (estado == 404) throw Fallo(Agente.SIN_AGENTE, 404)
+                if (estado != 200) null else {
+                    val r = c.inputStream.bufferedReader(); var n = 0; var fin: JsonObject? = null
+                    while (fin == null) {
+                        val l = recibir(c) { r.readLine() } ?: throw IOException("incompleto"); val j = Motor.JSON.parseToJsonElement(ses.leer(l, ruta, "${p.id}|$n")).jsonObject; n++
+                        if ("trozo" in j) { dio = true; alTrozo(j.getValue("trozo").jsonPrimitive.content) } else if ("otra" in j) alReiniciar() else fin = j
+                    }
+                    fin
+                }
+            } finally { if (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == true) withContext(Dispatchers.IO) { c.disconnect() } }
+        } catch (e: IOException) { null } catch (e: java.security.GeneralSecurityException) { null } catch (e: IllegalArgumentException) { null }
+        if (!leer) despertar()
+        // Si se cortó, el servidor pudo cambiar de dirección o reiniciarse: se busca otra vez y se empieza de nuevo.
+        val j = una() ?: run { if (leer) throw Fallo(DESCANSAN); enlace = null; if (dio) alReiniciar(); despertar(); una() } ?: run { enlace = null; throw Fallo(DESCANSAN) }
+        return abrir(j)
+    }
+
     private suspend fun despertar() {
         repeat(12) {
             if (pedir("/v1/estado", buildJsonObject {}).getValue("fase").jsonPrimitive.content == "listo") return
@@ -261,8 +296,26 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
 
     companion object {
         const val DESCANSAN = "Lía está descansando ahora. Intenta más tarde."
+        const val NO_ES = "Ese servidor ya no es el que diste de alta: su huella cambió. No se le mandó nada. Revísalo en Ajustes, Servidor."
+        /** SHA-256 de sus llaves públicas. Es la que enseña el instalador. */
+        fun huella(c: Conexion): String { val b = java.util.Base64.getDecoder(); return java.security.MessageDigest.getInstance("SHA-256").digest(b.decode(c.kem) + b.decode(c.x)).joinToString("") { "%02x".format(it) } }
+        fun corta(h: String) = h.take(12).chunked(4).joinToString("-")
+        private val SITIO = Regex("https?://[A-Za-z0-9]([A-Za-z0-9.-]{0,98}[A-Za-z0-9])?(:\\d{2,5})?")
+        /**
+         * Lo que se pega para usar otro servidor: el código que da el instalador (trae la huella) o solo la dirección (la huella se compara a ojo). null si no es ninguna.
+         * A una dirección sin puerto se le pone el de FAME.
+         */
+        fun leerCodigo(t: String): Pair<String, String?>? {
+            val x = t.filter { !it.isWhitespace() }
+            if (x.startsWith("fames1_")) return runCatching {
+                val j = Motor.JSON.parseToJsonElement(java.util.Base64.getUrlDecoder().decode(x.removePrefix("fames1_")).toString(Charsets.UTF_8)).jsonObject; val u = j.getValue("u").jsonPrimitive.content; val h = j.getValue("h").jsonPrimitive.content
+                (u to h).takeIf { SITIO.matches(u) && Regex("[0-9a-f]{64}").matches(h) }
+            }.getOrNull()
+            val u = (if ("://" in x) x else "http://$x").trimEnd('/').let { if (Regex("https?://[^:/]+").matches(it) && it.startsWith("http:")) "$it:8085" else it }
+            return (u to null).takeIf { SITIO.matches(u) && ('.' in u || "localhost" in u) }
+        }
         /** El servidor más viejo con el que esta app hace todo. */
-        private const val MINIMA = "3.8.2"
+        private const val MINIMA = "3.9.0"
         fun alDia(v: String): Boolean {
             fun n(x: String) = x.split('.').map { it.toIntOrNull() ?: 0 }.let { l -> List(3) { l.getOrElse(it) { 0 } } }
             return n(v).zip(n(MINIMA)).firstOrNull { (a, b) -> a != b }?.let { (a, b) -> a > b } ?: true

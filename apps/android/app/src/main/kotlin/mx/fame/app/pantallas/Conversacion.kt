@@ -329,7 +329,7 @@ private fun BurbujaEscribe(de: String, grupo: Boolean, modifier: Modifier) = Row
 }
 
 @Composable
-private fun Redactor(texto: androidx.compose.foundation.text.input.TextFieldState, foco: FocusRequester, enterEnvia: Boolean, delTelefono: Boolean, editando: Boolean, hayFotos: Boolean, modifier: Modifier, dictar: Dictado, alMas: () -> Unit, alEnfocar: (Boolean) -> Unit, alEnviar: () -> Unit) {
+internal fun Redactor(texto: androidx.compose.foundation.text.input.TextFieldState, foco: FocusRequester, enterEnvia: Boolean, delTelefono: Boolean, editando: Boolean, hayFotos: Boolean, modifier: Modifier, dictar: Dictado, alMas: () -> Unit, alEnfocar: (Boolean) -> Unit, maximo: Int = 1_200, alDetener: (() -> Unit)? = null, alEnviar: () -> Unit) {
     val m = motor; val teclas = LocalSoftwareKeyboardController.current; val fuente = remember { MutableInteractionSource() }
     // tocar el campo otra vez siempre vuelve a mostrar el teclado
     LaunchedEffect(delTelefono) { fuente.interactions.collect { if (it is PressInteraction.Release) { alEnfocar(true); if (delTelefono) teclas?.show() } } }
@@ -338,7 +338,7 @@ private fun Redactor(texto: androidx.compose.foundation.text.input.TextFieldStat
         val campo: @Composable () -> Unit = {
             BasicTextField(
                 texto, Modifier.fillMaxWidth().focusRequester(foco).onFocusChanged { alEnfocar(it.isFocused) }.semantics { contentDescription = "Mensaje" }, interactionSource = fuente,
-                inputTransformation = InputTransformation.maxLength(1_200), textStyle = Letra.cuerpo.copy(color = color.tinta), cursorBrush = SolidColor(color.tinta), lineLimits = if (enterEnvia) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(1, 6),
+                inputTransformation = InputTransformation.maxLength(maximo), textStyle = Letra.cuerpo.copy(color = color.tinta), cursorBrush = SolidColor(color.tinta), lineLimits = if (enterEnvia) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(1, 6),
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (enterEnvia) ImeAction.Send else ImeAction.Default), onKeyboardAction = { alEnviar() },
                 decorator = { c -> Box(Modifier.clip(RoundedCornerShape(25.dp)).background(color.superficie).border(1.dp, color.linea, RoundedCornerShape(25.dp)).defaultMinSize(minHeight = 48.dp).padding(18.dp, 13.dp), Alignment.CenterStart) { if (texto.text.isEmpty()) Texto("Mensaje", color = color.tenue); c() } },
             )
@@ -346,7 +346,8 @@ private fun Redactor(texto: androidx.compose.foundation.text.input.TextFieldStat
         // con el teclado de FAME, el del teléfono no se abre
         Box(Modifier.weight(1f)) { if (delTelefono) campo() else InterceptPlatformTextInput({ _, _ -> awaitCancellation() }) { campo() } }
         val listo = texto.text.isNotBlank() || hayFotos
-        if (!listo || dictar.oyendo) BotonRedondo(Ico.MICROFONO, if (dictar.oyendo) "Terminar de dictar" else "Dictar", tam = 48.dp, fondo = if (dictar.oyendo) color.boton else color.superficie, tinte = if (dictar.oyendo) color.enBoton else color.tinta, alTocar = dictar.alTocar)
+        if (alDetener != null && !listo) BotonRedondo(Ico.PARAR, "Detener", tam = 48.dp, fondo = color.boton, tinte = color.enBoton, activo = true, alTocar = alDetener)
+        else if (!listo || dictar.oyendo) BotonRedondo(Ico.MICROFONO, if (dictar.oyendo) "Terminar de dictar" else "Dictar", tam = 48.dp, fondo = if (dictar.oyendo) color.boton else color.superficie, tinte = if (dictar.oyendo) color.enBoton else color.tinta, alTocar = dictar.alTocar)
         val v = remember { Animatable(0f) }; LaunchedEffect(listo) { v.animateTo(if (listo) 1f else 0f, m.resorte(.6f, 520f)) }
         Box(Modifier.width(48.dp * v.value.coerceIn(0f, 1f)).height(48.dp)) { if (v.value > .02f) BotonRedondo(if (editando) Ico.PALOMA else Ico.ENVIAR, if (editando) "Guardar cambios" else "Enviar", Modifier.graphicsLayer { scaleX = v.value; scaleY = v.value; rotationZ = (1 - v.value) * -40f }, 48.dp, color.boton, color.enBoton, habilitado = listo, alTocar = alEnviar) }
     }
