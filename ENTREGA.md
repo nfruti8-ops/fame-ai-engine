@@ -11,6 +11,16 @@ El ZIP contiene el proyecto completo para revisión y despliegue. La app instala
 - En **Voz** elige **Lia voz 1** o **Lia voz 2**. La elección se aplica a los chats individuales. También puedes apagar el ambiente, las notas espontáneas o las llamadas por iniciativa del personaje.
 - En una nota de voz, toca **Reproducir** o **Ver texto**. El audio se prepara en cuanto llega el mensaje. Se conservan hasta 24 tomas en memoria temporal. Si una toma ya salió de la memoria, se genera otra vez al tocarla. Si la síntesis falla, se intenta leer el texto con la voz del teléfono.
 
+## 3.7: llaves para otras apps
+
+- **Generador de llaves.** En Ajustes, «Llaves para otras apps»: crear con nombre, permisos y límite al día, ver cuánto se usan y borrar. El código se muestra una sola vez.
+- **Comandos.** Texto, razonar, pareja, resumir, traducir, corregir, clasificar, extraer datos, ideas, ver fotos y voz. Imagen y video quedan reservados: contestan que falta el motor.
+- **Un solo archivo para conectarse** (`apps/nube/cliente/fame-api.cjs`), con un puente local que habla el formato de chat de OpenAI.
+- **Privacidad.** Una llave no ve los chats, no abre el modo íntimo y no entra a ninguna otra ruta. Usa el mismo puerto y el mismo cifrado. El servidor guarda solo su huella.
+- **El dueño va primero.** Si escribe o llama, la otra app suelta el modelo y se reintenta sola.
+- Guía, límites y tiempos medidos: [`docs/LLAVES.md`](docs/LLAVES.md). Pruebas: `node apps/nube/prueba_llaves.cjs`.
+- Volver atrás: servidor `c33a9d4`, app `4b2deab`. Al volver, las llaves dejan de funcionar; no se pierde nada más.
+
 ## 3.6: llamadas más rápidas, audios largos e iniciativa
 
 - **Por qué tardaba.** Con una plática larga, la ventana de mensajes se recorría cada dos turnos y el contexto cambiaba de lugar en todos. El modelo tenía que leer casi todo otra vez antes de hablar. Con el modo íntimo activo, además, escribía sus apuntes privados completos.
