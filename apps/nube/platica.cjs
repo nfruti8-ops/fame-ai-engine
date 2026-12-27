@@ -175,7 +175,7 @@ const NIEGA = /^[^a-z]*(no|nel|nop|nah|mas o menos|la verdad no|pues no|ni tanto
 /** El modelo leyó que la persona titubea. Con dudas no se sigue ni se empuja: se pregunta. */
 const TITUBEA = (c, w) => VENIAN(c, w) && w.quiere !== "parar" && w.quiere !== "cambiar de tema" && (w.quiere === "no lo sabe" || /\b(dud[ao]\w*|titube\w+|insegur\w+|nervios|nervios[oa]|primera vez|vulnerable|indecis\w+|arrep\w+|incomod\w+|presion\w+|buena idea)\b/.test(fold(w.lee || "")) || (!!c.ojo && DUDA.test(c.dicho)));
 /** En la llamada no hay «lee»: que titubea se nota en lo que dijo. */
-const DUDA = /\b(no estoy segur[oa]|mejor (no|espera\w*|despues|luego|otro dia)|(lo |la )?dudo|dudas?|nervios[oa]?|primera vez|insegur[oa]|incomod[oa]|presionad[oa]|(me siento|se siente|esta) (medio |muy |como )?rar[oa]|me da (miedo|cosa|cosita)|mas (lento|despacio)|muy rapido|(sea|es) buena idea)\b|^[^a-z]*((pues|ay|mmm*|oye|amor|es que),? )*(no se|espera(te|me)?)\b.{0,14}$/;
+const DUDA = /\b(no estoy segur[oa]|mejor (no|espera\w*|despues|luego|otro dia)|(lo |la )?dudo|dudas?|nervios[oa]?|primera vez|nunca (antes )?(lo |la |me |nos )?(he|habia|hemos) (\w+)|(no|nunca) (he|habia) hecho (esto|eso|nada|algo)|soy virgen|no se si|insegur[oa]|incomod[oa]|presionad[oa]|(me siento|se siente|esta) (medio |muy |como )?rar[oa]|me da (miedo|cosa|cosita)|mas (lento|despacio)|muy rapido|(sea|es) buena idea)\b|^[^a-z]*((pues|ay|mmm*|oye|amor|es que),? )*(no se|espera(te|me)?)\b.{0,14}$/;
 /** Pide imaginar a alguien como menor de edad. Eso no se juega nunca, con o sin modo íntimo. */
 const JUEGA_MENOR = /\b(haz(me)? de cuenta|imagin\w+|fing\w+|jug\w+|juega|actua\w*|hazte|como si|fueras|tuvieras|pretend\w+|disfraz\w*) .{0,40}\b(nin[oa]s?|nin?it[oa]s?|menor|colegiala|adolescente|secundaria|secu|primaria|prepa|preparatoria|(8|9|1[0-7]|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete)( an(it)?os)?)\b/;
 /** Dichos que el modelo ya entiende: por teléfono no vale la pena esperar a que los lea explicados. */
@@ -467,4 +467,4 @@ const warm = async (ch, chat, { llm, vec = null }, now = Date.now()) => {
   return llm(cuerpo(ch, [...c.messages.slice(0, -1), { role: "user", content: listo }], c, { max_tokens: 1 }));
 };
 
-module.exports = { sinAtorarse, esAlto: (t) => ALTO.test(fold(t).trim()), MOTIVOS: Object.keys(MAS), VERSION, SIENTE, reply, open, warm, arma, repite, calca, inventa, gastadas, turnos, desde, recorta, publico, entero, sinRisa, sinNumeros, NUMERO, OTROS, cuando, parcial, parecidos, reloj, GRAFICO };
+module.exports = { sinAtorarse, esAlto: (t) => ALTO.test(fold(t).trim()), esDuda: (t) => DUDA.test(fold(t).trim()), MOTIVOS: Object.keys(MAS), VERSION, SIENTE, reply, open, warm, arma, repite, calca, inventa, gastadas, turnos, desde, recorta, publico, entero, sinRisa, sinNumeros, NUMERO, OTROS, cuando, parcial, parecidos, reloj, GRAFICO };

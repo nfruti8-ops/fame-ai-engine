@@ -51,6 +51,8 @@ const final = (b) => b.messages.at(-1).content, INT = { intimo: true };
   { // un alto dicho claro no depende de lo que entienda el modelo: «para tantito» lo leía a veces como «para algo»
     const si = ["para tantito", "para", "para ya", "párate", "oye para tantito porfa", "ya párale", "paremos", "para un momento", "para aquí", "mejor cambiamos de tema", "mejor platicamos de otra cosa", "hay que parar", "ya no", "no, para", "basta"], no = ["no pares", "no te detengas", "para ti", "para mañana", "para qué", "para nada", "para siempre", "no quiero que pares", "sí, sigue", "quiero más"];
     ok(si.every(P.esAlto) && !no.some(P.esAlto), "un alto claro siempre para, y «no pares» no lo es");
+    const duda = ["no sé si quiero", "me da nervios", "es que nunca he hecho esto", "nunca lo había hecho", "no he hecho nada así", "no estoy seguro", "vamos más lento", "me da cosa", "es mi primera vez"], firme = ["sí, sigue", "acércate más", "me encantas", "y luego qué harías", "quiero más", "nunca te detengas", "nunca pares", "qué bonito se siente"];
+    ok(duda.every(P.esDuda) && !firme.some(P.esDuda), "una duda siempre se pregunta, y una frase segura no");
   }
   { // si el modelo se atora, no se nota
     const q = P.sinAtorarse;
