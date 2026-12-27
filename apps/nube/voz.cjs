@@ -16,7 +16,7 @@ const una = (p, señal) => new Promise((resolve) => {
   let n = 0;
   const cancelar = () => { s.destroy(); resolve(null); };
   señal?.addEventListener("abort", cancelar, { once: true });
-  s.setTimeout(18000, cancelar);
+  s.setTimeout(45000, cancelar); // la app decide cuánto espera: poco en una llamada, más en una nota de voz
   s.on("connect", () => s.write(JSON.stringify(p) + "\n"));
   s.on("error", cancelar);
   s.on("data", (b) => {

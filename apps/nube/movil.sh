@@ -9,8 +9,6 @@ docker info >/dev/null 2>&1 || { echo "Docker no está encendido. Espera un mome
 export LLAVE="$PWD/.llave" CASA="$PWD/.casa" MODELOS HILOS UID_ GID_
 mkdir -p -m 700 "$CASA"  # aquí queda la huella del teléfono dueño
 MODELOS=$(realpath -m "${MODELS_DIR:-../../models}"); HILOS=${HILOS:-$(getconf _NPROCESSORS_ONLN)}; UID_=$(id -u) GID_=$(id -g)
-# Con 22 GB o más cabe también el modelo de las llamadas.
-MEMORIA=${MEMORIA:-$([ "$(awk '/MemTotal/ {print int($2/1000000)}' /proc/meminfo 2>/dev/null || echo 0)" -ge 22 ] && echo 18g || echo 14g)}; export MEMORIA
 [ "${1:-}" = llave-nueva ] && rm -f "$LLAVE"
 [ -s "$LLAVE" ] || (umask 077; head -c 96 /dev/urandom | base64 | tr -d '\n' > "$LLAVE")
 echo "1/4  Modelos (hasta 21 GB la primera vez)"; COMPLETO=1 ../../scripts/download_model.sh "$MODELOS"
