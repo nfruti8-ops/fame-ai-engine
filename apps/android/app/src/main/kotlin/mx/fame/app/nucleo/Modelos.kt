@@ -235,6 +235,8 @@ data class Vida(
     /** Foto o video → lo que se ve ahí. */
     val miradas: Map<String, Mirada> = emptyMap(),
     val recordatorios: List<Recordatorio> = emptyList(),
+    /** Llamadas que le pediste para después. */
+    val citas: List<Cita> = emptyList(),
     val informes: List<Informe> = emptyList(),
     val bitacora: List<Hecho> = emptyList(),
     val permisos: Map<String, Permiso> = emptyMap(),

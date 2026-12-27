@@ -110,6 +110,7 @@ const list = (v, max) => { if (!Array.isArray(v) || v.length > max) throw new Ba
 const when = (v, now) => (Number.isFinite(v) ? Math.min(v, now) : now);
 const nivel = (o, claves) => { const r = {}; if (o && typeof o === "object") for (const k of claves) if ([0, 1, 2].includes(o[k])) r[k] = o[k]; return r; };
 const ANIMO = ["carino", "celos", "alegria", "curiosidad", "confianza", "frustracion", "emocion", "energia", "interes"], TRATO = ["coqueteo", "romance", "sensual", "lenguaje"];
+const CITA = /^(?:sin hora|cancelada|(?:hoy|mañana|el [a-záéíóú]{5,9} \d{1,2} de [a-z]{4,10}) a las? \d{1,2}(?::\d{2})? de la (?:madrugada|mañana|tarde|noche))$/;
 const DE_ANIMO = new Set(P.SIENTE), TAREAS = { recordatorio: "que le recuerdes algo", investigar: "que investigues algo", publicar: "programar una publicación", recordar: "que guardes un recuerdo", olvidar: "que olvides algo" };
 /**
  * Clave del modo íntimo. En el repositorio solo está su huella (scrypt), nunca la clave: quien la sabe la escribe en la app.
@@ -153,7 +154,7 @@ function chatFrom(b) {
   const memories = list(b.recuerdos ?? [], 300).map((m) => ({ text: str(m?.text, 300), at: when(m.at, now), tipo: m.tipo === "resumen" ? "resumen" : "dato", stable: m.stable === true }));
   if (ch.deLaRed) memories.push(...red.deLaPersona(ch.slug)); // lo que se dijeron en público; al revés nunca: lo privado no llega a la red
   const evitar = list(b.evitar ?? [], 8).map((t) => str(t, 40).trim()).filter(Boolean), tarea = typeof b.tarea === "string" && Object.hasOwn(TAREAS, b.tarea) ? TAREAS[b.tarea] : null;
-  return { ch, chat: { messages, memories, userName: str(b.nombre ?? "", 40), siente: DE_ANIMO.has(b.siente?.e) ? { e: b.siente.e, a: when(b.siente.a, now) } : null, pausa: b.pausa === true, animo: nivel(b.animo, ANIMO), trato: nivel(b.trato, TRATO), evitar, tarea } };
+  return { ch, chat: { messages, memories, userName: str(b.nombre ?? "", 40), siente: DE_ANIMO.has(b.siente?.e) ? { e: b.siente.e, a: when(b.siente.a, now) } : null, pausa: b.pausa === true, animo: nivel(b.animo, ANIMO), trato: nivel(b.trato, TRATO), evitar, tarea, cita: typeof b.cita === "string" && CITA.test(b.cita) ? b.cita : null } };
 }
 const ready = () => { if (state.phase !== "listo") throw new Bad(503, "encendiendo"); if (waiting >= 6) throw new Bad(429, "Hay mucha gente chateando ahora. Intenta en un momento."); };
 /** Cada conexión tiene un tope: un mensaje a la vez y 15 por minuto. */

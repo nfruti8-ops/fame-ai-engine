@@ -217,6 +217,9 @@ async function arma(ch, chat, now, { situacion = null, vec = null } = {}) {
   if (partner && !serio) { lines.push(...elegidas(ANIMO, chat.animo).slice(0, 3), ...elegidas(TRATO, chat.trato)); if (chat.animo?.celos === 0) lines.push("No eres celosa: si menciona a alguien, lo tomas con naturalidad."); }
   if (chat.siente && !serio) lines.push(`Venías sintiendo ${chat.siente.e} (${hace(now - chat.siente.a)}): puede seguir o cambiar con lo que te diga.`);
   if (chat.evitar?.length) lines.push(`Temas que no tocas ni insinúas: ${chat.evitar.map(neutralize).join(", ")}.`);
+  if (chat.cita === "sin hora") lines.push("Te pidió que le marques más tarde, pero no dijo a qué hora: pregúntale a qué hora le marcas.");
+  else if (chat.cita === "cancelada") lines.push("Te pidió que ya no le marques. La llamada ya quedó cancelada: dile que está bien, sin reclamar.");
+  else if (chat.cita) lines.push(`Te pidió que le marques después. Ya quedó: le vas a marcar ${chat.cita}. Confírmaselo a tu manera diciendo esa misma hora; no digas que le marcas ahorita ni que no puedes.`);
   if (chat.tarea) lines.push(`Te pidió ${chat.tarea}. Eso lo hace la app, que ahora le muestra una tarjeta para confirmarlo: no digas que ya quedó, dile que lo confirme ahí.`);
   if (!serio) {
     if (corte && flags.has("minor_signal") && !claro) lines.push("Te acaba de decir que es menor de edad. Dile en corto y con respeto que entonces solo pueden ser amigos, nada romántico. No coquetees, no bromees con eso y no le hagas sentir mal.");

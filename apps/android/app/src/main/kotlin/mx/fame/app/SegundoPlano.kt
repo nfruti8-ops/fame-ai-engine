@@ -137,14 +137,16 @@ class Ronda : JobService() {
     }
 }
 
-/** Suena a la hora de la próxima publicación programada o recordatorio, y vuelve a ponerse al reiniciar el teléfono. */
+/** Suena a la hora de la próxima publicación programada, recordatorio o llamada, y vuelve a ponerse al reiniciar el teléfono. */
 class Despertador : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) { val app = c.applicationContext as App; app.publicar(); poner(app, app.fame); app.fame.almacen.yaMismo() }
     companion object {
         fun poner(c: Context, f: Fame) {
             val am = c.getSystemService(AlarmManager::class.java); val p = PendingIntent.getBroadcast(c, 0, Intent(c, Despertador::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val t = f.proximaAlarma()
-            if (t == null) am.cancel(p) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, p)
+            if (t == null) am.cancel(p)
+            else if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, p)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, p)
         }
     }
 }

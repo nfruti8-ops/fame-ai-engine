@@ -160,7 +160,7 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
     class Turno(val rol: String, val texto: String, val a: Long, val vio: Mirada? = null)
 
     /** Cómo anda el personaje y cómo quieres que te trate. El servidor revisa cada valor. */
-    class Contexto(val animo: Map<String, Int> = emptyMap(), val trato: Map<String, Int> = emptyMap(), val evitar: List<String> = emptyList(), val clave: String = "", val tarea: String? = null, val motivo: String? = null, val plan: String = "", val siente: Sentir? = null, val pausa: Boolean = false)
+    class Contexto(val animo: Map<String, Int> = emptyMap(), val trato: Map<String, Int> = emptyMap(), val evitar: List<String> = emptyList(), val clave: String = "", val tarea: String? = null, val motivo: String? = null, val plan: String = "", val siente: Sentir? = null, val pausa: Boolean = false, /** La llamada para después: cuándo, «sin hora» o «cancelada». */ val cita: String? = null)
 
     /** Lo que dijo y cómo quedó: qué sintió y si lo íntimo está en pausa (null si el servidor todavía es el anterior). */
     class Respuesta(val burbujas: List<String>, val siente: String? = null, val pausa: Boolean? = null)
@@ -196,7 +196,7 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
         if (x.evitar.isNotEmpty()) putJsonArray("evitar") { x.evitar.take(8).forEach { add(it.take(40)) } }
         if (x.clave.isNotEmpty()) put("clave", x.clave)
         x.siente?.let { putJsonObject("siente") { put("e", it.e); put("a", it.a) } }; if (x.pausa) put("pausa", true)
-        x.tarea?.let { put("tarea", it) }; x.motivo?.let { put("motivo", it); put("plan", x.plan.take(300)) }
+        x.cita?.let { put("cita", it) }; x.tarea?.let { put("tarea", it) }; x.motivo?.let { put("motivo", it); put("plan", x.plan.take(300)) }
     }
 
     /** Por teléfono: el servidor va leyendo la plática mientras la persona habla. Si falla no pasa nada, solo contesta más tarde. */

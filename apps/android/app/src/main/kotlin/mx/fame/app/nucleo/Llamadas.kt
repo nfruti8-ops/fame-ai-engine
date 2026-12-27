@@ -1,9 +1,15 @@
 package mx.fame.app.nucleo
 
+import java.util.Calendar
 import kotlinx.serialization.Serializable
+import mx.fame.app.lia.Fechas
 
 @Serializable
 data class Entrante(val personaje: String, val token: String, val vence: Long)
+
+/** Una llamada para después: quién marca y cuándo. */
+@Serializable
+data class Cita(val id: String, val de: String, val a: Long)
 
 @Serializable
 data class NotaVoz(
@@ -31,7 +37,53 @@ object Llamadas {
     fun pide(t: String) = peticion.matches(plano(t))
     fun ofrece(t: String): Boolean {
         val x = plano(t)
-        return '?' !in t && !negativa.containsMatchIn(x) && promesa.containsMatchIn(x)
+        return '?' !in t && !negativa.containsMatchIn(x) && promesa.containsMatchIn(x) && Fechas.leer(conLas(t), System.currentTimeMillis())?.conHora != true
+    }
+
+    // ------------------------------------------------ llamadas para después
+    class Pedida(/** null: no dijo la hora. */ val a: Long?, val cambia: Boolean)
+    private val verbo = Regex("""\b(?:marcame|llamame|me (?:puedes |podrias )?(?:marcas|llamas|marcar|llamar)|(?:puedes|podrias) (?:marcarme|llamarme)|me (?:marques|llames)|hazme una llamada)\b""")
+    private val ajena = Regex("""(?<!por que )\bno me (?:marques|llames|marcas|llamas)\b|\b(?:recuerdame|recordarme|acuerdame|avisame)\b""")
+    private val vaga = Regex("""\b(?:al rato|mas tarde|mas al rato|en un rato|luego|despues|otro dia)\b""")
+    private val suelta = Regex("""\ba las? (?:1[0-2]|0?[1-9]|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\b""")
+    private val precisa = Regex("""\d ?(?:am|pm|a\.m|p\.m)\b|\b(?:manana|tarde|noche|madrugada|domingo|lunes|martes|miercoles|jueves|viernes|sabado|semana|dias?|el \d{1,2})\b""")
+    private val cancelar = Regex("""\b(?:ya )?no me (?:marques|llames)\b|\b(?:cancela|olvida|quita) (?:la|esa|lo de la) llamada\b""")
+    private val suya = Regex("""\b(?:te (?:marco|llamo)|te voy a (?:marcar|llamar)|voy a (?:marcarte|llamarte))\b""")
+    /** «como a las 10», «a eso de las 10», «tipo 10:30» y «10:30 pm» son lo mismo que «a las 10:30». */
+    private fun conLas(t: String) = Fechas.liso(t)
+        .replace(Regex("""\b(?:como a|a eso de|cerca de|sobre) (las?)\b"""), "a $1")
+        .replace(Regex("""(?<!\bla )(?<!\blas )(?<![\d:.])(?:\b(?:tipo|como) )?\b(\d{1,2}(?:[:.]\d{2}(?!\d)| ?(?:am|pm)\b))"""), "a las $1")
+
+    /** «Márcame mañana a las 8.» Si no hay duda de que lo pide pero falta la hora, `a` llega null. */
+    fun cita(t: String, ahora: Long): Pedida? {
+        val x = Fechas.liso(t); if (t.length > 300 || !verbo.containsMatchIn(x) || ajena.containsMatchIn(x)) return null
+        val f = Fechas.leer(conLas(t), ahora); val cambia = Regex("""\bmejor\b""").containsMatchIn(x)
+        if (f == null) return if (vaga.containsMatchIn(x)) Pedida(null, cambia) else null
+        // De noche, «a las 12» o «a las 2» sin decir más es la que está por llegar, no la de la tarde siguiente.
+        val doce = 12 * 3_600_000L; val pronto = generateSequence(f.a) { it - doce }.takeWhile { it > ahora }.lastOrNull()?.takeIf { suelta.containsMatchIn(conLas(t)) && !precisa.containsMatchIn(x) && it - ahora <= doce / 3 }
+        return Pedida((pronto ?: f.a).takeIf { f.conHora && it > ahora }, cambia)
+    }
+    /** Contestó solo la hora después de que se le preguntó. */
+    fun hora(antes: String, t: String, ahora: Long): Pedida? {
+        val f = Fechas.leer(conLas(t), ahora)?.takeIf { it.conHora } ?: return null
+        return if (f.resto.split(" ").size > 3) null else cita("$antes $t", ahora)?.takeIf { it.a != null }
+    }
+    fun cancela(t: String) = cancelar.containsMatchIn(Fechas.liso(t)) && Fechas.leer(conLas(t), 0)?.conHora != true
+    /** El personaje dijo a qué hora marca. */
+    fun promete(t: String, ahora: Long): Long? {
+        val x = Fechas.liso(t); if ('?' in t || !suya.containsMatchIn(x) || Regex("""\b(?:no|nunca|si quieres)\b""").containsMatchIn(x)) return null
+        return Fechas.leer(conLas(t), ahora)?.takeIf { it.conHora && it.a > ahora }?.a
+    }
+
+    private val DIAS = listOf("domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado")
+    private val MESES = listOf("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+    /** «hoy a las 10:30 de la noche», «el viernes 8 de mayo a la 1 de la tarde». */
+    fun dicho(a: Long, ahora: Long): String {
+        fun dia(t: Long, mas: Int = 0) = Calendar.getInstance().run { timeInMillis = t; add(Calendar.DAY_OF_YEAR, mas); get(Calendar.YEAR) * 1000 + get(Calendar.DAY_OF_YEAR) }
+        val c = Calendar.getInstance().apply { timeInMillis = a }; val h = c[Calendar.HOUR_OF_DAY]; val m = c[Calendar.MINUTE]; val doce = if (h % 12 == 0) 12 else h % 12
+        val cual = when (dia(a)) { dia(ahora) -> "hoy"; dia(ahora, 1) -> "mañana"; else -> "el ${DIAS[c[Calendar.DAY_OF_WEEK] - 1]} ${c[Calendar.DAY_OF_MONTH]} de ${MESES[c[Calendar.MONTH]]}" }
+        val parte = when { h < 6 -> "la madrugada"; h < 12 -> "la mañana"; h < 19 -> "la tarde"; else -> "la noche" }
+        return "$cual a ${if (doce == 1) "la" else "las"} $doce${if (m == 0) "" else ":" + m.toString().padStart(2, '0')} de $parte"
     }
 
     fun ambiente(t: String): String =

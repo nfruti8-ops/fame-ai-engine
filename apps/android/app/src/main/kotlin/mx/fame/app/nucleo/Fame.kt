@@ -100,18 +100,20 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         val pareja = esPareja(id)
         if ("minor_signal" in r.marcas && vida.clave.isNotEmpty()) apagarIntimo()
         if (r.bloqueado) { cambiarChat(id) { it.copy(mensajes = it.mensajes + Mensaje(nuevoId(), AVISO, "Ese contenido no está permitido y no se envió.", ahora)) }; return false }
+        val citada = if (fotos.isEmpty() && "crisis" !in r.marcas) citar(id, t, ahora) else null
         if (vida.adulto && !chat(id).esGrupo && motor.existe(id) && fotos.isEmpty() && enLlamada == null && t.length <= 300 &&
-            r.marcas.isEmpty() && Llamadas.pide(t)) {
+            r.marcas.isEmpty() && citada == null && Llamadas.pide(t)) {
             cambiarChat(id) { it.copy(mensajes = it.mensajes + Mensaje(nuevoId(), YO, t, ahora, responde = responde),
                 borrador = "", archivado = false) }
             timbrar(id, true)
             return true
         }
-        val propone = if (pareja && "crisis" !in r.marcas) Planeador.detectar(t, ahora, chat(id).recuerdos)?.takeIf { permiso(it.que) != Permiso.NUNCA } else null
+        val propone = if (pareja && "crisis" !in r.marcas && citada == null) Planeador.detectar(t, ahora, chat(id).recuerdos)?.takeIf { permiso(it.que) != Permiso.NUNCA } else null
         cambiarChat(id) { c ->
             val nuevos = buildList {
                 add(Mensaje(nuevoId(), YO, t, ahora, fotos, responde, estado = Estado.ENVIANDO))
                 if ("crisis" in r.marcas) add(Mensaje(nuevoId(), AYUDA, "", ahora)) // antes que la respuesta: el modelo tarda
+                if (!citada.isNullOrEmpty()) add(Mensaje(nuevoId(), AVISO, citada, ahora))
             }
             val nuevo = if (propone == null) motor.recordar(t, ahora)?.let(Memoria::preparar) else null
             c.copy(mensajes = c.mensajes + nuevos, recuerdos = if (nuevo == null) c.recuerdos else Memoria.sumar(c.recuerdos, nuevo), borrador = "", archivado = false,
@@ -207,8 +209,10 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
                         escribiendo.remove(id)
                         val otraVez = cambio()
                         if (!otraVez && !c.esGrupo) {
+                            val pidio = id in citaDicha
                             quedar(id, r)
-                            if (r.burbujas.any(Llamadas::ofrece) && mios.none { motor.crisis(it.texto) } &&
+                            if (!pidio && mios.none { motor.crisis(it.texto) }) cumplir(id, r.burbujas)
+                            if (!pidio && r.burbujas.any(Llamadas::ofrece) && mios.none { motor.crisis(it.texto) } &&
                                 !Motor.doblar(mios.last().texto).contains(Regex("""\b(no|nunca|luego|despues)\b""")))
                                 timbrar(id, false)
                         }
@@ -224,7 +228,42 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     }
 
     /** Lo que sintió y si lo íntimo quedó en pausa, para el siguiente mensaje. */
-    private fun quedar(id: String, r: Servidor.Respuesta) = cambiarChat(id) { it.copy(siente = r.siente?.let { e -> Sentir(e, System.currentTimeMillis()) } ?: it.siente, pausa = r.pausa ?: it.pausa) }
+    private fun quedar(id: String, r: Servidor.Respuesta) { citaDicha.remove(id); cambiarChat(id) { it.copy(siente = r.siente?.let { e -> Sentir(e, System.currentTimeMillis()) } ?: it.siente, pausa = r.pausa ?: it.pausa) } }
+
+    // ------------------------------------------------ llamadas para después
+    private val citaDicha = HashMap<String, String>()
+    private val faltaHora = HashMap<String, Pair<String, Long>>()
+    /** Si pide que le marque a cierta hora, o que ya no, lo apunta. Devuelve el aviso para el chat («» si solo falta la hora) o null si no se trataba de eso. */
+    private fun citar(id: String, t: String, ahora: Long): String? {
+        citaDicha.remove(id); val antes = faltaHora.remove(id)?.takeIf { ahora - it.second < 600_000 }?.first
+        if (!vida.adulto || chat(id).esGrupo || !motor.existe(id)) return null
+        if (vida.citas.any { it.de == id } && Llamadas.cancela(t)) { cambiar { v -> v.copy(citas = v.citas.filter { it.de != id }) }; alProgramar(); citaDicha[id] = "cancelada"; return "Llamada cancelada" }
+        val p = Llamadas.cita(t, ahora) ?: antes?.let { Llamadas.hora(it, t, ahora) } ?: return null
+        if (p.a == null) { faltaHora[id] = t to ahora; citaDicha[id] = "sin hora"; return "" }
+        if (p.cambia) vida.citas.lastOrNull { it.de == id }?.let { u -> cambiar { it.copy(citas = it.citas - u) } }
+        return apuntar(id, p.a, ahora).also { citaDicha[id] = Llamadas.dicho(p.a, ahora) }
+    }
+    private fun apuntar(id: String, a: Long, ahora: Long): String {
+        if (vida.citas.none { it.de == id && kotlin.math.abs(it.a - a) < 60_000 }) { cambiar { it.copy(citas = (it.citas + Cita(nuevoId(), id, a)).takeLast(30)) }; alProgramar() }
+        return "${nombre(id)} te va a marcar ${Llamadas.dicho(a, ahora)}"
+    }
+    /** Si dijo «te marco a las 9», a las 9 marca. */
+    internal fun cumplir(id: String, dijo: List<String>) {
+        val t = System.currentTimeMillis(); if (!vida.adulto || !vida.ajustes.voz.entrantes || chat(id).esGrupo) return
+        val a = dijo.firstNotNullOfOrNull { Llamadas.promete(it, t) } ?: return
+        if (vida.citas.any { it.de == id && (it.a - a).mod(12 * 3_600_000L).let { d -> d < 60_000 || d > 12 * 3_600_000L - 60_000 } }) return // repite la que ya quedó, sin decir el día
+        val aviso = apuntar(id, a, t); cambiarChat(id) { it.copy(mensajes = it.mensajes + Mensaje(nuevoId(), AVISO, aviso, t)) }
+    }
+    fun quitarCita(id: String) { cambiar { v -> v.copy(citas = v.citas.filter { it.id != id }) }; alProgramar() }
+    /** Marca lo que ya llegó a su hora. Si el teléfono estuvo apagado y ya pasó mucho, solo lo cuenta. */
+    fun citasDebidas(t: Long = System.currentTimeMillis()) {
+        val l = vida.citas.filter { it.a <= t }; if (l.isEmpty()) return
+        cambiar { it.copy(citas = it.citas - l.toSet()) }; alProgramar()
+        for (c in l) if (c.de in chats) {
+            val tarde = t - c.a > 20 * 60_000
+            if (tarde || !timbrar(c.de, true)) cambiarChat(c.de) { it.copy(mensajes = it.mensajes + Mensaje(nuevoId(), AVISO, "${nombre(c.de)} te iba a marcar ${Llamadas.dicho(c.a, t)}, pero ${if (tarde) "el teléfono no estaba disponible" else "estabas en otra llamada"}", t)) }
+        }
+    }
 
     var alTimbrar: (Entrante?) -> Unit = {}
     var enLlamada: String? = null
@@ -243,10 +282,10 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     private var audioActual: Job? = null
     private var salidaActual: HablaLia? = null
 
-    private fun timbrar(id: String, solicitada: Boolean) {
+    private fun timbrar(id: String, solicitada: Boolean): Boolean {
         vida.entrante?.takeIf { it.vence <= System.currentTimeMillis() }?.let { resolver(it.token, false) }
-        if (enLlamada != null || !vida.adulto || chat(id).esGrupo || !motor.existe(id)) return
-        if (!solicitada && (!vida.ajustes.voz.entrantes || chat(id).silenciado || vida.entrante != null)) return
+        if (enLlamada != null || !vida.adulto || chat(id).esGrupo || !motor.existe(id)) return false
+        if (!solicitada && (!vida.ajustes.voz.entrantes || chat(id).silenciado || vida.entrante != null)) return false
         val entrada = Entrante(id, UUID.randomUUID().toString(), System.currentTimeMillis() + 45_000)
         cambiar { it.copy(entrante = entrada) }
         espera?.cancel()
@@ -256,6 +295,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         val t = saludoPara(id); val v = vida.ajustes.voz
         saludo = Saludo(id, t, v.vozLia, alcance.async { intentar { servidor.audio(t, v.vozLia, "calma", false, id, if (v.ambiente) Llamadas.ambiente(t) else "") } })
         alTimbrar(entrada)
+        return true
     }
 
     fun resolver(token: String, contestar: Boolean): String? {
@@ -392,6 +432,8 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
                 if (permiso(it.que) == Permiso.SOLO) confirmar(id)
             }
         }
+        val citada = if (crisis) null else citar(id, t, ahora)
+        if (!citada.isNullOrEmpty()) cambiarChat(id) { it.copy(mensajes = it.mensajes + Mensaje(nuevoId(), AVISO, citada, ahora)) }
         val animo = if (!esPareja(id)) c.animo else Emociones.sentir(c.animo ?: Animo(), t, revision.marcas, vida.ajustes.trato.celos, ahora,
             maxOf(c.ultimo?.a ?: 0L, c.llamada.lastOrNull()?.a ?: 0L))
         val peticion = Mensaje(nuevoId(), YO, t, ahora)
@@ -423,6 +465,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
                         }
                     })
                 quedar(id, r)
+                if (citada == null && !crisis) cumplir(id, r.burbujas)
             } catch (e: Fallo) {
                 if (e.codigo == 403) ajeno = true
                 throw e
@@ -483,9 +526,9 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     fun contexto(c: Chat, motivo: String? = null, plan: String = "", t: Long = System.currentTimeMillis()): Servidor.Contexto {
         val k = vida.ajustes.trato
         val clave = if (vida.adulto && !c.esGrupo) vida.clave else ""
-        if (!esPareja(c.id)) return Servidor.Contexto(evitar = k.evitar, clave = clave, motivo = motivo, plan = plan, siente = if (c.esGrupo) null else c.siente, pausa = c.pausa)
+        if (!esPareja(c.id)) return Servidor.Contexto(evitar = k.evitar, clave = clave, motivo = motivo, plan = plan, siente = if (c.esGrupo) null else c.siente, pausa = c.pausa, cita = citaDicha[c.id].takeIf { motivo == null })
         val animo = Rasgo.entries.associate { it.clave to if (k.animoActivo || it == Rasgo.CELOS && k.celos == 0) Emociones.nivel(c.animo ?: Animo(), it, k.celos, t) else 1 }.filterValues { it != 1 }
-        return Servidor.Contexto(animo, mapOf("coqueteo" to k.coqueteo, "romance" to k.romance, "sensual" to k.sensual, "lenguaje" to k.lenguaje).filterValues { it != 1 }, k.evitar, clave, propuestas[c.id]?.que?.clave, motivo, plan, c.siente, c.pausa)
+        return Servidor.Contexto(animo, mapOf("coqueteo" to k.coqueteo, "romance" to k.romance, "sensual" to k.sensual, "lenguaje" to k.lenguaje).filterValues { it != 1 }, k.evitar, clave, propuestas[c.id]?.que?.clave, motivo, plan, c.siente, c.pausa, citaDicha[c.id].takeIf { motivo == null })
     }
 
     /** De qué te va a escribir. Un plan tuyo que ya llegó va antes que todo lo demás. */
@@ -572,7 +615,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         alProgramar(); return l
     }
     fun quitarRecordatorio(id: String) { cambiar { v -> v.copy(recordatorios = v.recordatorios.filter { it.id != id }) }; alProgramar() }
-    fun proximaAlarma() = (vida.programadas.map { it.a } + vida.recordatorios.map { it.a }).minOrNull()
+    fun proximaAlarma() = (vida.programadas.map { it.a } + vida.recordatorios.map { it.a } + vida.citas.map { it.a }).minOrNull()
 
     private fun marcar(id: String, e: Estado, solo: Set<String>? = null) = cambiarChat(id) { c -> c.copy(mensajes = c.mensajes.map { if (it.mio && it.estado < e && (solo == null || it.id in solo)) it.copy(estado = e) else it }) }
 

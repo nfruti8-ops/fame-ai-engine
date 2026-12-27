@@ -53,7 +53,7 @@ private fun Nucleo() {
             Renglon("Voz", nota = voz, icono = Ico.MICROFONO, alTocar = ir("voz"))
         }
         Grupo("Lo que hace por ti") {
-            Renglon("Tareas", nota = (v.recordatorios.size + f.programadas(p.slug).size).let { if (it == 1) "1 pendiente" else "$it pendientes" }, icono = Ico.RELOJ, alTocar = ir("tareas"))
+            Renglon("Tareas", nota = (v.recordatorios.size + v.citas.size + f.programadas(p.slug).size).let { if (it == 1) "1 pendiente" else "$it pendientes" }, icono = Ico.RELOJ, alTocar = ir("tareas"))
             Renglon("Investigaciones", nota = if (v.informes.isEmpty()) "Ninguna todavía" else if (v.informes.size == 1) "1 guardada" else "${v.informes.size} guardadas", icono = Ico.BUSCAR, alTocar = ir("informes"))
         }
         Grupo("Todavía no") {
@@ -165,7 +165,7 @@ private fun PantallaVoz() {
                 alTocar = { nav.ir(Ruta.Llamada("mia")) })
             RenglonInterruptor("Notas de voz espontáneas", a.notas, "Los personajes pueden enviarte audios") { v -> f.ajustar { it.copy(voz = it.voz.copy(notas = v)) } }
             RenglonInterruptor("Ambiente suave", a.ambiente, "Movimiento del teléfono o calle en nuevos audios y llamadas") { v -> f.ajustar { it.copy(voz = it.voz.copy(ambiente = v)) } }
-            RenglonInterruptor("Que me llamen por iniciativa propia", a.entrantes, "Siempre puedes escribir «márcame»") { v -> f.ajustar { it.copy(voz = it.voz.copy(entrantes = v)) } }
+            RenglonInterruptor("Que me llamen por iniciativa propia", a.entrantes, "Siempre puedes escribir «márcame» o «márcame a las 10»") { v -> f.ajustar { it.copy(voz = it.voz.copy(entrantes = v)) } }
             for (chat in f.chats.values.filter { it.llamada.isNotEmpty() }) Renglon("Borrar memoria de llamadas de ${f.nombre(chat.id)}", alTocar = {
                 capas.confirmarBorrado("¿Borrar memoria de llamadas?", "Se olvidan los turnos de voz. Tu chat se conserva.", "Borrar") { f.olvidarLlamada(chat.id) }
             })
@@ -189,12 +189,14 @@ private fun PantallaTareas() {
         Grupo("Pídeselo en el chat") { for ((h, e) in listOf(Herramienta.RECORDATORIO to "recuérdame mañana a las 5 llamar a mi mamá", Herramienta.INVESTIGAR to "investiga qué celular dura más con pila", Herramienta.PUBLICAR to "programa una publicación hoy a las 8 de la noche que diga: ya es viernes", Herramienta.RECORDAR to "acuérdate de que no me gusta el picante", Herramienta.OLVIDAR to "olvida lo del picante")) {
             val m = f.permiso(h); Renglon(h.titulo, nota = "«$e»", alTocar = { capas.menu(h.titulo) { c -> OpcionMenu(Ico.AYUDA, "Preguntar antes", h.hace, 0) { c.cerrar(); f.permitir(h, Permiso.PREGUNTAR) }; if (!h.delicada) OpcionMenu(Ico.PALOMA, "Hacerlo sin preguntar", turno = 1) { c.cerrar(); f.permitir(h, Permiso.SOLO) }; OpcionMenu(Ico.CERRAR, "No usar", turno = 2, peligro = true) { c.cerrar(); f.permitir(h, Permiso.NUNCA) } } }) { Texto(when (m) { Permiso.PREGUNTAR -> "Pregunta"; Permiso.SOLO -> "Sola"; Permiso.NUNCA -> "Apagada" }, estilo = Letra.menor, color = color.suave) }
         } }
-        if (v.recordatorios.isNotEmpty() || prog.isNotEmpty()) Grupo("Pendientes") {
+        Grupo("Llamadas") { Renglon("Que te marque a cierta hora", nota = "«márcame a las 10:30 de la noche», «mañana a las 8». Para quitarla: «ya no me marques»", icono = Ico.TELEFONO) }
+        if (v.recordatorios.isNotEmpty() || v.citas.isNotEmpty() || prog.isNotEmpty()) Grupo("Pendientes") {
+            v.citas.sortedBy { it.a }.forEach { r -> Renglon("Llamada de ${f.nombre(r.de)}", nota = cuando(r.a, t).replaceFirstChar { it.uppercase() }, icono = Ico.TELEFONO) { BotonRedondo(Ico.CERRAR, "Quitar llamada", tam = 36.dp, fondo = color.hundida) { f.quitarCita(r.id) } } }
             v.recordatorios.sortedBy { it.a }.forEach { r -> Renglon(r.texto, nota = cuando(r.a, t).replaceFirstChar { it.uppercase() }, icono = Ico.RELOJ) { BotonRedondo(Ico.CERRAR, "Quitar recordatorio", tam = 36.dp, fondo = color.hundida) { f.quitarRecordatorio(r.id) } } }
             prog.forEach { r -> Renglon(r.texto.ifEmpty { "Foto o video" }, nota = "Publicación: ${cuando(r.a, t)}", icono = Ico.ENVIAR, alTocar = { nav.ir(Ruta.DePersonaje(p.slug)) }) }
         }
         if (v.bitacora.isNotEmpty()) Grupo("Lo que ha hecho") { v.bitacora.take(30).forEach { h -> Renglon(h.resultado, nota = "${Herramienta.entries.find { it.clave == h.herramienta }?.titulo ?: h.herramienta} · ${horaODia(h.a, t)}", icono = if (h.bien) Ico.PALOMA else Ico.CERRAR) } }
-        Nota("Entiende estas formas de pedirlo y algunas parecidas. Los recordatorios suenan a su hora, aunque Android puede retrasarlos unos minutos para ahorrar batería.")
+        Nota("Entiende estas formas de pedirlo y algunas parecidas. Los recordatorios y las llamadas suenan a su hora con el teléfono prendido. Si a FAME le limitas la batería, Android puede retrasarlos.")
     }
 }
 

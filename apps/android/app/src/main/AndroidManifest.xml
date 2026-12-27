@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Para que una llamada se vea completa con el teléfono bloqueado. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Para que una llamada pedida «a las 10:30» suene a las 10:30 y no unos minutos después. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- Para encontrar la voz y el reconocimiento de voz que ya trae el teléfono. -->
     <queries>
