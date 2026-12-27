@@ -16,6 +16,16 @@ from sentencepiece import SentencePieceProcessor
 BASE = Path(__file__).resolve().parent
 MODELS = Path(os.getenv("MODELOS_VOZ", BASE / "modelos"))
 SR = 24000
+CUADRO = 1920  # 80 ms de sonido
+# El modelo reserva memoria para 1000 cuadros y la copia entera en cada paso; una frase usa menos de 400.
+# Con 448 el modelo da exactamente lo mismo y cada paso tarda un tercio menos.
+MEMORIA = 448
+MIL, JUSTA = (bytes.fromhex(f"0a0208010a0308{n}0a0208100a020840") for n in ("e807", "c003"))
+# A veces la voz se atora: se queda callada a media frase, sigue generando silencio y puede no terminar nunca.
+# Si pasa más de 1.3 s callada, vuelve a donde se calló y de varias continuaciones sigue con la que menos se parece al
+# silencio. Con menos espera se metía en pausas normales: tardaba más y se le entendía peor.
+# Los números son cuadros de 80 ms, salvo VUELTAS y OPCIONES.
+BLOQUE, CALLADA, DEJA, SALE, VUELTAS, OPCIONES = 4, 16, 4, 3, 6, 8
 
 
 def state(items):
@@ -36,18 +46,18 @@ class Voice:
         opts.inter_op_num_threads = 1
         opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
 
-        def model(name):
-            return ort.InferenceSession(
-                str(path / (name + ".onnx")),
-                sess_options=opts,
-                providers=["CPUExecutionProvider"],
-            )
+        def model(que):
+            return ort.InferenceSession(que, sess_options=opts, providers=["CPUExecutionProvider"])
 
-        self.tts = model("flow_lm_main_int8")
-        self.flow = model("flow_lm_flow")
-        self.text = model("text_conditioner")
-        self.audio = model("mimi_decoder")
+        self.tts = model((path / "flow_lm_main_int8.onnx").read_bytes().replace(MIL, JUSTA))
+        self.flow = model(str(path / "flow_lm_flow.onnx"))
+        self.text = model(str(path / "text_conditioner.onnx"))
+        self.audio = model(str(path / "mimi_decoder.onnx"))
         self.info = json.loads((path / "bundle.json").read_text())
+        self.memoria = [
+            {**i, "shape": [MEMORIA if n == 1000 else n for n in i["shape"]]}
+            for i in self.info["flow_lm_state_manifest"]
+        ]
         self.bos = np.load(path / "bos_before_voice.npy", allow_pickle=False)
         self.tok = SentencePieceProcessor(model_file=str(path / "tokenizer.model"))
         self.profiles = dict(np.load(BASE / "voz.npz", allow_pickle=False))
@@ -60,7 +70,7 @@ class Voice:
             words += "."
         tokens = np.array([self.tok.encode(words)], dtype="int64")
         ref = self.profiles[profile]
-        hidden = state(self.info["flow_lm_state_manifest"])
+        hidden = state(self.memoria)
         rng = np.random.default_rng(seed)
 
         def advance(a, b):
@@ -77,32 +87,67 @@ class Voice:
         z = np.full((1, 1, 32), np.nan, dtype="float32")
         empty = np.empty((1, 0, 1024), "float32")
         end = None
-        seq = []
-        for t in range(min(180, 36 + 2 * len(words))):
+        seq, son, nivel = [], [], []
+        dsp, decodificado = state(self.info["mimi_state_manifest"]), {}
+        # Para volver a un cuadro basta con decirle a cada capa en cuál va: lo de adelante se escribe encima.
+        cuentas, antes = [k for k, x in hidden.items() if x.shape == (1,)], []
+        vueltas, hasta, silencio = 0, 0, None
+
+        def sonar():
+            nonlocal dsp
+            decodificado[len(son)] = dsp
+            y, *out = self.audio.run(None, {"latent": np.concatenate(seq[len(son) :], axis=1), **dsp})
+            dsp = dict(zip(dsp.keys(), out, strict=True))
+            y = y.reshape(-1, CUADRO)
+            son.extend(y)
+            nivel.extend(np.sqrt(np.mean(y**2, axis=1)))
+            decodificado.pop(len(son) - CALLADA - 2 * BLOQUE, None)
+
+        def sacar(c, temp):
+            x = rng.normal(0, math.sqrt(temp), (1, 32)).astype("float32")
+            for j in range(steps):
+                dx = self.flow.run(None, dict(c=c, s=times[j], t=times[j + 1], x=x))[0]
+                x += dx / steps
+            return x
+
+        while len(seq) < min(180, 36 + 2 * len(words)):
             if cancel():
                 raise InterruptedError()
+            t = len(seq)
+            antes[t:] = [({k: hidden[k] for k in cuentas}, z)]
             c, score = advance(z, empty)
             if end is None and score > -3.5:
                 end = t + (9 if len(words.split()) <= 5 else 5)
             if end is not None and t >= end:
                 break
-            x = rng.normal(0, math.sqrt(temp), (1, 32)).astype("float32")
-            for j in range(steps):
-                dx = self.flow.run(None, dict(c=c, s=times[j], t=times[j + 1], x=x))[0]
-                x += dx / steps
+            if t < hasta:
+                x = max(
+                    (sacar(c, 2 * temp) for _ in range(OPCIONES)), key=lambda x: np.sum((x - silencio) ** 2)
+                )
+            else:
+                x = sacar(c, temp)
             z = x[:, None, :]
             seq.append(z)
+            if len(seq) - len(son) < BLOQUE:
+                continue
+            sonar()
+            suena = np.flatnonzero(np.array(nivel) >= 0.03 * max(0.05, *nivel))
+            callada = len(nivel) - (suena[-1] + 1 if len(suena) else 0)
+            if end is not None or callada < CALLADA or vueltas == VUELTAS:
+                continue
+            vueltas += 1
+            silencio = np.mean(seq[len(seq) - callada + 1 :], axis=0)[0]
+            a = (len(nivel) - callada + DEJA) // BLOQUE * BLOQUE
+            hasta = a + SALE
+            del seq[a:], son[a:], nivel[a:]
+            dsp = decodificado[a]
+            cuenta, z = antes[a]
+            hidden.update(cuenta)
         if end is None:
             raise ValueError("La frase se alargó demasiado.")
-        dsp = state(self.info["mimi_state_manifest"])
-        parts = []
-        for i in range(0, len(seq), 16):
-            if cancel():
-                raise InterruptedError()
-            y, *out = self.audio.run(None, {"latent": np.concatenate(seq[i : i + 16], axis=1), **dsp})
-            dsp.update(zip(dsp.keys(), out, strict=True))
-            parts.append(y.ravel())
-        return np.concatenate(parts)
+        if len(seq) > len(son):
+            sonar()
+        return np.concatenate(son)
 
 
 def estilo(voz, siente, suave):

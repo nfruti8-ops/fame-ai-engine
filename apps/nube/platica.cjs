@@ -29,6 +29,7 @@ palabra ::= [a-zA-ZáéíóúüñÁÉÍÓÚÜÑ0-9¿¡,;:'%$-]{1,18}` : ""}`;
 /**
  * En una llamada no hay mensajitos: es una sola respuesta hablada, en un renglón, con oraciones que se siguen. Primero dice cómo se siente, porque de eso depende la voz.
  * Las oraciones pueden ser largas a propósito: con un tope corto, al llegar a él el modelo ya no podía poner un espacio y pegaba las palabras.
+ * Cada oración empieza con letra: si no, a veces numeraba la respuesta y lo primero que se oía era «uno».
  */
 const hablada = (n, mas, sinPreguntar, min, agil, ojo) => `root ::= ${agil ? `${ojo ? `${mas ? `"${mas}: " sino "\\n" ` : ""}"quiere: " quiere "\\n" ` : ""}"[" siento "] "` : `"lee: " lee "\\n" ${mas ? `"${mas}: " sino "\\n" ` : ""}"quiere: " quiere "\\n" "siento: " siento "\\n" "hago: " hago "\\n" "> "`} primera (" " frase){${min - 1},${n - 1}}
 lee ::= ${LETRA}{4,120}
@@ -36,8 +37,11 @@ sino ::= ${op(["sí", "no"])}
 quiere ::= ${op(QUIERE)}
 siento ::= ${op(SIENTE)}
 hago ::= ${op(HACE.filter((h) => !sinPreguntar || h !== "preguntar"))}
-primera ::= abre? palabra ([,;]? " " abre? palabra cierra?){0,60} [.!?]
-frase ::= abre? palabra ([,;]? " " abre? palabra cierra?){1,60} [.!?]
+primera ::= letra palabra? sigue{0,60} [.!?] | "¿" letra palabra? junto{0,60} "?" | "¡" letra palabra? junto{0,60} "!"
+frase ::= letra palabra? sigue{1,60} [.!?] | "¿" letra palabra? junto{1,60} "?" | "¡" letra palabra? junto{1,60} "!"
+sigue ::= [,;]? " " abre? palabra cierra?
+junto ::= [,;]? " " palabra
+letra ::= [a-zA-ZáéíóúüñÁÉÍÓÚÜÑ]
 abre ::= [¿¡]
 cierra ::= [?!] ","
 palabra ::= [a-zA-ZáéíóúüñÁÉÍÓÚÜÑ0-9]{1,18}`;
@@ -45,8 +49,11 @@ palabra ::= [a-zA-ZáéíóúüñÁÉÍÓÚÜÑ0-9]{1,18}`;
 /** Lo mismo para el modelo ligero, que escribe más rápido de lo que ella habla: primero cómo se siente y luego todo seguido. */
 const ligera = (n, min) => `root ::= "[" siento "] " primera (" " frase){${min - 1},${n - 1}}
 siento ::= ${op(SIENTE)}
-primera ::= abre? palabra ([,;:]? " " abre? palabra cierra?){0,60} [.!?]
-frase ::= abre? palabra ([,;:]? " " abre? palabra cierra?){1,60} [.!?]
+primera ::= letra palabra? sigue{0,60} [.!?] | "¿" letra palabra? junto{0,60} "?" | "¡" letra palabra? junto{0,60} "!"
+frase ::= letra palabra? sigue{1,60} [.!?] | "¿" letra palabra? junto{1,60} "?" | "¡" letra palabra? junto{1,60} "!"
+sigue ::= [,;:]? " " abre? palabra cierra?
+junto ::= [,;:]? " " palabra
+letra ::= [a-zA-ZáéíóúüñÁÉÍÓÚÜÑ]
 abre ::= [¿¡]
 cierra ::= [?!] ","
 palabra ::= [a-zA-ZáéíóúüñÁÉÍÓÚÜÑ0-9]{1,18}`;
@@ -547,18 +554,26 @@ const ALTO = /^[^a-z]*((no|oye|ya|mejor|espera(te)?|porfa|por favor|leo|amor),? 
 const PARA = (c, w) => (w.quiere === "parar" && VENIAN(c, w)) || (c.alto && !!w.quiere), NO_ERA = (c, w) => c.dudosa && !PARA(c, w);
 /** Lo que ya se puede leer mientras escribe: solo renglones terminados. */
 /**
- * Una oración larga se dice por partes: en una coma, o antes de un «porque», donde cualquiera respira. La primera parte es corta, para que empiece a oírse pronto.
+ * Una oración larga se dice por partes: en una coma, o antes de un «porque», donde cualquiera respira. Van de 15 a unas 45 letras: hacer la voz de una parte más larga tarda más de lo que dura la anterior, y ahí quedaba un silencio.
  * Lo que ya se cortó no cambia aunque la oración siga creciendo, porque ya se está diciendo.
  */
-const JUNTA = "porque|pero|aunque|cuando|mientras|entonces|as[ií] que|para que|hasta que|y (?:ya|me|no|luego|la neta|la verdad|yo|t[uú]|se|te|le|lo|hasta|despu[eé]s|ahora|ahorita|de repente|eso|en|tambi[eé]n|todo)";
-const corte = (junta) => new RegExp(`^(?:, | (?=(?:${junta}) ))(?=[^.!?¿¡]{20})`, "i"), CORTE = corte(JUNTA), CORTE_YA = corte(JUNTA + "|y|que|con|para|por|como|donde|sin"); // a las 55 letras ya se corta donde se pueda
-const respira = (x, n = 30) => {
-  for (let i = n + 2; i < x.length; i++) if (x[i] === "," || x[i] === " ") { const m = (i > 57 ? CORTE_YA : CORTE).exec(x.slice(i, i + 40)); if (m) return `${x.slice(0, i).replace(/,$/, "")},\n${respira("> " + x.slice(i + m[0].length))}`; }
+const JUNTA = "porque|pero|aunque|cuando|mientras|entonces|as[ií] que|para que|hasta que|y (?:ya|me|no|luego|la neta|la verdad|yo|t[uú]|se|te|le|lo|hasta|despu[eé]s|ahora|ahorita|hoy|ayer|ma[nñ]ana|de repente|al final|por eso|por fin|aparte|adem[aá]s|todav[ií]a|casi|solo|nos|cuando|estoy|ando|tengo|estuvo|fue|creo|eso|en|tambi[eé]n|todo)";
+// Antes de un «pero» se corta sin esperar a ver qué sigue: cada letra que se espera retrasa la voz. En una coma sola, y desde las 40 letras donde se pueda, solo si detrás viene algo más que un «mi amor».
+const MAS_YA = "y|que|con|para|por|como|donde|sin|en|antes|desde|hace|a ver", AQUI = `,? (?=(?:${JUNTA}) )|, (?=[¿¡]?[^.!?¿¡]{10})`, CORTE = new RegExp(`^(?:${AQUI})`, "i"), CORTE_YA = new RegExp(`^(?:${AQUI}| (?=(?:${MAS_YA}) [^.!?¿¡]{10}))`, "i");
+// Puede que aquí se corte, pero falta ver qué sigue. No se busca más adelante: al llegar esas letras el corte cambiaría de lugar con la frase ya dicha.
+const FALTA = /^, [¿¡]?[^.!?¿¡]{0,9}$/, FALTA_YA = new RegExp(`^(?:, [¿¡]?| (?:${MAS_YA}) )[^.!?¿¡]{0,9}$`, "i");
+// «los pies de, cuando bailamos» o «tengo, que ir» suenan mal: sin coma no se corta detrás de una palabra que pide la que sigue.
+const COJA = / (?:de|del|a|al|en|con|por|para|que|y|o|ni|la|el|lo|los|las|un|una|unos|unas|mis?|tus?|sus?|muy|tan|sin|desde|hasta|tengo|tienes?|tenemos|tienen|tuve|ten[ií]a|hay|creo|algo|nada)$/i;
+const respira = (x) => {
+  for (let i = 17; i < x.length; i++) if (x[i] === "," || (x[i] === " " && !COJA.test(x.slice(0, i)))) {
+    const r = x.slice(i, i + 40), m = (i > 42 ? CORTE_YA : CORTE).exec(r); if (m) return `${x.slice(0, i).replace(/,$/, "")},\n${respira("> " + x.slice(i + m[0].length))}`;
+    if ((i > 42 ? FALTA_YA : FALTA).test(r)) return x;
+  }
   return x;
 };
 /** `relato`: en un audio todo va corrido; cada oración terminada cuenta como un mensaje, para irla grabando. */
 function parcial(s, relato = false) {
-  if (relato === "llamada") s = s.replace(/^\[([^\]\n]+)\] /m, "siento: $1\n> "); if (relato === "llamada") s = (/[.!?]$/.test(s) ? s + "\n" : s).split("\n").map((x) => (x.startsWith("> ") ? x.replace(/([.!?]) +/g, "$1\n> ").split("\n").map((o, k) => respira(o, k ? 30 : 20)).join("\n") : x)).join("\n"); // en cuanto cierra una oración, ya se puede decir
+  if (relato === "llamada") s = s.replace(/^\[([^\]\n]+)\] /m, "siento: $1\n> "); if (relato === "llamada") s = (/[.!?]$/.test(s) ? s + "\n" : s).split("\n").map((x) => (x.startsWith("> ") ? x.replace(/([.!?]) +/g, "$1\n> ").split("\n").map(respira).join("\n") : x)).join("\n"); // en cuanto cierra una oración, ya se puede decir
   else if (relato) { const i = s.indexOf("\n> "); if (i >= 0) s = s.slice(0, i + 3) + s.slice(i + 3).replace(/([.!?…]+)[ \n]+(?:> )?/g, "$1\n> "); }
   const l = s.split("\n").slice(0, -1), g = (n) => l.find((x) => x.startsWith(n + ": "))?.slice(n.length + 2);
   return { siento: g("siento"), quiere: g("quiere"), iba: g("iba"), retoma: g("retoma"), lee: g("lee"), hago: g("hago"), messages: l.filter((x) => x.startsWith("> ")).map((x) => x.slice(2).trim()).filter(Boolean) };

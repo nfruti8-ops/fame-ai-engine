@@ -39,11 +39,11 @@ No digas que algo funciona si no lo ejecutaste.
 
 ## Dónde se conecta una voz
 
-En `apps/android/app/src/main/kotlin/mx/fame/app/lia/Voz.kt` hay dos interfaces: `Habla` (dice un texto) y `Oido` (escucha). Hoy usan los motores del teléfono. `pantallas/Voz.kt` es la pantalla de plática por voz y `Fame.habla` y `Fame.oido` guardan cuál se usa.
+En `apps/android/app/src/main/kotlin/mx/fame/app/lia/Voz.kt` hay dos interfaces: `Habla` (dice un texto) y `Oido` (escucha). `Habla` usa la voz de Lía (`HablaLia`, en `Llamada.kt`) y `Oido`, el reconocimiento de voz del teléfono. `pantallas/Voz.kt` es la pantalla de plática por voz y `Fame.habla` y `Fame.oido` guardan cuál se usa.
 
 1. En el servidor, un proceso aparte con Pocket TTS y los perfiles de `apps/voz/lia/voz.npz`, sin puerto a internet, como el modelo de lenguaje.
 2. En `servidor.cjs`, una ruta nueva (por ejemplo `/v1/decir`: texto y emoción → audio) que pase por el mismo cifrado y por `pasar()`, que revisa que sea el teléfono del dueño. Son los mismos pasos que `/v1/charla`.
-3. En la app, una clase nueva que implemente `Habla`, pida ese audio y lo reproduzca. Deja la voz del teléfono de respaldo.
+3. En la app, una clase nueva que implemente `Habla`, pida ese audio y lo reproduzca. Desde la 3.9 no hay voz de respaldo: una frase que no sale se vuelve a pedir y, si tampoco, se lee en la pantalla. Nunca se cambia por la voz del teléfono.
 4. `/v1/charla` entrega cada mensaje en cuanto está listo, y la primera frase se puede decir sin esperar a las demás. El campo `siente` trae la emoción.
 
 5. Al empezar la llamada, y mientras dure, llama a `cede()` (lo hace `/v1/estado`) para que la red de personajes suelte el modelo.
