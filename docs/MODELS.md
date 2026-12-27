@@ -6,7 +6,7 @@
 |---|---|---|---|
 | **Principal (CPU)** | Gemma 4 E4B, cuantizado QAT Q4_0 (5.2 GB) | Apache 2.0 | integrado y probado de punta a punta |
 | **Principal de la app (16 GB de RAM)** | Gemma 4 26B-A4B, cuantizado UD-Q2_K_XL (10.5 GB) | Apache 2.0 | en `apps/nube`; ver «Modelo grande» |
-| **Llamadas de la app (16 GB de RAM)** | Gemma 4 E2B, cuantizado QAT Q4_0 (3.3 GB) | Apache 2.0 | en `apps/nube`, junto al grande; solo habla por teléfono, ver `ENTREGA.md` 3.8 |
+| **Llamadas de la app (22 GB de RAM o más)** | Gemma 4 E2B, cuantizado QAT Q4_0 (3.3 GB) | Apache 2.0 | en `apps/nube`, junto al grande; solo habla por teléfono, ver `ENTREGA.md` 3.8 |
 | **Buscador de recuerdos** | multilingual-e5-small, Q8 (0.13 GB) | MIT | en `apps/nube` |
 | **Visión** | la pieza oficial del mismo modelo, `gemma-4-E4B-it-mmproj.gguf` (1 GB) | Apache 2.0 | integrada en `apps/nube`; el Test Studio no la usa |
 | **Alternativo (GPU)** | Gemma 4 12B | Apache 2.0 | probado solo en CPU y pocas veces; muy lento sin GPU |
