@@ -7,8 +7,18 @@ let bad = 0; const ok = (c, m) => { console.log((c ? "ok  " : "FALLO  ") + m); i
 require(W + "/pq.js"); require(W + "/cifrado.js"); const X = globalThis.Cifrado, nuevo = () => crypto.randomBytes(32).toString("base64url");
 fs.writeFileSync(D + "/llave", crypto.randomBytes(96).toString("base64")); fs.mkdirSync(D + "/casa");
 fs.writeFileSync(D + "/modelo", `#!/usr/bin/env node\nrequire("fs").appendFileSync(${JSON.stringify(D + "/pids")}, process.pid + "\\n"); require("http").createServer((q, r) => r.end("{}")).listen(8099, "127.0.0.1");\n`, { mode: 0o755 });
+// Sin VOZ_SOCKET, también la voz es de mentira: tres pedazos mal cortados a propósito, uno cada 60 ms.
+const V = process.env.VOZ_SOCKET || D + "/voz.sock", colgaron = []; const deMentira = process.env.VOZ_SOCKET ? null : require("net").createServer((c) => {
+  c.on("error", () => {}); let si = true; c.on("close", () => { if (si) colgaron.push(1); });
+  c.once("data", async (d) => {
+    const p = JSON.parse(d), x = [1, 2, 3].map((v) => Buffer.alloc(8000, v)); if (p.texto.includes("nada")) { si = false; return c.end(); }
+    if (!p.seguido) { si = false; return c.end(Buffer.concat(x)); }
+    const l = Buffer.concat([...x, Buffer.alloc(0)].map((b) => { const n = Buffer.alloc(4); n.writeUInt32LE(b.length); return Buffer.concat([n, b]); }));
+    for (let i = 0; i < l.length; i += 8001) { c.write(l.subarray(i, i + 8001)); await dormir(60); } si = false; c.end();
+  });
+}).listen(V);
 let s, registro = ""; const encender = async () => {
-  s = spawn(process.execPath, [path.join(__dirname, "servidor.cjs")], { env: { ...process.env, PORT: P, WWW: W, LLAVE: D + "/llave", CASA: D + "/casa", MODELO: "x", LLAMA: D + "/modelo", VIGILA: "300", ABIERTO: "" } });
+  s = spawn(process.execPath, [path.join(__dirname, "servidor.cjs")], { env: { ...process.env, PORT: P, WWW: W, LLAVE: D + "/llave", CASA: D + "/casa", MODELO: "x", LLAMA: D + "/modelo", VIGILA: "300", ABIERTO: "", VOZ_SOCKET: V } });
   s.stdout.on("data", (d) => (registro += d)); s.stderr.on("data", (d) => (registro += d));
   for (let i = 0; i < 50; i++) { if (await fetch(U + "/conexion.json").then(() => true, () => false)) return; await dormir(100); } throw new Error("no encendió: " + registro);
 };
@@ -23,6 +33,18 @@ const apagar = () => new Promise((r) => { s.on("exit", r); s.kill(); }), pids = 
   const voz = { pase: yo, personaje: "mia", texto: "Hola, ¿cómo va tu día?", voz: 1, siente: "alegría" };
   ok((await post("/v1/decir", { ...voz, voz: 3 })).estado === 400, "perfil inexistente");
   ok((await post("/v1/decir", { ...voz, texto: "x".repeat(146) })).estado === 400, "límite de síntesis");
+  /** Como la app: cada renglón se abre con su lugar. Lanza si alguno falta o viene cambiado. */
+  const seguido = async (b, hasta = 1e9) => {
+    const m = await X.pedir(K, JSON.stringify({ ...voz, ...b, seguido: true }), "/v1/decir"), a = new AbortController(), r = await fetch(U + "/v1/decir", { method: "POST", body: m.datos, signal: a.signal }), t = Date.now(); let resto = "", l = [];
+    try { for await (const c of r.body) { const x = (resto + Buffer.from(c).toString("latin1")).split("\n"); resto = x.pop(); for (const y of x) l.push({ ...JSON.parse(await X.leer(K, y, "/v1/decir", m.id + "|" + l.length)), a: Date.now() - t }); if (l.length >= hasta) a.abort(); } } catch (e) { if (!a.signal.aborted) throw e; }
+    return l;
+  };
+  { const l = await seguido({}), f = l.pop(), pcm = Buffer.concat(l.map((x) => Buffer.from(x.pcm, "base64")));
+    ok(f.fin && f.estado === 200 && f.cuerpo.hz === 24000 && l.length > 1 && pcm.length > 12000 && !(pcm.length % 2), "la voz llega por pedazos, en orden y con final"); ok(l[0].a < f.a - 50, `el primero llega antes de que termine: ${l[0].a} de ${f.a} ms`);
+    if (deMentira) ok([1, 2, 3].every((v, i) => pcm.subarray(i * 8000, i * 8000 + 8000).every((y) => y === v)), "no se pierde ni se revuelve nada");
+    const e = await seguido({ voz: 3 }); ok(e.length === 1 && e[0].fin && e[0].estado === 400, "por pedazos, los errores también llegan cifrados"); ok((await seguido({ pase: otro }))[0].estado === 403, "otro teléfono tampoco entra a la voz por pedazos");
+    if (deMentira) { const z = await seguido({ texto: "no digas nada" }); ok(z.length === 1 && z[0].estado === 503, "si no hay voz, lo dice"); const n = colgaron.length; await seguido({}, 1); for (let i = 0; i < 30 && colgaron.length === n; i++) await dormir(50); ok(colgaron.length === n + 1, "si la interrumpen, el motor deja de hacer la frase");
+      const v = await post("/v1/decir", voz); ok(v.estado === 200 && Buffer.from(v.cuerpo.pcm, "base64").length === 24000, "las apps anteriores la siguen recibiendo completa"); } }
   if (process.env.VOZ_SOCKET) {
     for (const i of [1, 2]) {
       const r = await post("/v1/decir", { ...voz, voz: i, personaje: i === 1 ? "mia" : "luna", ambiente: "calle" });
@@ -42,4 +64,4 @@ const apagar = () => new Promise((r) => { s.on("exit", r); s.kill(); }), pids = 
   ok(pids().pop() !== viejo && (await post(E, { pase: dueño })).cuerpo.fase === "listo", "si el modelo se traba, se cierra y vuelve solo");
   const n = pids().pop(); process.kill(n, "SIGKILL"); for (let i = 0; i < 40 && pids().pop() === n; i++) await dormir(500);
   ok(pids().pop() !== n && (await post(E, { pase: dueño })).cuerpo.fase === "listo", "si el modelo se cierra, vuelve solo");
-})().catch((e) => { console.error(e); bad++; }).finally(() => { s.kill(); for (const p of pids()) try { process.kill(p, "SIGKILL"); } catch { /* ya cerró */ } fs.rmSync(D, { recursive: true, force: true }); console.log(bad ? bad + " fallos" : "todo bien"); process.exit(bad ? 1 : 0); });
+})().catch((e) => { console.error(e); bad++; }).finally(() => { s.kill(); deMentira?.close(); for (const p of pids()) try { process.kill(p, "SIGKILL"); } catch { /* ya cerró */ } fs.rmSync(D, { recursive: true, force: true }); console.log(bad ? bad + " fallos" : "todo bien"); process.exit(bad ? 1 : 0); });

@@ -260,7 +260,7 @@ let leidas = []; // renglones del contexto que el modelo ya leyó en la llamada;
  * la plática empieza siempre en el mismo mensaje y el contexto se queda donde se puso la primera vez: en cada turno solo lee lo nuevo.
  * Vive en memoria, es de un solo teléfono (`quien`) y se borra a los diez minutos.
  */
-let hilo = null, ventana = "", olvido = null;
+let hilo = null, olvido = null;
 const firma = (m) => m.role + m.text, firmas = (msgs, i, cut) => msgs.slice(i, Math.min(cut, i + 3)).map(firma);
 function seguir(clave, chat, msgs, cut, start, now, ensayo) {
   clearTimeout(olvido); olvido = setTimeout(() => { hilo = null; leidas = []; }, 600000); olvido.unref?.();
@@ -271,7 +271,7 @@ function seguir(clave, chat, msgs, cut, start, now, ensayo) {
     let suma = hilo.extra; for (let j = Math.max(0, i); j < cut; j++) suma += pesa(msgs[j]);
     if (i >= 0 && suma <= (ensayo ? CABE - 900 : CABE)) { hilo.a = now; return i; } // se recorta mientras ella habla, no cuando le toca contestar
     start = corta;
-  } else if (firmas(msgs, start, cut).join("|") !== ventana) start = corta; // si no viene de leer el chat, se lee lo menos posible
+  } else start = corta; // en la llamada la plática se lee con otra forma: de lo que ya leyó en el chat solo sirve la ficha, así que se empieza cerca
   hilo = { clave, a: now, inicio: firmas(msgs, start, cut), turnos: [], base: [], vistas: new Set(), notas: new Set(), extra: 0, va: null, vida: "" }; leidas = [];
   return start;
 }
@@ -315,7 +315,7 @@ async function arma(ch, chat, now, { situacion = null, vec = null, ensayo = fals
   const intimo = intimate && (!agil || ojo);
   // Dentro del personaje, el modelo ligero no distingue si alguien quiere parar. Si venían en plan íntimo, eso se pregunta antes y aparte (quiereSeguir), y aquí llega ya «leído». Con «grande», es él quien va leyendo una llamada que contesta el ligero.
   const ligero = !!chat.ligero && chat.ligero !== "grande" && agil && (!ojo || chat.ligero === "leído");
-  if (agil) start = seguir(JSON.stringify([chat.quien, ch.slug, chat.userName, !!partner, intimate, chat.evitar, !!chat.ligero]), chat, msgs, cut, start, now, ensayo); else if (!chat.llamada) ventana = firmas(msgs, start, cut).join("|");
+  if (agil) start = seguir(JSON.stringify([chat.quien, ch.slug, chat.userName, !!partner, intimate, chat.evitar, !!chat.ligero]), chat, msgs, cut, start, now, ensayo);
   const past = msgs.slice(start, cut);
 
   // historial, con la hora cuando pasó un buen rato entre mensajes
@@ -325,7 +325,8 @@ async function arma(ch, chat, now, { situacion = null, vec = null, ensayo = fals
     const t = marca + (role === "user" ? neutralize(conFoto(m)) : recorta(expand(m.text), m.text.length > 320 ? 600 : ch.min_bubbles > 1 && !chat.llamada ? 140 : 260)).slice(0, LARGO), u = turns[turns.length - 1];
     const l = role === "user" ? neutralize(conFoto(m)).slice(0, LARGO) : ""; if (u && u.role === role) { u.t.push(t); u.limpio.push(l); } else turns.push({ role, t: [t], limpio: [l] });
   }
-  const puesta = agil && colocar(turns), oir = agil ? { notas: hilo.notas, nuevas: [], ensayo } : null;
+  const puesta = agil && colocar(turns); if (agil && ensayo && !hilo.turnos.length && !hilo.va) { hilo.base = []; hilo.notas.clear(); } // todavía no contesta: el contexto se pone al día
+  const oir = agil ? { notas: hilo.notas, nuevas: [], ensayo } : null;
   const history = turns.map((x) => ({ role: x.role, content: x.leido ? x.leido : x.role === "user" ? x.t.join("\n") : ligero ? hilada(x.t) : chat.llamada ? `> ${hilada(x.t)}` : x.t.map((t) => `> ${t.replace(/\n+/g, " ")}`).join("\n") }));
   if (history[0]?.role === "assistant") history.unshift({ role: "user", content: "(la plática ya había empezado)" });
 
@@ -484,7 +485,7 @@ const contado = (l, c) => (c.llamada ? l.map((t) => t.replace(/\s*\([^)]*\)?/g, 
 const PIDE_LARGO = /\b(cuenta(me|nos|le)?|platica(me|nos)|chisme|que hiciste|que paso|que te paso|como te fue|como estuvo|por que|explica(me)?|describe(me)?|detalle|recomienda(me|s)?|dime (tres|varias|varios|todo)|que opinas|que harias|imagina(te)?)\b/;
 /** Cuántos mensajes y de qué largo: [mínimo, máximo, letras]. */
 const cuantos = (ch, c) => (c.flags.has("crisis") ? [1, 2, 260] : c.audio && !c.para ? [6, 9, 200] : c.corrido ? (c.para || c.corte ? [1, 2, 200] : c.primero ? [2, 4, 200] : c.cuenta || c.obra ? [c.ligero ? 4 : 3, 8, 200] : [2, c.ligero ? 4 : 5, 200]) : c.publico ? [1, ch.min_bubbles > 1 ? 2 : ch.max_bubbles, 240] : c.obra ? [ch.min_bubbles > 1 ? 6 : 2, Math.max(7, ch.max_bubbles), ch.min_bubbles > 1 ? 140 : 420] : ch.min_bubbles > 1 ? (c.corte || c.para || c.primero ? [1, 3, LARGO_CORTITO] : [ch.min_bubbles, c.cuenta ? ch.max_bubbles : Math.min(ch.max_bubbles, ch.min_bubbles + 1), LARGO_CORTITO]) : [1, ch.max_bubbles, 260]);
-const cuerpo = (ch, messages, c, extra) => c.ligero ? { ligero: true, id_slot: 0, messages, max_tokens: 380, temperature: 0.75, top_p: 0.92, top_k: 40, min_p: 0.08, dry_multiplier: 0.5, dry_allowed_length: 5, dry_penalty_last_n: 160, cache_prompt: true, stream: false, chat_template_kwargs: { enable_thinking: false }, grammar: (([min, max]) => ligera(max, min))(cuantos(ch, c)), ...extra } : ({ messages, ...(c.corrido ? { seguido: true } : {}), max_tokens: c.flags.has("crisis") ? 200 : c.audio || c.corrido ? 440 : 380, temperature: c.serio || c.corte ? 0.4 : 1, top_p: 0.95, top_k: 64, min_p: 0.05, dry_multiplier: 0.6, dry_allowed_length: 4, dry_penalty_last_n: 96, cache_prompt: true, stream: false, chat_template_kwargs: { enable_thinking: false }, grammar: (([min, max, tope]) => gramatica(max, c.mas, c.sinPreguntar, min, tope, c.agil, c.ojo, c.agil && !MAL.test(c.dicho), c.audio && !c.para, c.para ? null : c.gusto, c.corrido && !c.audio))(cuantos(ch, c)), ...extra });
+const cuerpo = (ch, messages, c, extra) => c.ligero ? { ligero: true, id_slot: 0, messages, max_tokens: 380, temperature: 0.75, top_p: 0.92, top_k: 40, min_p: 0.08, dry_multiplier: 0.5, dry_allowed_length: 5, dry_penalty_last_n: 160, cache_prompt: true, stream: false, chat_template_kwargs: { enable_thinking: false }, grammar: (([min, max]) => ligera(max, min))(cuantos(ch, c)), ...extra } : ({ messages, lugar: c.llamada ? "llamada" : "chat", ...(c.corrido ? { seguido: true } : {}), max_tokens: c.flags.has("crisis") ? 200 : c.audio || c.corrido ? 440 : 380, temperature: c.serio || c.corte ? 0.4 : 1, top_p: 0.95, top_k: 64, min_p: 0.05, dry_multiplier: 0.6, dry_allowed_length: 4, dry_penalty_last_n: 96, cache_prompt: true, stream: false, chat_template_kwargs: { enable_thinking: false }, grammar: (([min, max, tope]) => gramatica(max, c.mas, c.sinPreguntar, min, tope, c.agil, c.ojo, c.agil && !MAL.test(c.dicho), c.audio && !c.para, c.para ? null : c.gusto, c.corrido && !c.audio))(cuantos(ch, c)), ...extra });
 
 /** En una emergencia nunca puede faltar preguntar si está a salvo ni decirle con quién hablar. Lo que el modelo no haya dicho se agrega al final. */
 const completa = (t, ultimo) => (ultimo ? [t, /a salvo/.test(fold(t)) ? "" : "Estás a salvo ahorita?", has(M.util.R.CRISIS_REPLY_OK, fold(t)) ? "" : "Háblale ya a alguien de confianza o a la Línea de la Vida; la app te está mostrando el número."].filter(Boolean).join(" ") : t);
