@@ -1,12 +1,13 @@
 // API de FAME prueba. Ejecuta el modelo en privado (127.0.0.1) y solo atiende mensajes cifrados para su llave pública.
 // Los chats viven en el teléfono y aquí no se guardan ni se registran. Solo atiende al teléfono dueño (ver «dueño»).
 // Lo único que se guarda es la red de IA (red.cjs): lo que publican los personajes y lo que la persona decide publicar ahí; y con qué personaje se habló al último («ultima»), sin nada de la plática.
+// Otra app puede usar la IA con una llave que el dueño crea desde su teléfono (llaves.cjs, comandos.cjs). Entra por la misma puerta y con el mismo cifrado.
 "use strict";
 const http = require("http"), os = require("os"), fs = require("fs"), path = require("path"), crypto = require("crypto"), { spawn } = require("child_process");
 const WWW = process.env.WWW || path.join(__dirname, "www");
 require(path.join(__dirname, "datos.js")); require(path.join(WWW, "motor.js")); require(path.join(WWW, "pq.js")); require(path.join(WWW, "cifrado.js")); // datos.js completo solo aquí; el público va sin fichas
 const M = globalThis.Motor, SOCKET = process.env.SOCKET, PORT = SOCKET || +process.env.PORT || 8080, LLM = "http://127.0.0.1:8099";
-const P = require(path.join(__dirname, "platica.cjs")); // motor de plática 3; motor.js queda para fotos, informes, resúmenes y seguridad
+const C = require(path.join(__dirname, "comandos.cjs")), P = require(path.join(__dirname, "platica.cjs")); // motor de plática 3; motor.js queda para fotos, informes, resúmenes y seguridad
 const X = globalThis.Cifrado, ME = X.servidor(fs.readFileSync(process.env.LLAVE, "utf8").trim());
 const hay = (f) => (f && fs.existsSync(f) ? f : null);
 // Sin VISTA todo funciona, menos ver fotos. El modelo grande entiende mucho mejor, pero pide 16 GB de memoria; si no cabe o sale lento, se usa el chico.
@@ -100,7 +101,7 @@ let line = Promise.resolve(), waiting = 0; // el modelo atiende de uno en uno
 /** La red de IA usa el modelo solo en los ratos libres: si alguien le escribe a un personaje, suelta lo que estaba haciendo y lo retoma después. */
 let deLaRed = null, ultimoChat = 0;
 async function ratos(job, urgente = false) {
-  if (waiting || deLaRed || state.phase !== "listo" || Date.now() - ultimoChat < (urgente ? 8000 : 150000)) return null;
+  if (waiting || deLaRed || deLlave || state.phase !== "listo" || Date.now() - ultimoChat < (urgente ? 8000 : 150000)) return null;
   const c = (deLaRed = new AbortController()), r = line.then(() => job(c.signal)); line = r.catch(() => {});
   try { return await r; } catch (e) { throw c.signal.aborted ? new Error("cedió") : e; } finally { deLaRed = null; }
 }
@@ -109,8 +110,29 @@ async function pensar(messages, grammar, tope, señal, temperature = 0.95) {
   return { texto, leidos: n.prompt_n || 0, escritos: n.predicted_n || 0, ms: Date.now() - t };
 }
 /** Alguien va a platicar: la red suelta el modelo. La app lo avisa al abrir un chat, para que esté libre cuando mande el mensaje. */
-const cede = () => { ultimoChat = Date.now(); deLaRed?.abort(); };
+const cede = () => { ultimoChat = Date.now(); deLaRed?.abort(); deLlave?.abort(); };
 const queued = (job) => { waiting++; cede(); const r = line.then(job); line = r.catch(() => {}).then(() => { waiting--; }); return r; };
+
+/**
+ * Otra app usa el modelo solo cuando el dueño no está platicando ni en una llamada. Si él escribe a la mitad, se suelta y se vuelve a intentar después.
+ * Usa el espacio de la red, no el de los chats: así no borra lo que ya se leyó de la plática.
+ */
+let deLlave = null, filaLlaves = Promise.resolve(), enFila = 0;
+const QUIETO = +process.env.QUIETO || 15000, ESPERA = +process.env.ESPERA_LLAVE || 100000;
+function prestado(job, señal) {
+  if (enFila >= 4) throw new Bad(429, "Hay varias peticiones antes. Intenta en un momento.");
+  enFila++;
+  const r = filaLlaves.then(async () => {
+    const tope = Date.now() + ESPERA;
+    for (let i = 0; i < 4; i++) {
+      while (waiting || Date.now() - ultimoChat < QUIETO) { if (señal?.aborted) throw new Error("colgó"); if (Date.now() > tope) throw new Bad(503, "La IA está ocupada en otra plática. Intenta en un minuto."); await sleep(Math.min(300, QUIETO)); }
+      deLaRed?.abort(); const c = (deLlave = new AbortController()), s = AbortSignal.any([c.signal, ...(señal ? [señal] : [])]), t = line.then(() => { if (s.aborted) throw new Error("cedió"); return job(s); }); line = t.catch(() => {});
+      try { return await t; } catch (e) { if (!c.signal.aborted || señal?.aborted) throw e; } finally { deLlave = null; }
+    }
+    throw new Bad(503, "La IA está ocupada en otra plática. Intenta en un minuto.");
+  });
+  filaLlaves = r.catch(() => {}).then(() => { enFila--; }); return r;
+}
 
 // ---------------------------------------------------------------- API
 class Bad extends Error { constructor(code, text) { super(text); this.code = code; } }
@@ -195,6 +217,26 @@ async function contestar(b, who, alBurbuja = null, señal = null) {
   }
   return salida(r);
 }
+const llaves = require("./llaves.cjs").crear(process.env.CASA, C.NOMBRES), propio = async (f) => { try { return await f(); } catch (e) { throw e.code >= 400 && e.code < 500 && !(e instanceof Bad) ? new Bad(e.code, e.message) : e; } };
+/** Lo que pide otra app. No recibe ni busca nada del dueño: solo ve lo que viene en la petición. Nunca abre el modo íntimo, aunque mande la clave. */
+const POR_LLAVE = {
+  pareja: async (b, k, conModelo) => {
+    const ch = M.characters.find((c) => c.slug === (b.personaje ?? "mia")); if (!ch) throw new Bad(404, "ese personaje no existe"); // los de la red saben cosas de su dueño: aquí no
+    const m = list(b.mensajes, 40); if (m[m.length - 1]?.role !== "user") throw new Bad(400, "El último mensaje debe ser de la persona (role: user).");
+    const { chat } = chatFrom({ personaje: ch.slug, nombre: b.nombre, mensajes: m.map((x) => ({ role: x?.role, text: x?.text, at: x?.at })), recuerdos: list(b.recuerdos ?? [], 40).map((t) => ({ text: t, stable: true })) });
+    if (chat.messages.some((x) => x.role === "user" && M.inspectInput(x.text).block)) throw new Bad(422, "ese contenido no está permitido");
+    chat.quien = "llave:" + k.id; chat.intimo = false;
+    const r = await conModelo((llm) => P.reply(ch, chat, { llm, vec })); return { burbujas: r.bubbles, siente: r.siento, ...(chat.messages.slice(-3).some((x) => x.role === "user" && M.isCrisis(x.text)) ? { aviso: "crisis" } : {}) };
+  },
+  ver: async (b, k, conModelo) => {
+    const i = str(b.imagen, 400000); if (!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(i)) throw new Bad(400, "La imagen debe ser JPEG en base64."); if (!cual.vista) throw new Bad(501, "Este servidor todavía no puede ver fotos.");
+    const v = await conModelo((llm) => M.mirar([i], false, llm)); if (v.sexual) throw new Bad(422, "ese contenido no está permitido"); return { descripcion: v.se_ve };
+  },
+  voz: async (b, k, conModelo, señal) => {
+    const t = str(b.texto, 145).trim(), siente = b.siente ?? "calma"; if (!t || !DE_ANIMO.has(siente)) throw new Bad(400, "voz no válida"); const r = M.inspectInput(t); if (r.block || r.flags.has("sexual")) throw new Bad(422, "ese contenido no está permitido");
+    const pcm = await conModelo(async (_, s) => { const x = await require("./voz.cjs").sintetizar({ texto: hablado(t), voz: 1, siente, suave: b.suave === true, ambiente: "" }, s); if (!x && s.aborted) throw new Error("cedió"); return x; }); if (!pcm) throw new Bad(503, "Voz temporalmente no disponible"); return { pcm, hz: 24000 };
+  },
+};
 /** «q», «vdd» o «tmb» se escriben así, pero se dicen completas. */
 const hablado = (t) => { const x = M.util.expand(t); return x.length <= 145 ? x : t; };
 const routes = {
@@ -222,6 +264,17 @@ const routes = {
     if (!pcm) throw new Bad(503, "Voz temporalmente no disponible");
     return { pcm, hz: 24000 };
   },
+  /** Las llaves del dueño: verlas, crear una (se muestra una sola vez) o borrarla. */
+  "/v1/llaves": async (b) => propio(() => (b.accion === "crear" ? llaves.nueva(b) : b.accion === "borrar" ? llaves.borrar(str(b.id, 20)) : llaves.ver())),
+  /** Otra app, con su llave. `comando` dice qué quiere; «comandos» enseña lo que puede hacer. */
+  "/v1/api": async (b, who, alBurbuja, señal) => propio(async () => {
+    const k = llaves.de(b.llave), c = str(b.comando ?? "", 30); if (c === "comandos") return { nombre: k.nombre, puede: k.puede, tope: k.tope, comandos: Object.fromEntries(C.NOMBRES.map((n) => [n, { que: C.COMANDOS[n].que, listo: !C.COMANDOS[n].falta, ejemplo: C.COMANDOS[n].ejemplo }])) };
+    if (!Object.hasOwn(C.COMANDOS, c)) throw new Bad(404, "Ese comando no existe. Pide «comandos» para ver la lista."); llaves.permiso(k, c); if (C.COMANDOS[c].falta) throw new Bad(501, C.COMANDOS[c].falta);
+    if (state.phase !== "listo") throw new Bad(503, "encendiendo");
+    const t = Date.now(), conModelo = (job) => fair("llave:" + k.id, () => prestado((s) => { if (!llaves.sigue(k)) throw new Bad(401, "Esa llave no existe o ya se borró."); return job((body, alTexto) => llm({ ...body, id_slot: 1 }, alTexto, 180000, s), s); }, señal));
+    const r = POR_LLAVE[c] ? await POR_LLAVE[c](b, k, conModelo, señal) : await conModelo((llm) => C.hacer(c, b, { llm, M }));
+    llaves.anotar(k); console.log("llave:", c, "en", ((Date.now() - t) / 1000).toFixed(1), "s"); return r; // ni quién ni qué pidió
+  }),
   /** El personaje escribe primero. Mismo cuerpo que «responder», pero sin nada pendiente de contestar. */
   "/v1/escribir": async (b, who) => {
     const { ch, chat } = chatFrom(b), last = chat.messages[chat.messages.length - 1];
@@ -286,7 +339,7 @@ async function answer(url, { text, quien }, alBurbuja, señal) {
   try {
     let b = null; try { b = JSON.parse(text); } catch { /* abajo */ }
     if (!b || typeof b !== "object") throw new Bad(400, "petición no válida");
-    if (url !== "/v1/entrar") pasar(b);
+    if (url !== "/v1/entrar" && url !== "/v1/api") pasar(b); // «api» revisa su propia llave
     const cuerpo = await routes[url](b, quien, alBurbuja, señal);
     if (url === "/v1/responder" || url === "/v1/charla" || url === "/v1/escribir") console.log(new Date().toISOString().slice(11, 19), "mensaje contestado en", ((Date.now() - t) / 1000).toFixed(1), "s"); // sin contenido
     return { estado: 200, cuerpo };
@@ -316,7 +369,7 @@ const server = http.createServer(async (req, res) => {
       await fila;
       return res.end();
     }
-    const corte = new AbortController(); if (url === "/v1/decir") res.once("close", () => { if (!res.writableEnded) corte.abort(); }); // si la interrumpen, deja de generar esa frase
+    const corte = new AbortController(); if (url === "/v1/decir" || url === "/v1/api") res.once("close", () => { if (!res.writableEnded) corte.abort(); }); // si la interrumpen, deja de generar esa frase
     const out = await X.responder(m.ses, JSON.stringify(await answer(url, m, null, corte.signal)), url, m.id);
     res.writeHead(200, { "Content-Type": "text/plain" }).end(out);
   } catch (e) {
