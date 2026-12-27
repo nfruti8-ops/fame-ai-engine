@@ -5,6 +5,7 @@ import re
 import select
 import socket
 import socketserver
+import struct
 from pathlib import Path
 
 import numpy as np
@@ -61,15 +62,17 @@ class Voice:
         self.bos = np.load(path / "bos_before_voice.npy", allow_pickle=False)
         self.tok = SentencePieceProcessor(model_file=str(path / "tokenizer.model"))
         self.profiles = dict(np.load(BASE / "voz.npz", allow_pickle=False))
+        self.oida = {}  # lo que recuerda el modelo después de oír cada perfil: siempre es lo mismo
 
-    def synth(self, line, profile, temp=0.55, steps=1, seed=None, cancel=lambda: False):
+    def synth(self, line, profile, temp=0.55, steps=1, seed=None, cancel=lambda: False, sale=None):
+        """`sale` recibe la voz conforme se hace: solo hasta donde se oye algo, porque de un silencio se puede volver.
+        Devuelve lo que falte."""
         words = line.strip()
         if not words:
             raise ValueError("Falta el texto.")
         if words[-1].isalnum():
             words += "."
         tokens = np.array([self.tok.encode(words)], dtype="int64")
-        ref = self.profiles[profile]
         hidden = state(self.memoria)
         rng = np.random.default_rng(seed)
 
@@ -78,11 +81,12 @@ class Voice:
             hidden.update(zip(hidden.keys(), states, strict=True))
             return condition, score.item()
 
-        for prefix in [
-            np.concatenate([self.bos, ref], axis=1),
-            self.text.run(None, {"token_ids": tokens})[0],
-        ]:
-            advance(np.zeros((1, 0, 32), "float32"), prefix)
+        nada = np.zeros((1, 0, 32), "float32")
+        if profile not in self.oida:
+            advance(nada, np.concatenate([self.bos, self.profiles[profile]], axis=1))
+            self.oida[profile] = dict(hidden)
+        hidden.update(self.oida[profile])
+        advance(nada, self.text.run(None, {"token_ids": tokens})[0])
         times = np.linspace(0, 1, steps + 1, dtype=np.float32)[:, None, None]
         z = np.full((1, 1, 32), np.nan, dtype="float32")
         empty = np.empty((1, 0, 1024), "float32")
@@ -91,7 +95,7 @@ class Voice:
         dsp, decodificado = state(self.info["mimi_state_manifest"]), {}
         # Para volver a un cuadro basta con decirle a cada capa en cuál va: lo de adelante se escribe encima.
         cuentas, antes = [k for k, x in hidden.items() if x.shape == (1,)], []
-        vueltas, hasta, silencio = 0, 0, None
+        vueltas, hasta, silencio, salio = 0, 0, None, 0
 
         def sonar():
             nonlocal dsp
@@ -133,6 +137,9 @@ class Voice:
             sonar()
             suena = np.flatnonzero(np.array(nivel) >= 0.03 * max(0.05, *nivel))
             callada = len(nivel) - (suena[-1] + 1 if len(suena) else 0)
+            if sale and len(son) - callada > salio:
+                sale(np.concatenate(son[salio : len(son) - callada]))
+                salio = len(son) - callada
             if end is not None or callada < CALLADA or vueltas == VUELTAS:
                 continue
             vueltas += 1
@@ -147,7 +154,7 @@ class Voice:
             raise ValueError("La frase se alargó demasiado.")
         if len(seq) > len(son):
             sonar()
-        return np.concatenate(son)
+        return np.concatenate([*son[salio:], np.empty(0, "float32")])
 
 
 def estilo(voz, siente, suave):
@@ -176,10 +183,14 @@ def pausas(y):
     return y
 
 
+GRAVES = butter(2, 75, fs=SR, btype="highpass", output="sos")
+PRESENCIA = butter(2, [1700, 4100], fs=SR, btype="bandpass", output="sos")
+
+
 def limpiar(x):
     # Corte de graves y presencia leve, sin cambiar tiempo ni altura.
-    y = sosfilt(butter(2, 75, fs=SR, btype="highpass", output="sos"), x)
-    y += 0.14 * sosfilt(butter(2, [1700, 4100], fs=SR, btype="bandpass", output="sos"), y)
+    y = sosfilt(GRAVES, x)
+    y += 0.14 * sosfilt(PRESENCIA, y)
     pico = np.max(np.abs(y))
     if not np.isfinite(pico) or pico < 0.005:
         raise ValueError("sin señal")
@@ -191,6 +202,57 @@ def limpiar(x):
     y[: len(fade)] *= fade
     y[-len(fade) :] *= fade[::-1]
     return (y * 32767).astype("<i2").tobytes()
+
+
+# Cómo sale la voz del modelo casi siempre, medido en 68 frases: su fuerza y su pico.
+FUERZA, PICO = 0.003, 0.26
+PREVIO, ORILLA = SR // 2, 180
+
+
+class Seguido:
+    """Lo mismo que `limpiar`, conforme sale la voz. El volumen no puede esperar a la frase completa: empieza con lo que
+    suele medir y se corrige con lo que lleva dicho. Difiere unos 2 dB al empezar y 1 dB después de dos segundos."""
+
+    def __init__(self, mandar):
+        self.mandar, self.dicho, self.g, self.pico = mandar, 0, None, PICO
+        self.zg, self.zp = np.zeros((len(GRAVES), 2)), np.zeros((len(PRESENCIA), 2))
+        self.antes, self.cola = np.empty(0), np.empty(0)
+        self.energia, self.n = FUERZA * PREVIO, PREVIO
+
+    def mete(self, x, fin=False):
+        if len(x):
+            x, self.zg = sosfilt(GRAVES, x, zi=self.zg)
+            p, self.zp = sosfilt(PRESENCIA, x, zi=self.zp)
+            x = x + 0.14 * p
+        empieza = self.g is None
+        if empieza:
+            x = np.concatenate([self.antes, x])
+        real = np.max(np.abs(x), initial=0)
+        activos = np.flatnonzero(np.abs(x) > 0.025 * max(self.pico, real))
+        if empieza and not len(activos):
+            self.antes = x[-1920:]
+            return
+        if fin:
+            x = x[: (activos[-1] if len(activos) else 0) + 3600]
+        if empieza:
+            x = x[max(0, activos[0] - 1920) :]
+            self.pico = 0
+        self.pico = max(self.pico, real)
+        self.energia, self.n = self.energia + np.sum(x * x), self.n + len(x)
+        g = min(0.89 / self.pico, 0.115 / np.sqrt(self.energia / self.n))
+        x = pausas(x * np.linspace(g if empieza else min(self.g, 0.89 / self.pico), g, len(x)))
+        self.g = g
+        x = np.concatenate([self.cola, x])
+        # La orilla se queda para la siguiente vez: así siempre hay algo que apagar poco a poco cuando termina.
+        va = len(x) if fin else max(0, len(x) - ORILLA)
+        orilla = np.linspace(0, 1, min(ORILLA, len(x) // 2))
+        if empieza:
+            x[: len(orilla)] *= orilla
+        if fin and len(orilla):
+            x[-len(orilla) :] *= orilla[::-1]
+        self.cola = x[va:]
+        self.dicho += va
+        self.mandar((x[:va] * 32767).astype("<i2").tobytes())
 
 
 def ambiente(pcm, tipo, seed):
@@ -241,11 +303,35 @@ def mochada(pcm, texto, sin_puntos):
     return golpe or len(y) / SR < 0.1 + len(texto) / 20
 
 
-def decir(motor, p, cancel=lambda: False):
-    texto = re.sub(r"[^\w\s¿?¡!.,áéíóúüñ:…'-]", " ", p["texto"])
-    texto = " ".join(texto.split()).strip()
+def legible(texto):
+    texto = " ".join(re.sub(r"[^\w\s¿?¡!.,áéíóúüñ:…'-]", " ", texto).split())
     if not any(c.isalnum() for c in texto) or len(texto) > 145:
         raise ValueError("texto")
+    return texto
+
+
+def decir_seguido(motor, p, mandar, cancel=lambda: False):
+    """Como `decir`, pero manda la voz conforme se hace. Una frase muy corta se revisa completa antes de mandarla."""
+    texto = legible(p["texto"])
+    if len(texto.split()) <= 3 or p.get("ambiente"):
+        return mandar(decir(motor, p, cancel))
+    perfil, temp = estilo(p["voz"], p.get("siente"), p.get("suave"))
+    for frase, semilla in intentos(texto):
+        voz = Seguido(mandar)
+        try:
+            voz.mete(
+                motor.synth(frase, perfil, temp, steps=2, seed=semilla, cancel=cancel, sale=voz.mete), True
+            )
+        except ValueError:
+            voz.mete(np.empty(0), True)
+        if voz.dicho >= SR * max(0.32, len(texto) / 29):
+            return
+    if not voz.dicho:
+        raise ValueError("sin toma")
+
+
+def decir(motor, p, cancel=lambda: False):
+    texto = legible(p["texto"])
     perfil, temp = estilo(p["voz"], p.get("siente"), p.get("suave"))
     corta, mejor = len(texto.split()) <= 3, b""
     for frase, semilla in intentos(texto):
@@ -271,12 +357,18 @@ class Peticion(socketserver.StreamRequestHandler):
         listo, _, _ = select.select([self.connection], [], [], 0)
         return bool(listo) and self.connection.recv(1, socket.MSG_PEEK) == b""
 
+    def pedazo(self, pcm):
+        self.wfile.write(struct.pack("<I", len(pcm)) + pcm)
+
     def handle(self):
         self.connection.settimeout(3)
         try:
             p = json.loads(self.rfile.readline(2048))
-            pcm = decir(self.server.motor, p, self.colgaron)
-            self.wfile.write(pcm)
+            if p.get("seguido"):  # cada pedazo dice cuánto mide; el que mide 0 avisa que ya terminó
+                decir_seguido(self.server.motor, p, self.pedazo, self.colgaron)
+                self.pedazo(b"")
+            else:
+                self.wfile.write(decir(self.server.motor, p, self.colgaron))
         except Exception:
             # El cliente usa la voz de respaldo. Nunca registrar el texto.
             return

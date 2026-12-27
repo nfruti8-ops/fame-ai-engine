@@ -33,11 +33,11 @@ async function start() {
     try {
       state.phase = "encendiendo";
       const p = spawn(LLAMA, ["-m", cual.modelo, "--host", "127.0.0.1", "--port", "8099", "-t", process.env.HILOS || "8",
-        // Dos lugares: la red de IA usa siempre el 1. Si compartieran uno, cada cosa que escribe la red obligaría a releer completa la plática con Lía.
-        "-c", "10240", "-np", "2", "--kv-unified", "--kv-unified-per-slot", "8192", "--no-cache-idle-slots", "-b", "512",
+        // Dos lugares: en uno vive el chat y en el otro la llamada (ver «lugarDe»). Con uno solo, cada cosa obligaría a releer completa la plática con Lía.
+        "-c", String(CELDAS), "-np", "2", "--kv-unified", "--kv-unified-per-slot", "8192", "--no-cache-idle-slots", "-b", "512",
         "--swa-full", "--reasoning", "off", "--cache-ram", cual === GRANDE ? "384" : "1024", ...(cual === GRANDE ? ["-ctk", "q8_0", "-ctv", "q8_0"] : []), // lo leído ocupa la mitad (1 GB menos): sin eso, el grande no cabía completo y releía partes del disco
         ...(cual.vista ? ["--mmproj", cual.vista] : ["--no-mmproj"]), "--no-webui", "--no-slots"], { stdio: ["ignore", "ignore", "pipe"] });
-      proceso = p; tardanzas = 0; let tail = ""; p.stderr.on("data", (d) => (tail = (tail + d).slice(-1500)));
+      proceso = p; tardanzas = 0; delChat = 0; ocupa.fill(0); otroLugar(); let tail = ""; p.stderr.on("data", (d) => (tail = (tail + d).slice(-1500)));
       const dead = new Promise((_, no) => { p.on("error", no); p.on("exit", (c) => no(new Error("el modelo se cerró (" + c + ")"))); });
       dead.catch(() => {});
       try {
@@ -75,9 +75,23 @@ async function repasar(porTelefono = false) {
   try {
     const [slug, intimo] = fs.readFileSync(ULTIMA, "utf8").split(" "), ch = M.characters.find((c) => c.slug === slug), a = Date.now(); if (!ch) return;
     if (porTelefono) await queued(() => P.quiereSeguir(llm, "hola", "hola"), true);
-    await queued(() => P.warm(ch, { messages: [], memories: [], userName: "", intimo: intimo === "1", ...(porTelefono ? { llamada: true, ligero: true, quien: "" } : {}) }, { llm, vec })); console.log(porTelefono ? "ficha de llamadas leída en" : "ficha leída en", ((Date.now() - a) / 1000).toFixed(1), "s");
+    await queued(() => P.warm(ch, { messages: [], memories: [], userName: "", intimo: intimo === "1", ...(porTelefono ? { llamada: true, ligero: true, quien: "" } : {}) }, { llm, vec })); console.log(porTelefono ? "ficha de llamadas leída en" : "ficha leída en", ((Date.now() - a) / 1000).toFixed(1), "s"); if (!porTelefono) porSiMarca(ch, { messages: [], memories: [], userName: "", intimo: intimo === "1" });
   } catch {} // sin nadie anotado no hay qué leer
 }
+/**
+ * El modelo guarda dos cosas leídas. En un lugar vive el chat; en el otro, la misma plática como se lee en una llamada, que es de otra forma. Así, marcar no obliga a leer todo en ese momento ni borra lo leído del chat.
+ * Lo demás (resúmenes, otra app, la red) usa el de la llamada, que después se vuelve a leer en un rato libre.
+ */
+const CELDAS = 10240, ocupa = [0, 0]; let delChat = 0, hayLlamada = false, leidoEnOtro = [];
+const otroLugar = () => { hayLlamada = false; leidoEnOtro = []; };
+function lugarDe(que) {
+  if (que === "llamada") return hayLlamada ? 1 - delChat : delChat;
+  if (que !== "chat") { otroLugar(); return 1 - delChat; }
+  if (hayLlamada && !ocupa[delChat]) { delChat = 1 - delChat; otroLugar(); } // una llamada muy larga se quedó con todo el espacio: el chat sigue ahí, donde la ficha ya está leída
+  return delChat;
+}
+/** Entre los dos caben 10,240 fichas. Si no alcanza, el modelo borra el que no se está usando. */
+const anota = (i, t) => { if (!t) return; ocupa[i] = (t.cache_n || 0) + (t.prompt_n || 0) + (t.predicted_n || 0); if (ocupa[0] + ocupa[1] > CELDAS) { ocupa[1 - i] = 0; if (i === delChat) otroLugar(); } };
 /** Un turno de verdad con el modelo grande. La primera vuelta trae el modelo del disco y no cuenta. */
 async function medir() {
   const ch = M.characters[0], now = Date.now(), dice = (t) => ({ messages: [{ role: "user", text: "ya llegué", at: now - 9e4 }, { role: "character", text: "por fin, ya te extrañaba", at: now - 8e4 }, { role: "user", text: t, at: now }], memories: [], userName: "" }); let t = 0, todo = 0;
@@ -86,16 +100,17 @@ async function medir() {
   if (MEDIDO) fs.writeFile(MEDIDO, MAQUINA + "\n" + escribe.toFixed(1), { mode: 0o600 }, () => {});
 }
 /** `alTexto` recibe lo que va escribiendo; si lanza, el modelo deja de escribir. */
-const llm = async ({ ligero: porLigero, completo, seguido, ...body }, alTexto = null, tope = 180000, señal = null, alFin = null) => {
+const llm = async ({ ligero: porLigero, completo, seguido, lugar, ...body }, alTexto = null, tope = 180000, señal = null, alFin = null) => {
+  const donde = porLigero ? body.id_slot : (body.id_slot = lugarDe(lugar));
   const corta = new AbortController(); if (!porLigero && (parado || deFondo) && señal !== deFondo?.signal) alGrande();
   try {
     const r = await fetch((porLigero ? LIG : LLM) + "/v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(alTexto ? { ...body, stream: true } : body), signal: AbortSignal.any([AbortSignal.timeout(tope), corta.signal, ...(señal ? [señal] : [])]) });
     if (!r.ok) throw new Error("el modelo respondió " + r.status);
-    if (!alTexto) { const x = (await r.json()).choices[0]; if (!porLigero) tardanzas = 0; return completo ? x : x.message.content; }
+    if (!alTexto) { const j = await r.json(), x = j.choices[0]; if (!porLigero) { tardanzas = 0; anota(donde, j.timings); } return completo ? x : x.message.content; }
     let t = "", resto = ""; const d = new TextDecoder();
     for await (const c of r.body) {
       const l = (resto + d.decode(c, { stream: true })).split("\n"); resto = l.pop(); let mas = "";
-      for (const x of l) if (x.startsWith("data: {")) { const j = JSON.parse(x.slice(6)); if (j.error) throw new Error("el modelo falló"); mas += j.choices?.[0]?.delta?.content || ""; if (j.timings) { alFin?.(j.timings); if (!porLigero && j.timings.predicted_n > 15) escribe = escribe ? escribe * 0.7 + j.timings.predicted_per_second * 0.3 : j.timings.predicted_per_second; } }
+      for (const x of l) if (x.startsWith("data: {")) { const j = JSON.parse(x.slice(6)); if (j.error) throw new Error("el modelo falló"); mas += j.choices?.[0]?.delta?.content || ""; if (j.timings) { alFin?.(j.timings); if (!porLigero) anota(donde, j.timings); if (!porLigero && j.timings.predicted_n > 15) escribe = escribe ? escribe * 0.7 + j.timings.predicted_per_second * 0.3 : j.timings.predicted_per_second; } }
       if (mas) { t += mas; if (porLigero || seguido || /[\n.!?]/.test(mas)) alTexto(t); /* por teléfono una oración larga sale desde la coma, sin esperar a que termine */ }
     }
     tardanzas = 0; return t;
@@ -132,7 +147,7 @@ async function ratos(job, urgente = false) {
   try { return await r; } catch (e) { throw c.signal.aborted ? new Error("cedió") : e; } finally { deLaRed = null; }
 }
 async function pensar(messages, grammar, tope, señal, temperature = 0.95) {
-  const t = Date.now(); let n = {}; const texto = await llm({ messages, max_tokens: tope, temperature, top_p: 0.95, top_k: 64, min_p: 0.05, cache_prompt: true, id_slot: 1, chat_template_kwargs: { enable_thinking: false }, grammar }, () => {}, 180000, señal, (x) => (n = x));
+  const t = Date.now(); let n = {}; const texto = await llm({ messages, max_tokens: tope, temperature, top_p: 0.95, top_k: 64, min_p: 0.05, cache_prompt: true, chat_template_kwargs: { enable_thinking: false }, grammar }, () => {}, 180000, señal, (x) => (n = x));
   return { texto, leidos: n.prompt_n || 0, escritos: n.predicted_n || 0, ms: Date.now() - t };
 }
 /** Alguien va a platicar: la red suelta el modelo. La app lo avisa al abrir un chat, para que esté libre cuando mande el mensaje. */
@@ -153,6 +168,36 @@ function alCorriente(ch, chat) {
   }, 2500); alCorriente.t.unref?.();
 }
 const queued = (job, porLigero = false) => { waiting++; cede(porLigero); const r = line.then(job); line = r.catch(() => {}).then(() => { waiting--; }); return r; };
+
+/** Leer la plática antes de que haga falta. Si llega algo de otra cosa se suelta, y lo que ya leyó se queda. */
+let adelanto = null;
+function adelantar(ch, chat) {
+  const c = (adelanto = Object.assign(new AbortController(), { llamada: !!chat.llamada })), lee = () => P.warm(ch, chat, { llm: chat.ligero ? llm : (b) => llm(b, null, 180000, c.signal), vec });
+  return queued(() => c.signal.aborted ? null : chat.ligero ? urge(lee) : lee(), chat.ligero).catch(() => {}).finally(() => { if (adelanto === c) adelanto = null; });
+}
+/**
+ * Cuando el chat se queda quieto, el modelo va leyendo la plática como se lee en una llamada, por si marca: así lo primero que le digan no espera a eso.
+ * Lo hace de a poquito, para soltarlo en un instante si llega un mensaje.
+ */
+const PASO = 128, CALMA = +process.env.CALMA || 20000;
+async function leerDeAPoco({ messages, chat_template_kwargs }, señal) {
+  const pide = async (r, b) => { const x = await fetch(LLM + r, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b), signal: AbortSignal.any([señal, AbortSignal.timeout(90000)]) }); if (!x.ok) throw new Error("el modelo respondió " + x.status); return x.json(); };
+  const { prompt } = await pide("/apply-template", { messages, chat_template_kwargs }), { tokens } = await pide("/tokenize", { content: prompt, add_special: true, parse_special: true });
+  if (tokens.length + ocupa[delChat] > CELDAS - 500) return; // no caben los dos: el chat va primero
+  for (let n = tokens.findIndex((t, i) => t !== leidoEnOtro[i]); n >= 0 && n < tokens.length; ) {
+    n = Math.min(n + PASO, tokens.length); const r = await pide("/completion", { prompt: tokens.slice(0, n), n_predict: 0, cache_prompt: true, id_slot: 1 - delChat }); leidoEnOtro = tokens.slice(0, n); anota(1 - delChat, r.timings);
+  }
+  hayLlamada = true;
+}
+let turno = 0, luego = null;
+const yaNo = () => { turno++; clearTimeout(luego); };
+function porSiMarca(ch, chat, vez = 0) {
+  yaNo(); if (ch.deLaRed || deCorrido() || vez > 40) return; const yo = turno;
+  luego = setTimeout(async () => {
+    const listo = await ratos((s) => P.warm(ch, { ...chat, llamada: true, audio: false, cita: "", tarea: "" }, { llm: (b) => leerDeAPoco(b, s), vec }).then(() => true), true).catch(() => false);
+    if (!listo && yo === turno) porSiMarca(ch, chat, vez + 1);
+  }, CALMA); luego.unref?.();
+}
 
 /**
  * Otra app usa el modelo solo cuando el dueño no está platicando ni en una llamada. Si él escribe a la mitad, se suelta y se vuelve a intentar después.
@@ -182,7 +227,7 @@ const list = (v, max) => { if (!Array.isArray(v) || v.length > max) throw new Ba
 const when = (v, now) => (Number.isFinite(v) ? Math.min(v, now) : now);
 const nivel = (o, claves) => { const r = {}; if (o && typeof o === "object") for (const k of claves) if ([0, 1, 2].includes(o[k])) r[k] = o[k]; return r; };
 /** La versión que ve la persona en «Acerca de». Va igual que la de la app. */
-const ENTREGA = "3.8.3";
+const ENTREGA = "3.8.4";
 const ANIMO = ["carino", "celos", "alegria", "curiosidad", "confianza", "frustracion", "emocion", "energia", "interes"], TRATO = ["coqueteo", "romance", "sensual", "lenguaje"];
 const CITA = /^(?:sin hora|cancelada|(?:hoy|mañana|el [a-záéíóú]{5,9} \d{1,2} de [a-z]{4,10}) a las? \d{1,2}(?::\d{2})? de la (?:madrugada|mañana|tarde|noche))$/;
 const DE_ANIMO = new Set(P.SIENTE), TAREAS = { recordatorio: "que le recuerdes algo", investigar: "que investigues algo", publicar: "programar una publicación", recordar: "que guardes un recuerdo", olvidar: "que olvides algo" };
@@ -234,7 +279,7 @@ const ready = () => { if (state.phase !== "listo") throw new Bad(503, "encendien
 /** Cada conexión tiene un tope: un mensaje a la vez y 15 por minuto. En una llamada los turnos son más seguidos, y al soltar uno a medias entra el que sigue. */
 const people = new Map();
 async function fair(who, job, llamada = false) {
-  for (let i = 0; llamada && i < 60 && people.get(who)?.busy; i++) await sleep(50);
+  for (let i = 0; llamada && i < 600 && people.get(who)?.busy; i++) await sleep(50); // si le escribió y enseguida le marcó, la llamada espera a que acabe de contestarle ahí
   const now = Date.now(), p = people.get(who) || { busy: false, at: [] };
   p.at = p.at.filter((t) => now - t < 60000);
   if (p.busy || p.at.length >= (llamada ? 45 : 15)) throw new Bad(429, "Vas muy rápido. Espera un momento.");
@@ -250,14 +295,14 @@ async function contestar(b, who, alBurbuja = null, señal = null) {
   ready();
   chat.llamada = b.llamada === true; chat.quien = huella(b) || who;
   chat.intimo = !ch.deLaRed && b.clave !== undefined && (await clave(b.clave));
-  chat.ligero = chat.llamada && deCorrido(); clearTimeout(alCorriente.t);
+  chat.ligero = chat.llamada && deCorrido(); clearTimeout(alCorriente.t); yaNo(); if (adelanto && adelanto.llamada !== chat.llamada) adelanto.abort();
   anotar(ch, chat.intimo); const pidio = Date.now(); let empezo = 0, primera = 0, leyo = null; const sale = alBurbuja; if (sale) alBurbuja = (...x) => { primera ||= Date.now(); return sale(...x); };
   const generar = señal ? (body, alTexto) => llm(body, alTexto, 180000, señal, (x) => (leyo ||= x)) : llm;
   const r = await fair(who, () => queued(() => { if (señal?.aborted) throw new Error("colgó"); empezo = Date.now(); return chat.ligero ? urge(() => P.reply(ch, chat, { llm: generar, vec, alBurbuja })) : P.reply(ch, chat, { llm: generar, vec, alBurbuja }); }, chat.ligero), chat.llamada);
   if (chat.llamada && primera) console.log("llamada: primera frase en", ((primera - pidio) / 1000).toFixed(1), "s; esperó", ((empezo - pidio) / 1000).toFixed(1), "s, leyó", leyo?.prompt_n ?? "?", "en", ((leyo?.prompt_ms || 0) / 1000).toFixed(1), "s"); // solo tiempos
-  if (chat.llamada && !waiting && !señal?.aborted) { // mientras se oye lo que dijo, va leyendo para el turno que sigue
-    const now = Date.now(), luego = { ...chat, siente: { e: r.siento, a: now }, pausa: r.pausa, messages: [...chat.messages, ...r.bubbles.map((text) => ({ role: "character", text, at: now, visto: "" }))] };
-    if (chat.ligero) alCorriente(ch, luego); else queued(() => P.warm(ch, luego, { llm, vec })).catch(() => {});
+  if (!waiting && !señal?.aborted) { // en la llamada, mientras se oye lo que dijo va leyendo para el turno que sigue
+    const now = Date.now(), sigue = { ...chat, siente: { e: r.siento, a: now }, pausa: r.pausa, messages: [...chat.messages, ...r.bubbles.map((text) => ({ role: "character", text, at: now, visto: "" }))] };
+    if (chat.ligero) alCorriente(ch, sigue); else if (chat.llamada) adelantar(ch, sigue); else porSiMarca(ch, sigue);
   }
   return salida(r);
 }
@@ -300,23 +345,25 @@ const routes = {
   "/v1/preparar": async (b, who) => { const { ch, chat } = chatFrom(b); ready(); await fair(who, () => queued(() => P.warm(ch, chat, { llm, vec }))); return {}; },
   /** Por teléfono: lee la plática mientras la otra persona habla. Si el modelo ya está en algo, no hace falta. */
   "/v1/adelantar": async (b, who) => {
-    const { ch, chat } = chatFrom(b); if (waiting || state.phase !== "listo") return {};
-    chat.llamada = b.llamada === true; chat.ligero = chat.llamada && deCorrido(); chat.quien = huella(b) || who; chat.intimo = !ch.deLaRed && b.clave !== undefined && (await clave(b.clave)); clearTimeout(alCorriente.t);
-    if (!waiting) await queued(() => chat.ligero ? urge(() => P.warm(ch, chat, { llm, vec })) : P.warm(ch, chat, { llm, vec }), chat.ligero); if (chat.ligero) alCorriente(ch, chat); return {};
+    const { ch, chat } = chatFrom(b); chat.llamada = b.llamada === true; if (chat.llamada && waiting && !adelanto?.llamada) { adelanto?.abort(); await line; } // si marca al abrir el chat, no espera a que lo lea; si ella estaba contestando, sigue en cuanto acabe
+    if (waiting || state.phase !== "listo") return {}; yaNo();
+    chat.ligero = chat.llamada && deCorrido(); chat.quien = huella(b) || who; chat.intimo = !ch.deLaRed && b.clave !== undefined && (await clave(b.clave)); clearTimeout(alCorriente.t);
+    if (!waiting) await adelantar(ch, chat); if (chat.ligero) alCorriente(ch, chat); else if (!chat.llamada) porSiMarca(ch, chat); return {};
   },
   "/v1/responder": contestar,
   /** Igual que «responder», pero cada mensaje llega en cuanto está escrito y revisado. */
   "/v1/charla": contestar,
-  "/v1/decir": async (b, who, alBurbuja, señal) => {
+  /** El audio de una frase. Con `seguido`, llega por pedazos conforme se hace. */
+  "/v1/decir": async (b, who, alPedazo, señal) => {
     const texto = str(b.texto, 145).trim();
     if (!(M.characters.some(c => c.slug === b.personaje) || red?.personaje(str(b.personaje, 80))) || ![1, 2].includes(b.voz) || !texto || !DE_ANIMO.has(b.siente))
       throw new Bad(400, "voz no válida");
     if (M.inspectInput(texto).block) throw new Bad(422, "ese contenido no está permitido");
     cede(true);
-    const di = (t) => urge(() => require("./voz.cjs").sintetizar({ texto: hablado(t), voz: b.voz, siente: b.siente, suave: b.suave === true, ambiente: ["calle", "movimiento"].includes(b.ambiente) ? b.ambiente : "" }, señal)), llano = texto.replace(/[¡¿]/g, "").replace(/[!?]+/g, ".");
+    const di = (t) => urge(() => require("./voz.cjs").sintetizar({ texto: hablado(t), voz: b.voz, siente: b.siente, suave: b.suave === true, ambiente: ["calle", "movimiento"].includes(b.ambiente) ? b.ambiente : "" }, señal, alPedazo)), llano = texto.replace(/[¡¿]/g, "").replace(/[!?]+/g, ".");
     let pcm = await di(texto); if (!pcm && !señal?.aborted && llano !== texto) pcm = await di(llano); // hay frases que con «¡!» no le salen; así no cambia a la voz del teléfono a media plática
     if (!pcm) throw new Bad(503, "Voz temporalmente no disponible");
-    return { pcm, hz: 24000 };
+    return alPedazo ? { hz: 24000 } : { pcm, hz: 24000 };
   },
   /** Las llaves del dueño: verlas, crear una (se muestra una sola vez) o borrarla. */
   "/v1/llaves": async (b) => propio(() => (b.accion === "crear" ? llaves.nueva(b) : b.accion === "borrar" ? llaves.borrar(str(b.id, 20)) : llaves.ver())),
@@ -325,7 +372,7 @@ const routes = {
     const k = llaves.de(b.llave), c = str(b.comando ?? "", 30); if (c === "comandos") return { nombre: k.nombre, puede: k.puede, tope: k.tope, comandos: Object.fromEntries(C.NOMBRES.map((n) => [n, { que: C.COMANDOS[n].que, listo: !C.COMANDOS[n].falta, ejemplo: C.COMANDOS[n].ejemplo }])) };
     if (!Object.hasOwn(C.COMANDOS, c)) throw new Bad(404, "Ese comando no existe. Pide «comandos» para ver la lista."); llaves.permiso(k, c); if (C.COMANDOS[c].falta) throw new Bad(501, C.COMANDOS[c].falta);
     if (state.phase !== "listo") throw new Bad(503, "La IA está encendiendo. Intenta en unos minutos.");
-    const t = Date.now(), conModelo = (job) => fair("llave:" + k.id, () => prestado((s) => { if (!llaves.sigue(k)) throw new Bad(401, "Esa llave no existe o ya se borró."); return job((body, alTexto) => llm({ ...body, id_slot: 1 }, alTexto, 180000, s), s); }, señal));
+    const t = Date.now(), conModelo = (job) => fair("llave:" + k.id, () => prestado((s) => { if (!llaves.sigue(k)) throw new Bad(401, "Esa llave no existe o ya se borró."); return job(({ lugar, ...body }, alTexto) => llm(body, alTexto, 180000, s), s); }, señal));
     const r = POR_LLAVE[c] ? await POR_LLAVE[c](b, k, conModelo, señal) : await conModelo((llm) => C.hacer(c, b, { llm, M }));
     llaves.anotar(k); console.log("llave:", c, "en", ((Date.now() - t) / 1000).toFixed(1), "s"); return r; // ni quién ni qué pidió
   }),
@@ -387,6 +434,7 @@ async function read(req) {
   for await (const c of req) { if ((s += c.length) > 800000) throw new Bad(413, "demasiado grande"); parts.push(c); }
   return Buffer.concat(parts).toString("latin1");
 }
+const porPedazos = (t) => { try { return JSON.parse(t)?.seguido === true; } catch { return false; } };
 /** Todo lo que pasa después de abrir el mensaje, errores incluidos, vuelve cifrado. */
 async function answer(url, { text, quien }, alBurbuja, señal) {
   const t = Date.now();
@@ -413,12 +461,12 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET") { const f = Object.hasOwn(FILES, url) && FILES[url]; if (!f) throw new Bad(404, "no existe"); return res.writeHead(200, { "Content-Type": f[1] + "; charset=utf-8" }).end(fs.readFileSync(path.join(WWW, f[0]))); }
     if (req.method !== "POST" || !Object.hasOwn(routes, url)) throw new Bad(404, "no existe");
     const m = await open(await read(req), url);
-    if (url === "/v1/charla") { // un renglón cifrado por mensaje; cada uno atado a su lugar, y el último dice que terminó
+    if (url === "/v1/charla" || (url === "/v1/decir" && porPedazos(m.text))) { // un renglón cifrado por mensaje o pedazo de voz; cada uno atado a su lugar, y el último dice que terminó
       let n = 0, fila = Promise.resolve(); res.writeHead(200, { "Content-Type": "text/plain" }); res.flushHeaders();
       const manda = (o) => { const k = n++; fila = fila.then(async () => { res.write((await X.responder(m.ses, JSON.stringify(o), url, m.id + "|" + k)) + "\n"); }); };
       const corte = new AbortController();
       res.once("close", () => { if (!res.writableEnded) corte.abort(); });
-      const fin = await answer(url, m, (t, siente) => manda({ burbuja: t, siente }), corte.signal);
+      const fin = await answer(url, m, url === "/v1/decir" ? (pcm) => manda({ pcm }) : (t, siente) => manda({ burbuja: t, siente }), corte.signal);
       if (!corte.signal.aborted) manda({ fin: true, ...fin });
       await fila;
       return res.end();

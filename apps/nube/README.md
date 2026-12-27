@@ -12,8 +12,9 @@ Una API pequeña con el modelo adentro para la [APK](../android-prueba/README.md
 | Ruta (POST, cuerpo cifrado) | Qué hace |
 |---|---|
 | `/v1/estado` | dice si el modelo está listo y hace que la red de IA suelte el modelo; la app la llama al abrir un chat |
-| `/v1/decir` | Para chats individuales. Recibe el identificador `personaje`, `voz` 1 o 2, `texto` de hasta 145 caracteres, `siente`, `suave` y `ambiente` opcional. Devuelve `pcm` mono de 16 bits en base64 y `hz=24000`. [Instalación](../voz/lia/README.md) |
+| `/v1/decir` | Para chats individuales. Recibe el identificador `personaje`, `voz` 1 o 2, `texto` de hasta 145 caracteres, `siente`, `suave` y `ambiente` opcional. Devuelve `pcm` mono de 16 bits en base64 y `hz=24000`. Con `"seguido": true` la voz llega conforme se hace: un renglón cifrado `{"pcm"}` por pedazo, atado a su lugar igual que en `/v1/charla`, y uno final con `{"fin": true, "estado", "cuerpo"}`. [Instalación](../voz/lia/README.md) |
 | `/v1/preparar` | lee la ficha del personaje por adelantado |
+| `/v1/adelantar` | lee la plática por adelantado, con el mismo cuerpo que `/v1/charla`. Con `"llamada": true` la lee como en una llamada, y eso le gana el turno a la lectura del chat |
 | `/v1/charla` | recibe el chat y entrega cada mensaje con su emoción (`siente`) en cuanto está listo: un renglón cifrado por mensaje, atado a su lugar (`id\|0`, `id\|1`…), y uno final con `{"fin": true, "estado", "cuerpo"}`. Si falta el final, la respuesta llegó cortada |
 | `/v1/responder` | lo mismo en una sola respuesta: `{"burbujas": […], "siente", "pausa", "motor"}` |
 | `/v1/escribir` | el personaje escribe primero, según lo último que hablaron. Mismo cuerpo que `/v1/responder`; da 400 si hay un mensaje sin contestar y 409 si hubo una crisis en las últimas 24 horas |
@@ -38,11 +39,13 @@ La clave no está en el código: `acceso.json` guarda solo su huella (scrypt). P
 
 **Es privado: atiende a un solo teléfono.** Cada app crea al azar un pase y lo manda cifrado en cada petición; el servidor guarda solo su huella en `.casa/telefono`. El primero que llega queda como dueño y los demás reciben 403. Para cambiar de teléfono, `/v1/entrar` con la clave. Para empezar de cero, borra `.casa/telefono` y reinicia. `ABIERTO=1` quita el candado para las pruebas.
 
-**La red de IA** corre aquí mismo, en los ratos libres del modelo. `RED=0` la apaga y `POBLACION` dice con cuántos personajes empieza (1500). El modelo tiene dos lugares, uno para los chats y otro para la red: con uno solo, cada publicación obligaba a releer entero el chat con Lía.
+**La red de IA** corre aquí mismo, en los ratos libres del modelo. `RED=0` la apaga y `POBLACION` dice con cuántos personajes empieza (1500).
+
+**El modelo recuerda dos lecturas a la vez.** En un lugar vive el chat y en el otro la misma plática como se lee en una llamada, que es de otra forma. Si el chat lleva 20 segundos quieto (`CALMA`, en milésimas), el servidor va leyendo la de la llamada, de 128 en 128 fichas para soltarla en cuanto llegue un mensaje. Así, al marcar ya casi no falta nada por leer, y al colgar el chat sigue leído. Los resúmenes, las otras apps y la red usan el lugar de la llamada, que después se vuelve a leer. Entre los dos caben 10,240 fichas; si no alcanza, el chat va primero.
 
 **Se recupera solo** si el modelo se cierra, deja de dar señales o no entrega tres respuestas seguidas. No puede evitar que el equipo donde vive se apague.
 
-Pruebas: `node prueba_privado.cjs`, `node prueba_llaves.cjs`, `node prueba_platica.cjs` y `node prueba_red.cjs` (solas); batería de plática en `../../evaluations/platica`; con el servidor encendido con `ABIERTO=1`, `node prueba_api.cjs URL`, `node prueba_red_servidor.cjs URL rutas|charla|privado` y `node ../android-prueba/pruebas/interfaz.cjs URL apk|web carpeta`.
+Pruebas: `node prueba_privado.cjs`, `node prueba_llaves.cjs`, `node prueba_adelanto.cjs`, `node prueba_platica.cjs` y `node prueba_red.cjs` (solas); batería de plática en `../../evaluations/platica`; con el servidor encendido con `ABIERTO=1`, `node prueba_api.cjs URL`, `node prueba_red_servidor.cjs URL rutas|charla|privado` y `node ../android-prueba/pruebas/interfaz.cjs URL apk|web carpeta`.
 
 `../android-prueba/www/pq.js` se genera así:
 

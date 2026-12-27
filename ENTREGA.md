@@ -11,6 +11,46 @@ El ZIP contiene el proyecto completo para revisión y despliegue. La app instala
 - En **Voz** elige **Lia voz 1** o **Lia voz 2**. La elección se aplica a los chats individuales. También puedes apagar el ambiente, las notas espontáneas o las llamadas por iniciativa del personaje.
 - En una nota de voz, toca **Reproducir** o **Ver texto**. El audio se prepara en cuanto llega el mensaje. Se conservan hasta 24 tomas en memoria temporal. Si una toma ya salió de la memoria, se genera otra vez al tocarla. Si la síntesis falla, se vuelve a grabar con su misma voz (hasta la 3.8 se leía con la del teléfono).
 
+## 3.10: en la llamada, su voz se oye mientras se va haciendo
+
+App y servidor 3.8.4. Con un servidor 3.8.2 o 3.8.3 la app sigue sirviendo: solo que cada frase llega completa, como antes.
+
+- **No espera la frase completa.** El servidor manda la voz por pedazos y la app la va tocando. Empieza cuando ya hay un cuarto de segundo guardado y lo que falta alcanza a llegar a tiempo; eso lo mide en cada frase. Si la red se atrasa, baja el volumen suave y sigue: no truena ni repite.
+- **Lo primero que le dices ya no tarda el doble.** Si ella marca, el servidor va leyendo desde que suena, con todo y su saludo. Antes lo leía sin el saludo y al contestarle tenía que leer otra vez.
+- Interrumpirla suelta también lo que venía en camino.
+- Volver atrás: app `0718377` (3.9), publicada con un número de versión más alto. No hay que desinstalar.
+
+## 3.8.4: contesta pronto desde lo primero que le dices
+
+Solo cambia el servidor. Las apps 3.8 y 3.9 sirven igual; la voz por pedazos la usa la 3.10.
+
+- **La voz sale por pedazos** si la app lo pide (`"seguido": true` en `/v1/decir`). Es la misma voz: en 68 frases, lo que hace el motor salió idéntico, muestra por muestra, a la 3.8.3. Lo único distinto es que el volumen se empareja sobre la marcha y no con la frase terminada: cambia 1.8 dB en promedio al principio de cada una (9.4 la peor) y 0.8 después de segundo y medio (6.6 la peor).
+- **La llamada tiene su propio lugar en el modelo.** Se lee distinto que el chat. Antes, al marcar, había que leer la plática otra vez en ese momento, y eso borraba lo leído del chat. Ahora, si el chat lleva 20 segundos quieto, el servidor la va leyendo por si marcas, y suelta en cuanto le escribes. Al colgar, el chat sigue leído.
+- **La llamada empieza por los últimos 30 mensajes** del chat. Lo de antes le llega por sus notas y si preguntas por eso.
+- **Al marcar recién abierto el chat**, la llamada ya no espera a que termine de leerlo.
+- **Si le escribes y enseguida le marcas**, la llamada espera a que acabe de contestarte. Antes, a los 3 segundos se cortaba con «Vas muy rápido».
+- Volver atrás: servidor `7d820d5` (3.8.3).
+
+Medido con el modelo grande y la voz real, en 4 hilos de un Xeon y sin limitar el disco. Lo que tarda el servidor en tener la primera frase de lo primero que se le dice en una llamada, una vez cada caso:
+
+| | 3.8.3 | 3.8.4 |
+|---|---|---|
+| El chat llevaba 45 s quieto (20 s con la 3.8.3) | 10.1 s | 2.8 s |
+| Ella marcó | 11.9 s | 3.2 s |
+| Marcas un segundo después de chatear | sin medir | 6.7 s |
+
+Lo que se oye en llamadas completas, con el código de la app 3.10:
+
+| | 3.8.3 | 3.8.4 |
+|---|---|---|
+| Lo primero que le dices | 10.2 s (con la 3.8.4 a medio hacer) | 6.1 s |
+| Los turnos que siguen, empieza a oírse | 5.0 a 5.4 s | 3.7 a 5.0 s |
+| Hueco más largo de un turno | 0.2 a 3.1 s | 0.5 a 1.3 s |
+
+El primer sonido de una frase sale a los 0.33 s en promedio y 0.76 la peor. Esperar la frase completa era 1.86 s en promedio y 5.36 la peor (68 frases). Un reconocedor de voz oyó mal 62 de 615 palabras con la voz por pedazos y 61 con la completa.
+
+Un mensaje que llega justo cuando está leyendo la llamada puede tardar hasta unos 2 s más. No se ha medido en el servidor de Oracle ni en un teléfono: ahí el procesador es otro y puede tardar más.
+
 ## 3.9: la app es solo de Lía, y siempre habla con su voz
 
 Solo cambia la app. Pide el servidor 3.8.2 o más nuevo.
