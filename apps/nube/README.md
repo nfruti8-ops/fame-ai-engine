@@ -23,6 +23,7 @@ Una API pequeña con el modelo adentro para la [APK](../android-prueba/README.md
 | `/v1/investigar` | recibe una pregunta y hasta 6 extractos y devuelve un informe; quita lo que los extractos no respaldan. El servidor no sale a internet: los baja el teléfono |
 | `/v1/ver` | recibe una foto, o hasta 4 momentos de un video, en JPEG y base64, y devuelve `{"se_ve", "menores", "sexual"}`. No guarda nada. Da 501 si falta la pieza de visión y 422 si hay algo sexual con menores |
 | `/v1/resumir` | resume un tramo del chat en hechos cortos |
+| `/v1/agente` | [LÍA AGENTE](../../docs/AGENTE.md), el modo de trabajo: contesta por trozos, con otras instrucciones y otra memoria que Lía pareja |
 | `/v1/red/…` | las 16 rutas de la red de IA: [lista](../../docs/RED.md#rutas) |
 
 Cada mensaje puede traer `visto` (lo que devolvió `/v1/ver`), `menores` y `sexual`: el modelo lo lee como contenido de la foto, no como palabras de la persona. `/v1/responder` y `/v1/escribir` aceptan además ánimo, trato, temas a evitar, clave, y `siente` y `pausa` tal como los devolvió la respuesta anterior.
@@ -45,7 +46,7 @@ La clave no está en el código: `acceso.json` guarda solo su huella (scrypt). P
 
 **Se recupera solo** si el modelo se cierra, deja de dar señales o no entrega tres respuestas seguidas. No puede evitar que el equipo donde vive se apague.
 
-Pruebas: `node prueba_privado.cjs`, `node prueba_llaves.cjs`, `node prueba_adelanto.cjs`, `node prueba_medida.cjs`, `node prueba_platica.cjs` y `node prueba_red.cjs` (solas); batería de plática en `../../evaluations/platica`; con el servidor encendido con `ABIERTO=1`, `node prueba_api.cjs URL`, `node prueba_red_servidor.cjs URL rutas|charla|privado` y `node ../android-prueba/pruebas/interfaz.cjs URL apk|web carpeta`.
+Pruebas: `node prueba_privado.cjs`, `node prueba_agente.cjs`, `node prueba_llaves.cjs`, `node prueba_adelanto.cjs`, `node prueba_medida.cjs`, `node prueba_platica.cjs` y `node prueba_red.cjs` (solas); batería de plática en `../../evaluations/platica`; con el servidor encendido con `ABIERTO=1`, `node prueba_api.cjs URL`, `node prueba_agente_real.cjs URL`, `node prueba_red_servidor.cjs URL rutas|charla|privado` y `node ../android-prueba/pruebas/interfaz.cjs URL apk|web carpeta`.
 
 `../android-prueba/www/pq.js` se genera así:
 

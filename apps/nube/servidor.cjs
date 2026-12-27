@@ -2,12 +2,13 @@
 // Los chats viven en el teléfono y aquí no se guardan ni se registran. Solo atiende al teléfono dueño (ver «dueño»).
 // Lo único que se guarda es la red de IA (red.cjs): lo que publican los personajes y lo que la persona decide publicar ahí; y con qué personaje se habló al último («ultima»), sin nada de la plática.
 // Otra app puede usar la IA con una llave que el dueño crea desde su teléfono (llaves.cjs, comandos.cjs). Entra por la misma puerta y con el mismo cifrado.
+// LÍA AGENTE (agente.cjs) es otro modo del mismo dueño, para trabajar: no comparte instrucciones ni memoria con Lía pareja.
 "use strict";
 const http = require("http"), os = require("os"), fs = require("fs"), path = require("path"), crypto = require("crypto"), { spawn } = require("child_process");
 const WWW = process.env.WWW || path.join(__dirname, "www");
 require(path.join(__dirname, "datos.js")); require(path.join(WWW, "motor.js")); require(path.join(WWW, "pq.js")); require(path.join(WWW, "cifrado.js")); // datos.js completo solo aquí; el público va sin fichas
 const M = globalThis.Motor, SOCKET = process.env.SOCKET, PORT = SOCKET || +process.env.PORT || 8080, LLM = "http://127.0.0.1:8099";
-const C = require(path.join(__dirname, "comandos.cjs")), P = require(path.join(__dirname, "platica.cjs")); // motor de plática 3; motor.js queda para fotos, informes, resúmenes y seguridad
+const C = require(path.join(__dirname, "comandos.cjs")), P = require(path.join(__dirname, "platica.cjs")), A = require(path.join(__dirname, "agente.cjs")); // motor de plática 3; motor.js queda para fotos, informes, resúmenes y seguridad
 const X = globalThis.Cifrado, ME = X.servidor(fs.readFileSync(process.env.LLAVE, "utf8").trim());
 const hay = (f) => (f && fs.existsSync(f) ? f : null);
 // Sin VISTA todo funciona, menos ver fotos. El modelo grande entiende mucho mejor, pero pide 16 GB de memoria; si no cabe o sale lento, se usa el chico.
@@ -205,13 +206,13 @@ function porSiMarca(ch, chat, vez = 0) {
  */
 let deLlave = null, filaLlaves = Promise.resolve(), enFila = 0;
 const QUIETO = +process.env.QUIETO || 15000, ESPERA = +process.env.ESPERA_LLAVE || 100000;
-function prestado(job, señal) {
+function prestado(job, señal, quieto = QUIETO) {
   if (enFila >= 4) throw new Bad(429, "Hay varias peticiones antes. Intenta en un momento.");
   enFila++;
   const r = filaLlaves.then(async () => {
     const tope = Date.now() + ESPERA;
     for (let i = 0; i < 4; i++) {
-      while (waiting || Date.now() - ultimoChat < QUIETO) { if (señal?.aborted) throw new Error("colgó"); if (Date.now() > tope) throw new Bad(503, "La IA está ocupada en otra plática. Intenta en un minuto."); await sleep(Math.min(300, QUIETO)); }
+      while (waiting || Date.now() - ultimoChat < quieto) { if (señal?.aborted) throw new Error("colgó"); if (Date.now() > tope) throw new Bad(503, "La IA está ocupada en otra plática. Intenta en un minuto."); await sleep(Math.min(300, quieto || 100)); }
       deLaRed?.abort(); const c = (deLlave = new AbortController()), s = AbortSignal.any([c.signal, ...(señal ? [señal] : [])]), t = line.then(() => { if (s.aborted) throw new Error("cedió"); return job(s); }); line = t.catch(() => {});
       try { return await t; } catch (e) { if (!c.signal.aborted || señal?.aborted) throw e; } finally { deLlave = null; }
     }
@@ -227,7 +228,7 @@ const list = (v, max) => { if (!Array.isArray(v) || v.length > max) throw new Ba
 const when = (v, now) => (Number.isFinite(v) ? Math.min(v, now) : now);
 const nivel = (o, claves) => { const r = {}; if (o && typeof o === "object") for (const k of claves) if ([0, 1, 2].includes(o[k])) r[k] = o[k]; return r; };
 /** La versión que ve la persona en «Acerca de». Va igual que la de la app. */
-const ENTREGA = "3.8.5";
+const ENTREGA = "3.9.0";
 const ANIMO = ["carino", "celos", "alegria", "curiosidad", "confianza", "frustracion", "emocion", "energia", "interes"], TRATO = ["coqueteo", "romance", "sensual", "lenguaje"];
 const CITA = /^(?:sin hora|cancelada|(?:hoy|mañana|el [a-záéíóú]{5,9} \d{1,2} de [a-z]{4,10}) a las? \d{1,2}(?::\d{2})? de la (?:madrugada|mañana|tarde|noche))$/;
 const DE_ANIMO = new Set(P.SIENTE), TAREAS = { recordatorio: "que le recuerdes algo", investigar: "que investigues algo", publicar: "programar una publicación", recordar: "que guardes un recuerdo", olvidar: "que olvides algo" };
@@ -365,6 +366,17 @@ const routes = {
     if (!pcm) throw new Bad(503, "Voz temporalmente no disponible");
     return alPedazo ? { hz: 24000 } : { pcm, hz: 24000 };
   },
+  /**
+   * LÍA AGENTE, el modo de trabajo. La respuesta llega por trozos conforme se escribe. Es el mismo dueño: no espera como otra app.
+   * Si a la mitad Lía pareja tiene algo que contestar, ella va primero; después se empieza de nuevo («otra»). Con `leer` solo lee la plática, para que la primera respuesta no espere a eso.
+   */
+  "/v1/agente": async (b, who, manda, señal) => propio(async () => {
+    const pide = A.armar(b, M); ready(); yaNo();
+    if (b.leer === true) { if (!waiting && !deLlave) await prestado((s) => leerDeAPoco({ messages: pide.messages, chat_template_kwargs: A.FIRME.chat_template_kwargs }, s), señal, 0).catch(() => {}); hayLlamada = false; return {}; }
+    const t = Date.now(); let vez = 0;
+    const r = await fair("agente:" + (huella(b) || who), () => prestado((s) => { if (vez++) manda?.({ otra: true }); return A.contestar(pide, { llm: (body, al) => llm(body, al, 400000, s), M, alTrozo: (x) => manda?.({ trozo: x }) }); }, señal, 0), true);
+    console.log("agente: contestó en", ((Date.now() - t) / 1000).toFixed(1), "s"); return r; // sin contenido
+  }),
   /** Las llaves del dueño: verlas, crear una (se muestra una sola vez) o borrarla. */
   "/v1/llaves": async (b) => propio(() => (b.accion === "crear" ? llaves.nueva(b) : b.accion === "borrar" ? llaves.borrar(str(b.id, 20)) : llaves.ver())),
   /** Otra app, con su llave. `comando` dice qué quiere; «comandos» enseña lo que puede hacer. */
@@ -461,12 +473,12 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET") { const f = Object.hasOwn(FILES, url) && FILES[url]; if (!f) throw new Bad(404, "no existe"); return res.writeHead(200, { "Content-Type": f[1] + "; charset=utf-8" }).end(fs.readFileSync(path.join(WWW, f[0]))); }
     if (req.method !== "POST" || !Object.hasOwn(routes, url)) throw new Bad(404, "no existe");
     const m = await open(await read(req), url);
-    if (url === "/v1/charla" || (url === "/v1/decir" && porPedazos(m.text))) { // un renglón cifrado por mensaje o pedazo de voz; cada uno atado a su lugar, y el último dice que terminó
+    if (url === "/v1/charla" || url === "/v1/agente" || (url === "/v1/decir" && porPedazos(m.text))) { // un renglón cifrado por mensaje o pedazo de voz; cada uno atado a su lugar, y el último dice que terminó
       let n = 0, fila = Promise.resolve(); res.writeHead(200, { "Content-Type": "text/plain" }); res.flushHeaders();
       const manda = (o) => { const k = n++; fila = fila.then(async () => { res.write((await X.responder(m.ses, JSON.stringify(o), url, m.id + "|" + k)) + "\n"); }); };
       const corte = new AbortController();
       res.once("close", () => { if (!res.writableEnded) corte.abort(); });
-      const fin = await answer(url, m, url === "/v1/decir" ? (pcm) => manda({ pcm }) : (t, siente) => manda({ burbuja: t, siente }), corte.signal);
+      const fin = await answer(url, m, url === "/v1/decir" ? (pcm) => manda({ pcm }) : url === "/v1/agente" ? manda : (t, siente) => manda({ burbuja: t, siente }), corte.signal);
       if (!corte.signal.aborted) manda({ fin: true, ...fin });
       await fila;
       return res.end();

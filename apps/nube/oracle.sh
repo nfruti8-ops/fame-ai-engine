@@ -5,7 +5,8 @@ set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Ejecútalo como root."; exit 1; }
 rama=${RAMA:-claude/app-sin-configurar} casa=/opt/fame
 export DEBIAN_FRONTEND=noninteractive
-for i in 1 2 3 4 5; do apt-get update -q && apt-get install -y -q docker.io docker-compose-v2 docker-buildx git curl ca-certificates && break; [ "$i" = 5 ] && exit 1; sleep 20; done
+docker=(docker.io docker-compose-v2 docker-buildx); docker compose version >/dev/null 2>&1 && docker=() # si ya hay Docker, de donde venga, se usa ese
+for i in 1 2 3 4 5; do apt-get update -q && apt-get install -y -q "${docker[@]}" git curl ca-certificates python3 && break; [ "$i" = 5 ] && exit 1; sleep 20; done
 systemctl enable --now docker
 id fame >/dev/null 2>&1 || useradd --system --create-home --home-dir "$casa" --shell /usr/sbin/nologin --groups docker fame
 [ -d "$casa/app/.git" ] || runuser -u fame -- git clone -q --depth 1 --branch "$rama" https://github.com/nfruti8-ops/fame-ai-engine.git "$casa/app"
