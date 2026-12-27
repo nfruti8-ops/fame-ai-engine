@@ -33,16 +33,19 @@ class Almacen(private val dir: File, private val alcance: CoroutineScope) {
     /** Junta los cambios seguidos en una sola escritura. */
     private fun luego(f: File, texto: () -> String) {
         ultimos[f.path] = texto
-        pendientes.compute(f.path) { _, j -> if (j?.isActive == true) j else alcance.launch(Dispatchers.IO) { delay(150); volcar(f.path) } }
+        pendientes.compute(f.path) { _, j -> if (j?.isActive == true) j else alcance.launch(Dispatchers.IO) { delay(150); pendientes.remove(f.path); volcar(f.path) } }
     }
-    private fun volcar(ruta: String) { ultimos.remove(ruta)?.let { t -> synchronized(this) { escribir(File(ruta), t()) } } }
+    // La salida inmediata espera también la escritura que ya está en curso.
+    @Synchronized private fun volcar(ruta: String) {
+        ultimos.remove(ruta)?.let { escribir(File(ruta), it()) }
+    }
 
     fun guardar(v: Vida) = luego(File(dir, "vida.json")) { Motor.JSON.encodeToString(Vida.serializer(), v) }
     fun guardar(c: Chat) = luego(File(chats, c.id + ".json")) { Motor.JSON.encodeToString(Chat.serializer(), c) }
     fun borrarChat(id: String) { val f = File(chats, "$id.json"); ultimos.remove(f.path); synchronized(this) { f.delete() } }
 
-    /** Al salir de la app no se espera a nadie. */
-    fun yaMismo() = ultimos.keys.toList().forEach(::volcar)
+    /** Al salir de la app, asegura los cambios pendientes. */
+    @Synchronized fun yaMismo() = ultimos.keys.toList().forEach(::volcar)
     fun ocupado() = dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
     fun borrarTodo() { ultimos.clear(); synchronized(this) { File(dir, "chats").deleteRecursively(); File(dir, "fotos").deleteRecursively(); File(dir, "vida.json").delete() } }
 }

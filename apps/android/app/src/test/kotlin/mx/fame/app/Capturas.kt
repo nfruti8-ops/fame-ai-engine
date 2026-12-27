@@ -101,7 +101,30 @@ class Capturas {
     }
     @Test fun liaVoz() {
         quieto(); org.robolectric.Shadows.shadowOf(ctx).grantPermissions(android.Manifest.permission.RECORD_AUDIO); abrir(Tema.OSCURO, listOf(Ruta.Pestanas, Ruta.Llamada("mia")), antes = { f.habla = Voz(); f.oido = Oye(listOf("hola amor, ya salí")) }); foto("80-voz-quieta")
-        regla.onNodeWithText("Hablar").performClick(); espera(600); check(f.chat("mia").mensajes.none { it.texto == "hola amor, ya salí" }); regla.onNodeWithText("Entendido").performClick(); espera(1_200); foto("81-voz-oyendo", 900); espera(4_000); check(f.chat("mia").mensajes.any { it.texto == "hola amor, ya salí" })
+        regla.onNodeWithContentDescription("Hablar").performClick(); espera(600); check(f.chat("mia").mensajes.none { it.texto == "hola amor, ya salí" }); regla.onNodeWithText("Entendido").performClick(); espera(1_200); foto("81-voz-oyendo", 900); espera(4_000)
+        check(f.chat("mia").llamada.any { it.texto == "hola amor, ya salí" }); check(f.chat("mia").mensajes.none { it.texto == "hola amor, ya salí" }) // lo hablado va aparte del chat
+    }
+    @Test fun llamadaEntrante() {
+        quieto(); f = estado(); f.habla = Voz(); f.oido = Oye(listOf("sí, cuéntame")); f.celebraciones.clear(); nav = Nav(listOf(Ruta.Pestanas, Ruta.Charla("mia")), 3); capas = Capas(); val t = Taller(ctx) { f.vida.ajustes }
+        regla.setContent { ConTema(f, t, capas, false, Calidad.EQUILIBRADA) { Raiz(nav, capas) { AvisoLlamada(nav) } } }
+        check(f.enviar("mia", "márcame")); foto("86-llamada-entrante"); regla.onNodeWithText("Ignorar").performClick(); espera(600); check(f.vida.entrante == null && nav.actual == Ruta.Charla("mia"))
+        f.enviar("mia", "llámame porfa"); espera(900); regla.onNodeWithText("Contestar").assertExists(); regla.mainClock.advanceTimeBy(46_000); espera(600); check(f.vida.entrante == null && nav.actual == Ruta.Charla("mia")) // nadie contestó: se quita sola
+        f.enviar("mia", "márcame"); espera(900); regla.onNodeWithText("Contestar").performClick(); espera(900); check(nav.actual == Ruta.Llamada("mia", true) && f.vida.entrante == null); foto("87-llamada-contestada")
+    }
+    /** Un audio de mentira con partes fuertes y silencios, para que la onda salga de sonido de verdad. */
+    private fun sonido() = java.nio.ByteBuffer.allocate(24_000 * 2 * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).also { b -> repeat(96_000) { i -> val t = i / 24_000.0; b.putShort((kotlin.math.sin(t * 1_300) * 20_000 * kotlin.math.abs(kotlin.math.sin(t * 5.1) * kotlin.math.cos(t * 1.7))).toInt().toShort()) } }.array()
+    @Test fun notaDeVoz() {
+        val t = "no sabes lo que me pasó en el tianguis"; val pcm = sonido(); fun nota(id: String, oida: Boolean, lista: Boolean) = Mensaje(id, "mia", t, System.currentTimeMillis(), nota = NotaVoz(1, "alegría", "", if (lista) pcm.size / 48 else 0, if (lista) ondaDe(pcm) else emptyList(), oida))
+        quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.Charla("mia")), 3); f.cambiarChat("mia") { it.copy(mensajes = it.mensajes + nota("a", true, true) + nota("b", false, true) + nota("c", false, false)) }
+        espera(900); regla.onAllNodesWithText("0:04").assertCountEquals(2); regla.onAllNodesWithText(t).assertCountEquals(0); regla.onAllNodesWithText("Ver transcripción").onFirst().performClick(); espera(600); regla.onNodeWithText(t).assertExists(); foto("85-nota-de-voz")
+        f.habla = Voz(); regla.onAllNodesWithContentDescription("Pausar nota de voz").assertCountEquals(0); f.reproducirNota(f.chat("mia").mensajes.first { it.id == "b" }) {}; espera(900); check(f.sonando == "b" && f.chat("mia").mensajes.first { it.id == "b" }.nota!!.oida); regla.onNodeWithText("1×").performClick(); espera(300); regla.onNodeWithText("1.5×").assertExists(); foto("90-nota-sonando")
+    }
+    @Test fun timbreLleno() { quieto(); f = estado(); val t = Taller(ctx) { f.vida.ajustes }; val hizo = ArrayList<String>(); regla.setContent { ConTema(f, t, Capas(), true, Calidad.EQUILIBRADA) { TimbreLleno(Entrante("mia", "x", 0), { hizo += "si" }, { hizo += "no" }, { hizo += "chat" }) } }; foto("88-timbre"); for (q in listOf("Contestar", "Rechazar", "Mejor escribirle")) regla.onNodeWithContentDescription(q).performClick(); check(hizo == listOf("si", "no", "chat")) }
+    /** Lo que dibuja el sistema: la misma hoja que se le manda, al ancho que deja una notificación de Android 12 en adelante. */
+    @Test fun notificacionDeLlamada() {
+        val v = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.VERTICAL; setBackgroundColor(0xFF2A2A2E.toInt()); setPadding(40, 200, 40, 40) }; val cara = mx.fame.app.diseno.Retratos.dibujar(mx.fame.app.diseno.Retratos.de("mia"), 160).asAndroidBitmap(); val d = ctx.resources.displayMetrics.density
+        for (h in listOf(R.layout.llamada, R.layout.llamada_chica)) v.addView(android.widget.RemoteViews(ctx.packageName, h).apply { setTextViewText(R.id.nombre, "Lía"); setImageViewBitmap(R.id.foto, cara) }.apply(ctx, v), android.widget.LinearLayout.LayoutParams((311 * d).toInt(), android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 60 })
+        regla.setContent { androidx.compose.ui.viewinterop.AndroidView({ v }, androidx.compose.ui.Modifier) }; regla.waitForIdle(); captureScreenRoboImage("build/capturas/89-notificacion.png")
     }
     @Test @Config(qualifiers = "es-w320dp-h568dp-xhdpi") fun liaChico() { RuntimeEnvironment.setFontScale(1.5f); quieto(); abrir(Tema.CLARO, listOf(Ruta.Pestanas, Ruta.DeLia("trato")), antes = ::conLia); foto("82-lia-chico"); nav.ir(Ruta.DeLia("iniciativa")); foto("83-lia-chico-iniciativa"); nav.ir(Ruta.Llamada("mia")); foto("84-lia-chico-voz") }
     @Test fun llamada() { quieto(); abrir(Tema.OSCURO, listOf(Ruta.Pestanas, Ruta.Llamada("valeria"))); foto("47-llamada") }

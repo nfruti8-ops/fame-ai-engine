@@ -1,10 +1,15 @@
 package mx.fame.app.pantallas
 
 import android.Manifest
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.CancellationException
+import mx.fame.app.nucleo.Fallo
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -22,6 +27,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import mx.fame.app.nucleo.Calidad
+import mx.fame.app.nucleo.minutos
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,7 +49,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import mx.fame.app.diseno.*
 import mx.fame.app.lia.Oido
-import mx.fame.app.nucleo.AYUDA
 import mx.fame.app.nucleo.Chat
 import mx.fame.app.nucleo.Fame
 
@@ -79,66 +98,126 @@ fun Capas.leer(f: Fame, t: String) {
 @Composable
 fun LeerLoNuevo(c: Chat, desde: Long) {
     val f = LocalFame.current; val u = c.mensajes.lastOrNull(); var dicho by remember { mutableStateOf(desde) }
-    LaunchedEffect(u?.id) { if (u == null) return@LaunchedEffect; val nuevos = c.mensajes.filter { !it.mio && !it.esAviso && it.a > dicho }; if (nuevos.isEmpty()) return@LaunchedEffect; dicho = nuevos.last().a; val h = f.habla ?: return@LaunchedEffect; val v = f.vida.ajustes.voz; if (h.falta() == null) nuevos.forEach { h.decir(it.texto, v.voz, v.velocidad) } }
+    LaunchedEffect(u?.id) { if (u == null) return@LaunchedEffect; val nuevos = c.mensajes.filter { !it.mio && !it.esAviso && it.nota == null && it.a > dicho }; if (nuevos.isEmpty()) return@LaunchedEffect; dicho = nuevos.last().a; val h = f.habla ?: return@LaunchedEffect; val v = f.vida.ajustes.voz; if (h.falta() == null) nuevos.forEach { h.decir(it.texto, v.voz, v.velocidad) } }
     DisposableEffect(Unit) { onDispose { f.habla?.callar() } }
 }
 
-private enum class Fase(val dice: String) { QUIETA("Toca para hablar"), OYENDO("Te escucho"), PENSANDO("Pensando"), HABLANDO("Toca para interrumpir") }
+private enum class Fase(val dice: String) { QUIETA("Toca para hablar"), OYENDO("Te escucho"), PENSANDO("Pensando · Toca para interrumpir"), HABLANDO("Toca para interrumpir") }
 
-/** Conversación por voz a manos libres: te escucha, contesta el mismo modelo del chat y te lo lee. Todo queda escrito en la conversación. */
+/** Conversación por voz a manos libres: te escucha, contesta el mismo modelo del chat y te lo lee. Cada personaje mantiene aparte los turnos de voz. */
 @Composable
-fun Llamada(slug: String) {
+fun Llamada(slug: String, entrante: Boolean = false) {
     val f = LocalFame.current; val nav = LocalNav.current; val capas = LocalCapas.current; val taller = LocalTaller.current; val s = rememberCoroutineScope()
     var fase by remember { mutableStateOf(Fase.QUIETA) }; var dicho by remember { mutableStateOf("") }; var problema by remember { mutableStateOf<String?>(null) }; var vuelta by remember { mutableStateOf<Job?>(null) }
-    val falta by produceState<String?>("", f.habla) { value = f.oido?.falta() ?: if (f.habla == null || f.oido == null) "La voz no está disponible aquí." else f.habla!!.falta() }
-    fun parar() { vuelta?.cancel(); vuelta = null; f.habla?.callar(); fase = Fase.QUIETA }
+    var respaldo by remember { mutableStateOf(false) }
+    var saludar by remember(slug) { mutableStateOf(entrante) }
+    val viva = remember(f, slug) {
+        f.vozEnVivo(slug) { frase, local ->
+            fase = Fase.HABLANDO
+            dicho = frase; respaldo = local
+        }
+    }
+    val falta by produceState<String?>("", viva) {
+        value = f.oido?.falta() ?: if (f.oido == null) "La voz no está disponible aquí." else viva.falta()
+    }
+    fun parar() { vuelta?.cancel(); vuelta = null; viva.callar(); fase = Fase.QUIETA; dicho = "" }
     val empezar = conMicrofono {
-        val oido = f.oido ?: return@conMicrofono; val habla = f.habla ?: return@conMicrofono
+        val oido = f.oido ?: return@conMicrofono
         problema = null; vuelta?.cancel()
         vuelta = s.launch {
+            val prioridad = launch {
+                while (isActive) { f.preparar(); delay(95_000) }
+            }
             var silencios = 0
             try {
-                while (true) {
+                if (saludar) {
+                    saludar = false
+                    fase = Fase.PENSANDO
+                    f.saludar(slug, viva)
+                    delay(260)
+                }
+                while (isActive) {
                     fase = Fase.OYENDO; dicho = ""; taller.vibrar(Toque.LIGERO)
                     val o = oido.escuchar { dicho = it }
                     if (o is Oido.Oyo.Fallo) { problema = o.por; break }
                     if (o !is Oido.Oyo.Texto) { if (++silencios >= 2) { problema = "No escuché nada. Toca cuando quieras seguir."; break }; continue }
                     silencios = 0; dicho = o.t; fase = Fase.PENSANDO
-                    val antes = f.chat(slug).mensajes.size
-                    if (!f.enviar(slug, o.t)) { problema = "Eso no se puede enviar."; break }
-                    val nuevos = f.esperarRespuesta(slug, antes)
-                    if (nuevos.any { it.de == AYUDA }) { capas.ayuda(); break }
-                    f.fallos[slug]?.let { problema = it }; if (problema != null) break
-                    if (f.propuestas[slug] != null) { problema = "Te dejé una tarjeta en el chat para que la confirmes."; }
-                    fase = Fase.HABLANDO; val v = f.vida.ajustes.voz
-                    for (m in nuevos.filter { !it.esAviso }) { dicho = m.texto; if (!habla.decir(m.texto, v.voz, v.velocidad)) break }
-                    if (problema != null) break
+                    val seguir = f.llamarLia(o.t, viva, { capas.ayuda() }, {
+                        fase = Fase.PENSANDO; dicho = ""
+                    }, slug)
+                    if (!seguir) break
+                    if (f.propuestas[slug] != null) {
+                        problema = "Hay una tarea por confirmar en el chat."
+                        break
+                    }
                     delay(250)
                 }
-            } finally { fase = Fase.QUIETA }
-        }
-    }
-    DisposableEffect(slug) { f.abrir(slug); onDispose { f.cerrar(slug); vuelta?.cancel(); f.habla?.callar() } }
-    val late = rememberInfiniteTransition(label = "").animateFloat(0f, 1f, infiniteRepeatable(tween(1_100), RepeatMode.Reverse), label = "")
-    val blanda = Color(0xFFC0C0C6)
-    Box(Modifier.fillMaxSize()) {
-        Graffiti(Mezcla.llamada(), Modifier.fillMaxSize(), deriva = true)
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { BotonRedondo(Ico.CERRAR, "Terminar", fondo = Color.White.copy(alpha = .14f), tinte = Color.White) { parar(); nav.volver() }; BotonRedondo(Ico.AJUSTES, "Voz", fondo = Color.White.copy(alpha = .14f), tinte = Color.White) { parar(); nav.ir(Ruta.DeLia("voz")) } }
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.pulsable(.96f, que = fase.dice, activo = falta == null) { when (fase) { Fase.QUIETA -> empezar(); Fase.OYENDO -> f.oido?.parar(); Fase.HABLANDO -> f.habla?.callar(); Fase.PENSANDO -> {} } }, Alignment.Center) {
-                Box(Modifier.size(210.dp).graphicsLayer { val k = if (fase == Fase.OYENDO || fase == Fase.HABLANDO) .86f + .14f * late.value else .8f; scaleX = k; scaleY = k; alpha = if (fase == Fase.QUIETA) 0f else .22f }.background(Color.White, CircleShape))
-                Avatar(slug, 164.dp, Modifier.aparece(), compartido = Modifier.viaja("a-$slug"))
-            }
-            Texto(f.nombre(slug), Modifier.padding(top = 18.dp).aparece(1), Letra.titular, Color.White, centro = true)
-            AnimatedContent(if (falta?.isNotEmpty() == true) "La voz no está lista" else fase.dice, label = "") { Texto(it, Modifier.padding(top = 6.dp), Letra.subtitulo, Color.White, centro = true) }
-            if (fase == Fase.PENSANDO) Box(Modifier.padding(top = 10.dp)) { Puntos(Color.White, 7.dp) }
-            Texto(falta?.takeIf { it.isNotEmpty() } ?: problema ?: dicho.ifEmpty { if (fase == Fase.QUIETA) "Hablan a manos libres con la voz de tu teléfono. Lo que se digan queda escrito en el chat." else "" }, Modifier.padding(top = 10.dp).widthIn(max = 320.dp).heightIn(min = 76.dp), Letra.cuerpo, blanda, 5, true)
-            Spacer(Modifier.weight(1.2f))
-            Row(Modifier.fillMaxWidth().widthIn(max = 460.dp), Arrangement.spacedBy(10.dp)) {
-                Boton("Escribirle", Modifier.weight(1f), Tono.VIDRIO, Ico.CHAT) { parar(); nav.volver(); if (nav.actual != Ruta.Charla(slug)) nav.ir(Ruta.Charla(slug)) }
-                if (falta == null) Boton(if (vuelta?.isActive == true && fase != Fase.QUIETA) "Pausar" else "Hablar", Modifier.weight(1f), Tono.FUERTE, Ico.MICROFONO) { if (fase == Fase.QUIETA) empezar() else parar() }
+            } catch (e: CancellationException) { throw e }
+              catch (e: Fallo) { problema = e.message }
+              catch (_: Exception) { problema = "No se pudo continuar. Toca para volver a intentarlo." }
+              finally {
+                prioridad.cancel()
+                if (isActive) fase = Fase.QUIETA
             }
         }
     }
+    val vida = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(slug, vida) {
+        f.pararNota(); f.enLlamada = slug; f.abrir(slug)
+        val ciclo = LifecycleEventObserver { _, evento -> if (evento == Lifecycle.Event.ON_STOP) parar() }
+        vida.addObserver(ciclo)
+        onDispose { vida.removeObserver(ciclo); f.cerrar(slug); f.enLlamada = null; parar() }
+    }
+    LaunchedEffect(falta) {
+        if (saludar && falta == null && vida.currentState.isAtLeast(Lifecycle.State.STARTED)) empezar()
+    }
+    var desde by remember(slug) { mutableStateOf<Long?>(null) }; var ahora by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(fase) { if (fase != Fase.QUIETA && desde == null) { desde = System.currentTimeMillis(); ahora = desde!! } }
+    LaunchedEffect(desde) { while (desde != null) { ahora = System.currentTimeMillis(); delay(500) } }
+    val activa = fase != Fase.QUIETA
+    val escribir = { parar(); nav.volver(); if (nav.actual != Ruta.Charla(slug)) nav.ir(Ruta.Charla(slug)) }
+    Column(Modifier.fillMaxSize().background(color.fondo).statusBarsPadding().navigationBarsPadding().padding(18.dp, 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(Modifier.weight(1f).widthIn(max = 480.dp).fillMaxWidth()) {
+            val cara = minOf(168.dp, maxHeight * .27f)
+            Resplandor(Modifier.fillMaxSize())
+            BotonRedondo(Ico.AJUSTES, "Voz", Modifier.align(Alignment.TopEnd).padding(21.dp), 40.dp, Color.White.copy(alpha = .22f), Color.White) { parar(); nav.ir(Ruta.DeLia("voz")) }
+            Column(Modifier.fillMaxSize().padding(26.dp, 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                TextoAjustado(f.nombre(slug), Modifier.padding(horizontal = 44.dp).aparece(1), Letra.titulo, Azul.tinta)
+                Texto(desde?.let { minutos(ahora - it) } ?: "Llamada de voz", Modifier.padding(top = 2.dp), Letra.cifras(Letra.subtitulo), Azul.tinta.copy(alpha = .72f), 1)
+                Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 10.dp), Alignment.Center) {
+                    val t = falta?.takeIf { it.isNotEmpty() } ?: problema ?: when { dicho.isNotEmpty() -> if (fase == Fase.HABLANDO) "“$dicho”" else dicho; activa -> ""; else -> "Toca su foto para hablar. Lo que digan no se mezcla con el chat." }
+                    if (t.isNotEmpty()) BasicText(t, Modifier.fillMaxWidth().aparece(0, 8.dp, if (fase == Fase.OYENDO) fase else t), Letra.titulo.copy(color = Color.White, textAlign = TextAlign.Center, fontWeight = FontWeight(600), lineHeight = 1.24.em), overflow = TextOverflow.Ellipsis, maxLines = 7, autoSize = TextAutoSize.StepBased(14.sp, 25.sp, 1.sp))
+                    else if (fase == Fase.PENSANDO) Puntos(Color.White, 9.dp)
+                }
+                Box(Modifier.pulsable(.96f, que = if (falta?.isNotEmpty() == true) "La voz no está lista" else fase.dice, activo = falta == null) { when (fase) { Fase.QUIETA -> empezar(); Fase.OYENDO -> f.oido?.parar(); Fase.HABLANDO, Fase.PENSANDO -> { parar(); empezar() } } }, Alignment.Center) {
+                    Esfera(cara, fase == Fase.HABLANDO || fase == Fase.OYENDO, if (fase == Fase.HABLANDO) 620 else 1_300)
+                    Avatar(slug, cara, Modifier.aparece(), compartido = Modifier.viaja("a-$slug"))
+                }
+                Texto(if (falta?.isNotEmpty() == true) "La voz no está lista" else fase.dice, Modifier.padding(top = 14.dp), Letra.menorFuerte, Color.White.copy(alpha = .86f), 1)
+                Texto((if (respaldo) "Voz del teléfono" else "Lia voz ${f.vida.ajustes.voz.vozLia}") + if (viva.volumen < .5f) " · Volumen bajo" else "", Modifier.padding(top = 1.dp), Letra.nota, Color.White.copy(alpha = .6f), 1)
+            }
+        }
+        Row(Modifier.padding(top = 14.dp).background(color.superficie, CircleShape).padding(14.dp, 10.dp), Arrangement.spacedBy(22.dp), Alignment.CenterVertically) {
+            BotonRedondo(if (activa) Ico.MICROFONO else Ico.MICROFONO_NO, if (activa) "Pausar" else "Hablar", tam = 62.dp, fondo = color.hundida, habilitado = falta == null) { if (activa) parar() else empezar() }
+            Box(Modifier.size(70.dp).pulsable(.9f, haptica = Toque.MEDIO, que = "Colgar") { parar(); nav.volver() }.background(Brush.verticalGradient(listOf(Color(0xFFE5484D), Color(0xFFF0605A), Color(0xFFFFA26B))), CircleShape), Alignment.Center) { Icono(Ico.TELEFONO, Modifier.rotate(135f), 33.dp, Color.White, activo = true, que = "Colgar") }
+            BotonRedondo(Ico.CHAT, "Escribirle", tam = 62.dp, fondo = color.hundida, alTocar = escribir)
+        }
+    }
+}
+
+private object Azul { val tinta = Color(0xFF0B3C78); val tonos = arrayOf(0f to Color(0xFF9BE4FF), .22f to Color(0xFF6CCBFF), .46f to Color(0xFF2F8BF0), .7f to Color(0xFF1048C4), 1f to Color(0xFF0B1787)) }
+
+/** El recuadro azul con las orillas difuminadas. Sin desenfoque (Android 11 o antes, o ahorro de energía) queda con la orilla limpia. */
+@Composable
+private fun Resplandor(modifier: Modifier) {
+    val suave = android.os.Build.VERSION.SDK_INT >= 31 && LocalCalidad.current != Calidad.AHORRO
+    Box(modifier.padding(if (suave) 12.dp else 2.dp).then(if (suave) Modifier.blur(16.dp, BlurredEdgeTreatment.Unbounded) else Modifier).background(Brush.verticalGradient(*Azul.tonos), RoundedCornerShape(44.dp)))
+}
+
+/** La luz alrededor de su foto: respira cuando escucha y late más rápido cuando habla. */
+@Composable
+private fun Esfera(cara: Dp, viva: Boolean, ms: Int) {
+    val fijo = motor.quieto; val late = if (viva && !fijo) rememberInfiniteTransition(label = "").animateFloat(0f, 1f, infiniteRepeatable(tween(ms), RepeatMode.Reverse), label = "") else null
+    Box(Modifier.size(cara * 1.42f).graphicsLayer { val k = .9f + .1f * (late?.value ?: if (viva) 1f else 0f); scaleX = k; scaleY = k; alpha = if (viva) .95f else .55f }.background(Brush.radialGradient(.62f to Color(0xFF3FE0FF), .78f to Color(0x8829B6FF), 1f to Color(0x0029B6FF)), CircleShape))
+    Box(Modifier.size(cara + 8.dp).background(Brush.linearGradient(listOf(Color(0xFF8FF3FF), Color(0xFF1C6BFF), Color(0xFF7FD8FF))), CircleShape))
 }

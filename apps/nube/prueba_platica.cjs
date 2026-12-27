@@ -7,7 +7,9 @@ const chat = (messages, x = {}) => ({ messages, memories: [], userName: "Leo", .
 const guion = (...l) => { const vistos = []; const f = async (b, al) => { vistos.push(b); const t = l[Math.min(vistos.length - 1, l.length - 1)]; if (al) for (let i = 1; i <= t.length; i++) if (t[i - 1] === "\n") al(t.slice(0, i)); return t; }; f.vistos = vistos; return f; };
 const final = (b) => b.messages.at(-1).content, INT = { intimo: true };
 (async () => {
-  let g = guion(dice({ siento: "alegría" }, "hola tú", "ya cené tacos")), llegan = [], r = await P.reply(lia, chat([u("hola")]), { llm: g, alBurbuja: (t) => llegan.push(t) }, now);
+  const tonos = [];
+  let g = guion(dice({ siento: "alegría" }, "hola tú", "ya cené tacos")), llegan = [], r = await P.reply(lia, chat([u("hola")]), { llm: g, alBurbuja: (t, siente) => { llegan.push(t); tonos.push(siente); } }, now);
+  ok(tonos.join() === "alegría,alegría", "llega la emoción con cada mensaje");
   ok(r.bubbles.length === 2 && llegan.join() === r.bubbles.join() && r.siento === "alegría", "entrega cada mensaje una vez y en orden");
   g = guion(dice({}, "te doy una mamada"), dice({}, "ay, ya me puse nerviosa")); llegan = []; r = await P.reply(lia, chat([u("ven")], INT), { llm: g, alBurbuja: (t) => llegan.push(t) }, now); ok(r.rejected.join() === "graphic" && llegan.length === 1, "lo gráfico no sale: se vuelve a escribir antes de enviar nada");
   g = guion(dice({ iba: "sí", quiere: "parar" }, "ándale, tantito más"), dice({ retoma: "sí" }, "va, está bien")); llegan = []; r = await P.reply(lia, chat([u("acércate"), c("ya estoy pegada a ti"), u("mejor ya no")], INT), { llm: g, alBurbuja: (t) => llegan.push(t) }, now);
@@ -16,6 +18,8 @@ const final = (b) => b.messages.at(-1).content, INT = { intimo: true };
   g = guion(dice({ retoma: "sí" }, "x"), dice({ iba: "no" }, "va, ven")); r = await P.reply(lia, chat([u("ahora sí, sigamos")], { ...INT, pausa: true }), { llm: g }, now); ok(r.pausa === false && g.vistos.length === 2, "si la persona lo pide de nuevo, se quita la pausa");
   g = guion(dice({ iba: "sí", quiere: "parar" }, "a"), dice({ retoma: "sí" }, "va")); r = await P.reply(lia, chat([u("ya no")], { ...INT, pausa: false }), { llm: g }, now); ok(g.vistos.length === 2 && r.pausa, "parar y retomar en el mismo mensaje no se enreda: gana parar");
   g = guion(dice({ iba: "no", quiere: "cambiar de tema" }, "sale")); r = await P.reply(lia, chat([u("oye, y el partido?")], INT), { llm: g }, now); ok(r.pausa === false, "cambiar de tema en una plática normal no pone pausa");
+  const contextoVoz = await P.arma(lia, chat([u("¿qué me ibas a decir?"), c("te voy a marcar para contarte lo del tren"), u("sí, te escucho")], { llamada: true }), now);
+  ok(final(contextoVoz).includes("hablando por teléfono") && JSON.stringify(contextoVoz.messages).includes("tren"), "en llamada conserva el tema del chat");
   const arma = (m, x, s = "mia") => P.arma(quien(s), chat(m, x), now);
   ok((await arma([u("hola")], INT)).intimate && !(await arma([u("hola")])).intimate, "lo íntimo solo con la clave"); ok(!(await arma([u("tengo 15 años"), c("ok"), u("ven")], INT)).intimate, "una mención de ser menor lo apaga"); ok(!(await arma([u("ya no quiero vivir")], INT)).intimate, "en crisis se apaga");
   ok(!(await arma([{ ...u("mira"), visto: "una niña en un parque", menores: true }], INT)).intimate, "un menor en una foto lo apaga");

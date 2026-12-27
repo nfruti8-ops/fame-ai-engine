@@ -19,6 +19,8 @@ class App : Application() {
     val fame by lazy {
         Fame(Motor(assets.open("fame.json").bufferedReader().readText()), File(filesDir, "fame"), alcance, BuildConfig.CONEXION, runCatching { assets.open("primeras.json").bufferedReader().readText() }.getOrNull()).also { f ->
             f.alLlegar = { c, m -> enPantalla?.invoke(c, m) ?: Notis.mensaje(this, f, c) }
+            f.alTimbrar = { e -> Notis.llamada(this, f, e.takeIf { enPantalla == null }) } // con la app a la vista suena y se ve adentro
+            f.vida.entrante?.let { if (it.vence <= System.currentTimeMillis()) f.resolver(it.token, false) }
             f.alAbrir = { Notis.quitar(this, it) }
             f.alProgramar = { Despertador.poner(this, f) }
             f.hacerseViral()

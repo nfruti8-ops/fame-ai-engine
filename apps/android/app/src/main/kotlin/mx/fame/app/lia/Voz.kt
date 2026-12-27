@@ -14,7 +14,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Quien habla. Hoy es la voz del teléfono; para otra (ElevenLabs, un modelo propio) se escribe otra clase igual, con su llave en el servidor y nunca en la app. */
+/** La voz del teléfono o la de la llamada. */
 interface Habla {
     data class Opcion(val id: String, val titulo: String, val enLinea: Boolean)
     /** null si se puede usar; si no, qué falta. */
@@ -22,6 +22,7 @@ interface Habla {
     suspend fun voces(): List<Opcion>
     /** Termina cuando acaba de decirlo o cuando la callan. */
     suspend fun decir(texto: String, voz: String?, velocidad: Float): Boolean
+    suspend fun decirConVolumen(texto: String, voz: String?, velocidad: Float, volumen: Float) = decir(texto, voz, velocidad)
     fun callar()
     fun soltar()
 }
@@ -65,7 +66,8 @@ class HablaDelTelefono(private val ctx: Context) : Habla {
         .sortedWith(compareBy({ ORDEN.indexOf(it.locale.country).let { i -> if (i < 0) 9 else i } }, { it.isNetworkConnectionRequired }, { -it.quality }, { it.name }))
         .groupBy { it.locale.country }.flatMap { (p, l) -> l.mapIndexed { i, v -> Habla.Opcion(v.name, "${Locale("es", p).displayCountry.ifEmpty { "Español" }} ${i + 1}", v.isNetworkConnectionRequired) } }
 
-    override suspend fun decir(texto: String, voz: String?, velocidad: Float): Boolean {
+    override suspend fun decir(texto: String, voz: String?, velocidad: Float) = decirConVolumen(texto, voz, velocidad, 1f)
+    override suspend fun decirConVolumen(texto: String, voz: String?, velocidad: Float, volumen: Float): Boolean {
         val t = motor() ?: return false; val limpio = texto.replace(Regex("https?://\\S+"), "enlace").trim(); if (limpio.isEmpty()) return true
         val v = runCatching { t.voices }.getOrNull().orEmpty(); val elegida = v.find { it.name == voz } ?: voces().firstOrNull()?.let { o -> v.find { it.name == o.id } }
         if (elegida != null) t.voice = elegida else t.language = Locale("es", "MX")
@@ -73,7 +75,7 @@ class HablaDelTelefono(private val ctx: Context) : Habla {
         return suspendCancellableCoroutine { c ->
             val id = "v${n++}"; esperas[id] = { if (c.isActive) c.resume(it) }
             c.invokeOnCancellation { esperas.remove(id); t.stop() }
-            if (t.speak(limpio.take(TextToSpeech.getMaxSpeechInputLength() - 1), TextToSpeech.QUEUE_FLUSH, Bundle(), id) != TextToSpeech.SUCCESS) esperas.remove(id)?.invoke(false)
+            if (t.speak(limpio.take(TextToSpeech.getMaxSpeechInputLength() - 1), TextToSpeech.QUEUE_FLUSH, Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volumen) }, id) != TextToSpeech.SUCCESS) esperas.remove(id)?.invoke(false)
         }
     }
     override fun callar() { tts?.stop(); esperas.keys.toList().forEach { esperas.remove(it)?.invoke(false) } }
@@ -93,7 +95,7 @@ class OidoDelTelefono(private val ctx: Context) : Oido {
             fun fin(o: Oido.Oyo) { if (r === x) r = null; x.destroy(); if (c.isActive) c.resume(o) }
             fun Bundle?.texto() = this?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
             x.setRecognitionListener(object : RecognitionListener {
-                override fun onPartialResults(b: Bundle?) { b.texto().takeIf { it.isNotEmpty() }?.let(parcial) }
+                override fun onPartialResults(b: Bundle?) { if (c.isActive) b.texto().takeIf { it.isNotEmpty() }?.let(parcial) }
                 override fun onResults(b: Bundle?) = fin(b.texto().let { if (it.isBlank()) Oido.Oyo.Nada else Oido.Oyo.Texto(it) })
                 override fun onError(e: Int) = fin(when (e) {
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT, SpeechRecognizer.ERROR_CLIENT -> Oido.Oyo.Nada
@@ -104,7 +106,7 @@ class OidoDelTelefono(private val ctx: Context) : Oido {
                 })
                 override fun onReadyForSpeech(b: Bundle?) {}; override fun onBeginningOfSpeech() {}; override fun onRmsChanged(v: Float) {}; override fun onBufferReceived(b: ByteArray?) {}; override fun onEndOfSpeech() {}; override fun onEvent(t: Int, b: Bundle?) {}
             })
-            c.invokeOnCancellation { r = null; x.destroy() }
+            c.invokeOnCancellation { if (r === x) r = null; x.destroy() }
             x.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-MX").putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true).putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.packageName))
         }
     }

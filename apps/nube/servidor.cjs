@@ -166,14 +166,16 @@ async function fair(who, job) {
   try { return await job(); } finally { p.busy = false; }
 }
 const salida = (r) => ({ burbujas: r.bubbles, siente: r.siento, pausa: r.pausa, motor: P.VERSION });
-async function contestar(b, who, alBurbuja = null) {
+async function contestar(b, who, alBurbuja = null, señal = null) {
   const { ch, chat } = chatFrom(b), last = [];
   for (let i = chat.messages.length - 1; i >= 0 && chat.messages[i].role === "user"; i--) last.push(chat.messages[i].text);
   if (!last.length) throw new Bad(400, "no hay mensaje que contestar");
   if (last.some((t) => M.inspectInput(t).block)) throw new Bad(422, "ese contenido no está permitido");
   ready();
+  chat.llamada = b.llamada === true;
   chat.intimo = !ch.deLaRed && b.clave !== undefined && (await clave(b.clave));
-  return salida(await fair(who, () => queued(() => P.reply(ch, chat, { llm, vec, alBurbuja }))));
+  const generar = señal ? (body, alTexto) => llm(body, alTexto, 180000, señal) : llm;
+  return salida(await fair(who, () => queued(() => P.reply(ch, chat, { llm: generar, vec, alBurbuja }))));
 }
 const routes = {
   /** Con la clave, este teléfono pasa a ser el dueño y el anterior deja de serlo. */
@@ -184,6 +186,16 @@ const routes = {
   "/v1/responder": contestar,
   /** Igual que «responder», pero cada mensaje llega en cuanto está escrito y revisado. */
   "/v1/charla": contestar,
+  "/v1/decir": async (b) => {
+    const texto = str(b.texto, 145).trim();
+    if (!(M.characters.some(c => c.slug === b.personaje) || red?.personaje(str(b.personaje, 80))) || ![1, 2].includes(b.voz) || !texto || !DE_ANIMO.has(b.siente))
+      throw new Bad(400, "voz no válida");
+    if (M.inspectInput(texto).block) throw new Bad(422, "ese contenido no está permitido");
+    cede();
+    const pcm = await require("./voz.cjs").sintetizar({ texto, voz: b.voz, siente: b.siente, suave: b.suave === true, ambiente: ["calle", "movimiento"].includes(b.ambiente) ? b.ambiente : "" });
+    if (!pcm) throw new Bad(503, "Voz temporalmente no disponible");
+    return { pcm, hz: 24000 };
+  },
   /** El personaje escribe primero. Mismo cuerpo que «responder», pero sin nada pendiente de contestar. */
   "/v1/escribir": async (b, who) => {
     const { ch, chat } = chatFrom(b), last = chat.messages[chat.messages.length - 1];
@@ -242,16 +254,17 @@ async function read(req) {
   return Buffer.concat(parts).toString("latin1");
 }
 /** Todo lo que pasa después de abrir el mensaje, errores incluidos, vuelve cifrado. */
-async function answer(url, { text, quien }, alBurbuja) {
+async function answer(url, { text, quien }, alBurbuja, señal) {
   const t = Date.now();
   try {
     let b = null; try { b = JSON.parse(text); } catch { /* abajo */ }
     if (!b || typeof b !== "object") throw new Bad(400, "petición no válida");
     if (url !== "/v1/entrar") pasar(b);
-    const cuerpo = await routes[url](b, quien, alBurbuja);
+    const cuerpo = await routes[url](b, quien, alBurbuja, señal);
     if (url === "/v1/responder" || url === "/v1/charla" || url === "/v1/escribir") console.log(new Date().toISOString().slice(11, 19), "mensaje contestado en", ((Date.now() - t) / 1000).toFixed(1), "s"); // sin contenido
     return { estado: 200, cuerpo };
   } catch (e) {
+    if (señal?.aborted) return { estado: 499, cuerpo: {} };
     if (e instanceof Bad) return { estado: e.code, cuerpo: { error: e.message } };
     console.error(url, e.message); return { estado: 502, cuerpo: { error: "el modelo no pudo contestar" } };
   }
@@ -269,7 +282,12 @@ const server = http.createServer(async (req, res) => {
     if (url === "/v1/charla") { // un renglón cifrado por mensaje; cada uno atado a su lugar, y el último dice que terminó
       let n = 0, fila = Promise.resolve(); res.writeHead(200, { "Content-Type": "text/plain" }); res.flushHeaders();
       const manda = (o) => { const k = n++; fila = fila.then(async () => { res.write((await X.responder(m.ses, JSON.stringify(o), url, m.id + "|" + k)) + "\n"); }); };
-      const fin = await answer(url, m, (t) => manda({ burbuja: t })); manda({ fin: true, ...fin }); await fila; return res.end();
+      const corte = new AbortController();
+      res.once("close", () => { if (!res.writableEnded) corte.abort(); });
+      const fin = await answer(url, m, (t, siente) => manda({ burbuja: t, siente }), corte.signal);
+      if (!corte.signal.aborted) manda({ fin: true, ...fin });
+      await fila;
+      return res.end();
     }
     const out = await X.responder(m.ses, JSON.stringify(await answer(url, m)), url, m.id);
     res.writeHead(200, { "Content-Type": "text/plain" }).end(out);

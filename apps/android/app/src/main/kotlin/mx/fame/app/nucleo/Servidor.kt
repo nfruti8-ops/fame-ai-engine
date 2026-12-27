@@ -5,6 +5,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -93,27 +94,55 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
         return abrir(j)
     }
 
+    /** Independiente del turno de texto. Mientras llegan más frases se puede escuchar la primera. */
+    suspend fun audio(texto: String, voz: Int, siente: String, suave: Boolean, personaje: String = "mia", ambiente: String = ""): ByteArray {
+        val ruta = "/v1/decir"
+        val cuerpo = buildJsonObject {
+            put("pase", pase()); put("personaje", personaje); put("texto", texto); put("ambiente", ambiente)
+            put("voz", voz); put("siente", siente); put("suave", suave)
+        }
+        val (url, ses) = enlace()
+        return withContext(Dispatchers.IO) {
+            val p = ses.pedir(cuerpo.toString(), ruta)
+            val (codigo, t) = leer(url + ruta, p.datos, 21_000)
+            if (codigo != 200) throw Fallo("Voz no disponible", codigo)
+            val datos = abrir(Motor.JSON.parseToJsonElement(ses.leer(t, ruta, p.id)).jsonObject)
+            require(datos.getValue("hz").jsonPrimitive.int == 24000)
+            java.util.Base64.getDecoder().decode(datos.getValue("pcm").jsonPrimitive.content).also {
+                require(it.size in 4800..720000 && it.size % 2 == 0)
+            }
+        }
+    }
+
+    /** Libera el turno aun si el servidor tarda en cerrar una lectura tras interrumpir. */
+    private suspend fun <T> recibir(c: HttpURLConnection, leer: () -> T): T = suspendCancellableCoroutine { espera ->
+        espera.invokeOnCancellation { Dispatchers.IO.dispatch(espera.context) { c.disconnect() } }
+        Dispatchers.IO.dispatch(espera.context) {
+            if (espera.isActive) espera.resumeWith(runCatching(leer))
+        }
+    }
+
     private var sinCharla = false // el servidor aún no tiene la ruta que entrega mensaje por mensaje
     /**
      * Cada mensaje llega en cuanto está escrito, en su propio renglón cifrado y atado a su lugar: ni se pueden cambiar de orden ni cortar sin que se note.
      * null si la conexión falló antes del primero; si falla después, lanza: no se vuelve a pedir lo que ya se vio.
      */
-    private suspend fun charlar(cuerpo: JsonObject, alBurbuja: suspend (String) -> Unit): JsonObject? {
+    private suspend fun charlar(cuerpo: JsonObject, alBurbuja: suspend (String, String?) -> Unit): JsonObject? {
         val ruta = "/v1/charla"; var n = 0
         val t = JsonObject(cuerpo + ("pase" to JsonPrimitive(pase()))).toString()
         try {
             val (url, ses) = enlace(); val p = withContext(Dispatchers.IO) { ses.pedir(t, ruta) }
             val c = withContext(Dispatchers.IO) { (URL(url + ruta).openConnection() as HttpURLConnection).apply { connectTimeout = 15_000; readTimeout = 280_000; instanceFollowRedirects = false; requestMethod = "POST"; doOutput = true; setRequestProperty("Content-Type", "text/plain"); outputStream.use { it.write(p.datos.toByteArray()) } } }
             try {
-                val estado = withContext(Dispatchers.IO) { c.responseCode }
+                val estado = recibir(c) { c.responseCode }
                 if (estado == 404) { sinCharla = true; return null }; if (estado != 200) return null
                 val r = c.inputStream.bufferedReader()
                 while (true) {
-                    val l = withContext(Dispatchers.IO) { r.readLine() } ?: throw IOException("incompleto")
+                    val l = recibir(c) { r.readLine() } ?: throw IOException("incompleto")
                     val j = Motor.JSON.parseToJsonElement(ses.leer(l, ruta, "${p.id}|$n")).jsonObject; n++
-                    j["burbuja"]?.let { alBurbuja(it.jsonPrimitive.content) } ?: return j
+                    j["burbuja"]?.let { alBurbuja(it.jsonPrimitive.content, j["siente"]?.jsonPrimitive?.content) } ?: return j
                 }
-            } finally { withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { c.disconnect() } }
+            } finally { if (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == true) withContext(Dispatchers.IO) { c.disconnect() } }
         } catch (e: IOException) { if (n > 0) throw Fallo(DESCANSAN); return null } catch (e: java.security.GeneralSecurityException) { if (n > 0) throw Fallo(DESCANSAN); return null } catch (e: IllegalArgumentException) { if (n > 0) throw Fallo(DESCANSAN); return null }
     }
 
@@ -159,9 +188,9 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
     private fun kotlinx.serialization.json.JsonObjectBuilder.mensajes(l: List<Turno>) = putJsonArray("mensajes") { l.forEach { addJsonObject { put("role", it.rol); put("text", it.texto); put("at", it.a); it.vio?.let { v -> put("visto", v.seVe.take(1_500)); if (v.menores) put("menores", true); if (v.sexual) put("sexual", true) } } } }
 
     /** Respuesta real del modelo. Lanza [Fallo] si no la hay: la app nunca inventa una. */
-    suspend fun responder(slug: String, nombre: String, recuerdos: List<Recuerdo>, mensajes: List<Turno>, primero: Boolean = false, x: Contexto = Contexto(), alBurbuja: (suspend (String) -> Unit)? = null, alEmpezar: () -> Unit = {}): Respuesta {
+    suspend fun responder(slug: String, nombre: String, recuerdos: List<Recuerdo>, mensajes: List<Turno>, primero: Boolean = false, x: Contexto = Contexto(), llamada: Boolean = false, alSentir: (String?) -> Unit = {}, alBurbuja: (suspend (String) -> Unit)? = null, alEmpezar: () -> Unit = {}): Respuesta {
         val cuerpo = buildJsonObject {
-            put("personaje", slug); put("nombre", nombre.take(40))
+            put("personaje", slug); put("nombre", nombre.take(40)); if (llamada) put("llamada", true)
             putJsonArray("recuerdos") { recuerdos.takeLast(200).forEach { addJsonObject { put("text", it.text); put("at", it.at); put("stable", it.stable); if (it.tipo == "resumen") put("tipo", "resumen") } } }
             mensajes(mensajes.takeLast(1000))
             if (x.animo.isNotEmpty()) putJsonObject("animo") { x.animo.forEach { (k, v) -> put(k, v) } }
@@ -173,13 +202,14 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
         }
         fun leer(j: JsonObject) = Respuesta(j.getValue("burbujas").jsonArray.map { it.jsonPrimitive.content }, j["siente"]?.jsonPrimitive?.content, j["pausa"]?.jsonPrimitive?.booleanOrNull)
         if (alBurbuja != null && !primero && !sinCharla) {
+            val entregar: suspend (String, String?) -> Unit = { texto, emocion -> alSentir(emocion); alBurbuja(texto) }
             val j = turno.withLock {
                 despertar(); alEmpezar()
-                charlar(cuerpo, alBurbuja) ?: if (sinCharla) null else { enlace = null; charlar(cuerpo, alBurbuja) } ?: if (sinCharla) null else { enlace = null; throw Fallo(DESCANSAN) }
+                charlar(cuerpo, entregar) ?: if (sinCharla) null else { enlace = null; charlar(cuerpo, entregar) } ?: if (sinCharla) null else { enlace = null; throw Fallo(DESCANSAN) }
             }
             if (j != null) return leer(abrir(j))
         }
-        return leer(conServidor(if (primero) "/v1/escribir" else "/v1/responder", cuerpo, alEmpezar)).also { r -> if (alBurbuja != null) r.burbujas.forEach { alBurbuja(it) } }
+        return leer(conServidor(if (primero) "/v1/escribir" else "/v1/responder", cuerpo, alEmpezar)).also { r -> if (alBurbuja != null) r.burbujas.forEach { alSentir(r.siente); alBurbuja(it) } }
     }
 
     companion object {

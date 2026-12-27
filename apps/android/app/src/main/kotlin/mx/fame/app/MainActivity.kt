@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
@@ -38,15 +40,17 @@ import mx.fame.app.nucleo.Chat
 import mx.fame.app.nucleo.Mensaje
 import mx.fame.app.nucleo.Motor
 import mx.fame.app.nucleo.Tema
+import mx.fame.app.pantallas.AvisoLlamada
+import mx.fame.app.pantallas.ConTema
 import mx.fame.app.pantallas.Nav
 import mx.fame.app.pantallas.Raiz
-import mx.fame.app.pantallas.ConTema
 import mx.fame.app.pantallas.Ruta
 
 class MainActivity : ComponentActivity() {
     private val f get() = (application as App).fame
     private val nav = Nav()
     private lateinit var taller: Taller
+    private val campana by lazy { Campana(this) }
     private val pideAvisos = registerForActivityResult(RequestPermission()) { si -> if (!si) f.ajustar { it.copy(notificaciones = false) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,20 +65,31 @@ class MainActivity : ComponentActivity() {
             val sistema = isSystemInDarkTheme(); val a = f.vida.ajustes
             val oscuro = when (a.tema) { Tema.SISTEMA -> sistema; Tema.CLARO -> false; Tema.OSCURO -> true }
             val capas = remember { Capas() }
-            val claroArriba = oscuro && f.vida.adulto || nav.actual is Ruta.Historia || nav.actual is Ruta.Visor || nav.actual is Ruta.Llamada
+            val claroArriba = oscuro && f.vida.adulto || nav.actual is Ruta.Historia || nav.actual is Ruta.Visor
             LaunchedEffect(claroArriba, oscuro, f.vida.adulto) { val t = android.graphics.Color.TRANSPARENT; val e = if (claroArriba) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t); enableEdgeToEdge(e, if (oscuro || !f.vida.adulto) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t)); if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false }
             val quieto = remember { Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
-            LaunchedEffect(f.vida.perfil.desde, f.chats.size) { if (Build.VERSION.SDK_INT >= 33 && f.chats.values.any { c -> c.mensajes.any { !it.mio && !it.esAviso } } && f.vida.ajustes.notificaciones && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) pideAvisos.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            LaunchedEffect(f.vida.perfil.desde, f.chats.size, f.vida.entrante?.token) { if (Build.VERSION.SDK_INT >= 33 && (f.vida.entrante != null || f.chats.values.any { c -> c.mensajes.any { !it.mio && !it.esAviso } }) && f.vida.ajustes.notificaciones && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) pideAvisos.launch(Manifest.permission.POST_NOTIFICATIONS) }
             ConTema(f, taller, capas, sistema, fluidez.enUso(a.calidad), quieto) {
-                Raiz(nav, capas) { if (a.medidor) Texto(fluidez.texto, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(8.dp).background(Color.Black.copy(alpha = .7f), CircleShape).padding(10.dp, 4.dp), Letra.cifras(Letra.micro), Color.White) }
+                val e = f.vida.entrante
+                DisposableEffect(e?.token) {
+                    val o = LifecycleEventObserver { _, que -> if (que == Lifecycle.Event.ON_RESUME && e != null && !f.chat(e.personaje).silenciado) campana.sonar() else if (que == Lifecycle.Event.ON_PAUSE) campana.callar() }
+                    lifecycle.addObserver(o); onDispose { lifecycle.removeObserver(o); campana.callar() }
+                }
+                Raiz(nav, capas) { AvisoLlamada(nav); if (a.medidor) Texto(fluidez.texto, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(8.dp).background(Color.Black.copy(alpha = .7f), CircleShape).padding(10.dp, 4.dp), Letra.cifras(Letra.micro), Color.White) }
             }
         }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); abrirDe(intent) }
-    private fun abrirDe(i: Intent) { i.getStringExtra("chat")?.let { id -> i.removeExtra("chat"); if (id in f.chats) { nav.aTab(3); nav.ir(Ruta.Charla(id)) } }; i.getLongExtra("hilo", 0).let { n -> if (n > 0) { i.removeExtra("hilo"); nav.ir(Ruta.HiloDeRed(n)) } }; i.getStringExtra("perfil")?.let { s -> i.removeExtra("perfil"); if (f.motor.existe(s)) nav.ir(Ruta.DePersonaje(s)) } }
-    override fun onStart() { super.onStart(); (application as App).enPantalla = ::llego; f.ahora = System.currentTimeMillis(); (nav.actual as? Ruta.Charla)?.let { f.abrir(it.id) } }
-    override fun onStop() { super.onStop(); (application as App).enPantalla = null; f.abierto = null; f.almacen.yaMismo(); if (f.sinContestar().isNotEmpty()) Ronda.pronto(this) }
+    private fun abrirDe(i: Intent) {
+        i.getStringExtra("contestar")?.let { token ->
+            i.removeExtra("contestar")
+            f.resolver(token, true)?.let { id -> nav.aTab(3); nav.ir(Ruta.Charla(id)); nav.ir(Ruta.Llamada(id, true)) }
+            return
+        }
+        i.getStringExtra("chat")?.let { id -> i.removeExtra("chat"); if (id in f.chats) { nav.aTab(3); nav.ir(Ruta.Charla(id)) } }; i.getLongExtra("hilo", 0).let { n -> if (n > 0) { i.removeExtra("hilo"); nav.ir(Ruta.HiloDeRed(n)) } }; i.getStringExtra("perfil")?.let { s -> i.removeExtra("perfil"); if (f.motor.existe(s)) nav.ir(Ruta.DePersonaje(s)) } }
+    override fun onStart() { super.onStart(); (application as App).enPantalla = ::llego; Notis.llamada(this, f, null); f.ahora = System.currentTimeMillis(); (nav.actual as? Ruta.Charla)?.let { f.abrir(it.id) } }
+    override fun onStop() { super.onStop(); f.pararNota(); (application as App).enPantalla = null; f.vida.entrante?.let { Notis.llamada(this, f, it) }; f.abierto = null; f.almacen.yaMismo(); if (f.sinContestar().isNotEmpty()) Ronda.pronto(this) }
     override fun onDestroy() { super.onDestroy(); taller.soltar() }
 
     /** Con la app a la vista basta un sonido; si no, lo cuenta [Notis]. */

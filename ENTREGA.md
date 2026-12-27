@@ -1,0 +1,63 @@
+# FAME 3.4.1 · Llamadas y audios
+
+El ZIP contiene el proyecto completo para revisión y despliegue. La app instalada y el servidor real siguen sin cambios. La guía [INSTRUCCIONES-PARA-CLAUDE.md](INSTRUCCIONES-PARA-CLAUDE.md) tiene un mensaje para pedir solo pruebas y otro para solicitar la publicación.
+
+## Cómo se usa después de instalarlo
+
+- Abre un chat individual y escribe **márcame**. También puedes decirlo con el dictado y enviar. La llamada es interna de FAME. No usa tu número de teléfono ni hace llamadas por la red celular.
+- Toca **Contestar** o **Rechazar**. El aviso vence a los 45 segundos. Si permites las notificaciones, Android también muestra un aviso de llamada, salvo si silenciaste el chat. Los permisos, el modo de concentración y las restricciones de batería pueden limitar estos avisos.
+- Al contestar, concede el permiso de micrófono si lo pide. Escucharás un saludo breve, elegido entre varias frases. Cuando diga «¿estás ahí?», contesta «sí, cuéntame». El personaje recibe el tema anterior y la indicación de retomar lo que prometió contarte. El contenido de la respuesta depende del modelo.
+- Di **habla más bajito**, **habla normal** o **habla más fuerte**. Para interrumpir mientras piensa o habla, toca el avatar. El micrófono vuelve a escuchar. La llamada se pausa al mandar la app a segundo plano.
+- En **Voz** elige **Lia voz 1** o **Lia voz 2**. La elección se aplica a los chats individuales. También puedes apagar el ambiente, las notas espontáneas o las llamadas por iniciativa del personaje.
+- En una nota de voz, toca **Reproducir** o **Ver texto**. El audio se prepara en cuanto llega el mensaje. Se conservan hasta 24 tomas en memoria temporal. Si una toma ya salió de la memoria, se genera otra vez al tocarla. Si la síntesis falla, se intenta leer el texto con la voz del teléfono.
+
+## Revisión y publicación como 3.5
+
+El resto de este documento es la entrega original. Al integrarla se cambió esto:
+
+- **Arranque.** `movil.sh` instala la voz solo, sin `FAME_VOZ=1`. Si no se puede descargar o construir, el chat enciende igual y la app usa la voz del teléfono. `FAME_VOZ=0` la apaga.
+- **Aviso de llamada.** Con la app abierta es una pastilla arriba, con su foto y los botones, y suena el tono del teléfono. Fuera de la app es una notificación con el mismo diseño. Con el teléfono bloqueado llena la pantalla (`Timbre.kt`), y para contestar hay que desbloquear.
+- **Pantalla de llamada.** Recuadro azul con las orillas difuminadas, su foto, el tiempo, lo que se va diciendo y tres botones: micrófono, colgar y escribir.
+- **Nota de voz.** Play y pausa, ondas y duración sacadas del audio, 1×, 1.5× y 2×, foto con micrófono (verde sin oír, azul oída) y transcripción.
+
+Medido en una máquina de prueba de 4 núcleos con 16 GB, sin tarjeta gráfica, no en el servidor real:
+
+| | |
+|---|---|
+| Memoria con el modelo grande y la voz a la vez | 11.6 GB y 0.6 GB; ninguno se quedó sin espacio |
+| Desde que terminas de hablar hasta que se oye algo, modelo grande | 12.5 a 14 s |
+| Texto de la primera frase, modelo chico | 3.7 a 5 s, más 1 o 2 s de voz |
+| Hacer la voz de una frase, con el modelo escribiendo | 0.8 a 3.1 s, para 1 a 2.7 s de audio |
+| Contestar otra cosa después de colgar a media respuesta | igual de rápido que siempre |
+
+Lo que se sabe y no se cambió: si interrumpes mientras se fabrica una frase larga, la siguiente puede salir con la voz del teléfono, porque `voz.cjs` hace una a la vez y no espera. Las abreviaturas con que escribe Lía («q», «vdd») se leen tal cual.
+
+## Qué cambió
+
+**Android.** Se agregó un aviso dentro de la app, un canal de notificaciones, aceptación y rechazo con identificador de un solo uso, saludo, reproducción de PCM, control de volumen, pausa e interrupción. Las peticiones directas se reconocen en el teléfono. Las promesas inmediatas de llamar en una respuesta también pueden activar el aviso. Se mantienen los permisos y controles de seguridad. Las llamadas funcionan por turnos de escucha y respuesta.
+
+**Memoria.** Cada chat individual conserva por separado hasta 60 intervenciones de llamada en el teléfono. Para continuar el tema se ordenan junto con hasta 100 mensajes recientes y se envían los recuerdos del personaje. El diálogo hablado no aparece en las burbujas, búsquedas ni notificaciones del chat. La petición escrita «márcame» sí se conserva. En Voz puedes borrar la memoria de llamadas por personaje. Se corrigió una carrera entre la escritura en segundo plano y el guardado inmediato al salir.
+
+**Notas espontáneas.** Se aprovechan las respuestas del personaje y las iniciativas ya programadas por FAME. La selección usa frases narrativas, el contexto y una regla de frecuencia que evita notas repetidas muy seguidas. No se convierten conversaciones grupales ni crisis detectadas en notas. Las notas son mensajes del chat con texto consultable. Las llamadas tienen su propia memoria.
+
+**Servidor.** Se agregó `/v1/decir` con el cifrado y el control de teléfono existentes. Cada frase de `/v1/charla` lleva la emoción disponible. El motor puede preparar la siguiente frase mientras suena la primera. Pocket TTS corre en un proceso aislado, sin puerto nuevo. El servidor solicita prioridad frente a la red de personajes y puede cancelar la generación de texto al desconectar. Se mantuvieron el identificador de la app, la configuración de firma y las reglas de edad, consentimiento, crisis y pausa.
+
+**Voz.** La base sigue siendo `apps/voz/lia/voz.npz`, sin cambios. Su SHA-256 es `98a442d2baf4907eb8668da3f14e9e935517ddce2381831b183b6a99af7a06a1`. Las dos opciones son interpretaciones de la misma voz sintética con licencia. La primera es natural y la segunda más animada. No hay dos clones individuales en el paquete. El ZIP de entrada no contenía MP3 de referencia. Se conservaron los efectos originales de la interfaz en OGG.
+
+**Sonido.** Ecualización suave, margen de pico, reducción de silencios prolongados y un fondo sintético opcional de calle o movimiento según el texto. El ambiente no procede del micrófono. El reconocedor de Android puede enviar audio a su proveedor, como indica el aviso de la app. FAME guarda texto de contexto en el dispositivo y no guarda las grabaciones del micrófono.
+
+## Pruebas realizadas
+
+- Las pruebas de conversación, privacidad y red de personajes de Node pasaron. Se verificaron emoción por mensaje, continuidad del tema, rechazo de otro teléfono, límites de texto y recepción de audio cifrado de ambos perfiles.
+- Pasaron 228 pruebas de Python en `tests/unit`. Se repitieron en un directorio temporal con el espacio libre que exige la herramienta de importación.
+- Se verificaron los siete archivos públicos de Pocket TTS por tamaño y SHA-256. Se sintetizaron frases reales en español en CPU. En seis mediciones, las tomas duraron entre 1,44 y 3 segundos y tardaron entre 1,73 y 5,40 segundos en generarse. Las seis tuvieron señal y margen de pico. Estas cifras no incluyen el modelo de conversación ni la red móvil.
+- Se comprobó el intercambio cifrado desde el cliente Kotlin hasta el servidor Node con texto simulado y síntesis real. Llegaron dos frases en orden y con su emoción. Se validaron también el manifiesto XML, el archivo de Compose y la sintaxis del script de arranque.
+- Se compilaron las fuentes Kotlin de Android con el compilador 2.2.21 y los complementos de Compose y serialización, usando identificadores temporales para los recursos y BuildConfig. JUnit informó 45 casos sin fallos. Cinco requerían servicios externos y se omitieron. En una prueba adicional con el cliente Kotlin, servidor de conversación simulado y reproductor de respaldo simulado, se verificaron el aviso interno de otro personaje, el saludo, el cambio de volumen y la separación de la memoria al volver a abrir los datos.
+
+## Qué falta por probar
+
+- Generar, firmar e instalar el APK con la firma habitual sobre una instalación existente. Verificar las pantallas, permisos, notificaciones con pantalla bloqueada, sonido del teléfono, reconocimiento, interrupción, Bluetooth y reanudación en un Android real.
+- Construir y ejecutar las imágenes de Docker en ARM, medir la RAM y la latencia junto con el modelo real, probar las descargas desde el servidor de destino y ejecutar la prueba completa de API con ese modelo. No se usó la cuenta de producción.
+- Evaluar a oído la naturalidad y las emociones en el teléfono. La muestra externa se generó con el motor local y se unió para comparar ambos registros. No es una grabación de una llamada en la app. Puede haber pausas o pronunciaciones imperfectas.
+
+Los modelos grandes, las llaves, el APK y el MP3 de comparación no forman parte del ZIP. Las fuentes y huellas de los pesos de voz están en [modelos.json](apps/voz/lia/modelos.json).

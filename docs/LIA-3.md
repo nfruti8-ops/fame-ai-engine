@@ -68,7 +68,7 @@ Ninguna fase necesita claves de pago. Firebase y ElevenLabs no están configurad
 | Repetición y calidad | rechaza lo casi igual a algo ya dicho, las frases calcadas, el voseo, lo gráfico, la presión, los temas evitados y parte de los «te dije que…» falsos; quita el «jajaj» de más; hasta tres intentos. Tras preguntar mucho, «preguntar» deja de estar disponible |
 | Privacidad y consentimiento | «parar» lo entiende el modelo, no una lista: esa respuesta se tira, se contesta de nuevo fuera de lo íntimo y queda en pausa hasta que la persona vuelva a pedirlo. Un alto directo («alto», «ya no») se respeta aunque el modelo lo lea de otra forma. Si titubea, se le pregunta. Imaginar menores o algo a la fuerza corta la escena. Los datos sensibles no se guardan como recuerdos |
 | Entrega por partes | `/v1/charla`: cada mensaje llega cifrado en cuanto está revisado |
-| Voz | sin cambios. La llamada en vivo no está hecha |
+| Voz | Integración posterior de la llamada de Lía en [ENTREGA.md](../ENTREGA.md) |
 
 **Lo íntimo ya no usa lenguaje explícito.** Entiende el vocabulario directo de quien escribe y contesta con deseo, humor o pena, insinuado. Las listas de palabras se quedan como freno de seguridad (menores, falta de consentimiento, crisis, lo gráfico) y como diccionario de modismos.
 

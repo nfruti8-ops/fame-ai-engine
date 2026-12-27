@@ -12,8 +12,9 @@ Una API pequeña con el modelo adentro para la [APK](../android-prueba/README.md
 | Ruta (POST, cuerpo cifrado) | Qué hace |
 |---|---|
 | `/v1/estado` | dice si el modelo está listo y hace que la red de IA suelte el modelo; la app la llama al abrir un chat |
+| `/v1/decir` | Para chats individuales. Recibe el identificador `personaje`, `voz` 1 o 2, `texto` de hasta 145 caracteres, `siente`, `suave` y `ambiente` opcional. Devuelve `pcm` mono de 16 bits en base64 y `hz=24000`. [Instalación](../voz/lia/README.md) |
 | `/v1/preparar` | lee la ficha del personaje por adelantado |
-| `/v1/charla` | recibe el chat y entrega cada mensaje en cuanto está listo: un renglón cifrado por mensaje, atado a su lugar (`id\|0`, `id\|1`…), y uno final con `{"fin": true, "estado", "cuerpo"}`. Si falta el final, la respuesta llegó cortada |
+| `/v1/charla` | recibe el chat y entrega cada mensaje con su emoción (`siente`) en cuanto está listo: un renglón cifrado por mensaje, atado a su lugar (`id\|0`, `id\|1`…), y uno final con `{"fin": true, "estado", "cuerpo"}`. Si falta el final, la respuesta llegó cortada |
 | `/v1/responder` | lo mismo en una sola respuesta: `{"burbujas": […], "siente", "pausa", "motor"}` |
 | `/v1/escribir` | el personaje escribe primero, según lo último que hablaron. Mismo cuerpo que `/v1/responder`; da 400 si hay un mensaje sin contestar y 409 si hubo una crisis en las últimas 24 horas |
 | `/v1/entrar` | con la clave, este teléfono pasa a ser el único atendido |

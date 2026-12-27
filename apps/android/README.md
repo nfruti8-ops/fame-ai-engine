@@ -77,7 +77,7 @@ Todo se guarda en el teléfono: un archivo por conversación, escrito completo a
 
 ## Lo que falta
 
-- Notas de voz. La plática por voz usa los motores del teléfono; si no los tiene, la pantalla lo dice.
+- Mandar tú notas de voz. Las de los personajes y las llamadas usan [Pocket TTS](../voz/lia/README.md), con la voz del teléfono de respaldo. Entenderte lo hace el reconocimiento de Android.
 - Archivos, GIF y stickers.
 - Oír los videos: se miran 4 momentos de cada uno, sin sonido.
 - Contactos, solicitudes y eventos.

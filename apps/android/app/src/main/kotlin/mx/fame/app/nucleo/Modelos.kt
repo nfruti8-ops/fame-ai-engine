@@ -44,6 +44,7 @@ data class Mensaje(
     val estado: Estado = Estado.LEIDO,
     /** El informe completo del que este mensaje es el resumen. */
     val informe: String? = null,
+    val nota: NotaVoz? = null,
 ) {
     val mio get() = de == YO
     val esAviso get() = de == AVISO || de == AYUDA
@@ -93,6 +94,8 @@ data class Chat(
     val pausa: Boolean = false,
     /** Hasta qué fecha ya se resumió la plática. */
     val resumidoHasta: Long = 0,
+    /** Contexto de llamadas, fuera de los mensajes, notificaciones y resúmenes. */
+    val llamada: List<Mensaje> = emptyList(),
 ) {
     val esGrupo get() = nombre != null
     val ultimo get() = mensajes.lastOrNull { !it.esAviso }
@@ -196,7 +199,7 @@ data class Trato(
 data class Iniciativa(val desde: Int = 9, val hasta: Int = 23, val alDia: Int = 4, val motivos: Set<String> = setOf("dia", "platica", "planes", "carino"), val pausa: Long = 0)
 
 @Serializable
-data class AjustesDeVoz(val voz: String? = null, val velocidad: Float = 1f, val leerSolo: Boolean = false, /** Ya leyó que el teléfono puede mandar el audio a Google. */ val avisado: Boolean = false)
+data class AjustesDeVoz(val voz: String? = null, val velocidad: Float = 1f, val leerSolo: Boolean = false, /** Ya leyó que el teléfono puede mandar el audio a Google. */ val avisado: Boolean = false, val vozLia: Int = 1, val notas: Boolean = true, val ambiente: Boolean = true, val entrantes: Boolean = true)
 
 /** Todo lo que no son conversaciones. */
 @Serializable
@@ -217,6 +220,7 @@ data class Vida(
     /** Última dirección del servidor que funcionó. */
     val conexion: Conexion? = null,
     val importado: Boolean = false,
+    val entrante: Entrante? = null,
     /** La que escribiste para el modo íntimo. El servidor la revisa en cada mensaje; vacía, está apagado. */
     val clave: String = "",
     /** Lo crea este teléfono al azar; el servidor solo atiende al teléfono que lo trae. */

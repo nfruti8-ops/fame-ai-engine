@@ -238,7 +238,7 @@ private fun Cabecera(c: Chat, ahora: Long, alMas: () -> Unit) {
                 AnimatedContent(t, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) }, label = "") { Texto(it, estilo = Letra.nota, color = color.suave, lineas = 1) }
             }
         }
-        if (!c.esGrupo && !c.id.esDeRed) BotonRedondo(Ico.TELEFONO, "Llamar") { nav.ir(Ruta.Llamada(c.id)) }
+        if (!c.esGrupo) BotonRedondo(Ico.TELEFONO, "Llamar") { nav.ir(Ruta.Llamada(c.id)) }
         BotonRedondo(Ico.PUNTOS, "Opciones", alTocar = alMas)
     }
 }
@@ -283,7 +283,8 @@ private fun Burbuja(c: Chat, x: Mensaje, nuevo: Boolean, primera: Boolean, ultim
                 else Column(Modifier.then(toques).clip(forma).background(if (mio) color.mia else color.suya).then(if (acento != Color.Unspecified) Modifier.border(1.dp, acento.copy(alpha = .4f), forma) else Modifier).padding(14.dp, 9.dp)) {
                     val t = if (mio) color.enMia else color.tinta
                     x.responde?.let { r -> c.mensajes.find { it.id == r } }?.let { r -> Column(Modifier.padding(bottom = 7.dp).pulsable(.97f) { irA(r.id) }.clip(RoundedCornerShape(12.dp)).background(t.copy(alpha = .11f)).padding(11.dp, 7.dp)) { Texto(if (r.mio) "Tú" else f.nombre(r.de), estilo = Letra.nota, color = t); Texto(r.texto.ifEmpty { "Fotos" }, estilo = Letra.menor, color = t.copy(alpha = .75f), lineas = 2) } }
-                    Texto(remember(x.texto) { conEnlaces(x.texto) }, color = t)
+                    if (x.nota == null) Texto(remember(x.texto) { conEnlaces(x.texto) }, color = t)
+                    else NotaDeVoz(x, t, if (mio) color.mia else color.suya, alTocar.takeIf { elegido != null })
                     x.informe?.let { i -> val nav = LocalNav.current; val inf = f.vida.informes.find { it.id == i }; if (inf != null) Row(Modifier.padding(top = 9.dp).pulsable(.97f) { nav.ir(Ruta.DeInforme(i)) }.clip(RoundedCornerShape(12.dp)).background(t.copy(alpha = .11f)).padding(11.dp, 8.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Icono(Ico.BUSCAR, tam = 17.dp, tinte = t); Texto("Ver informe · ${if (inf.fuentes.size == 1) "1 fuente" else "${inf.fuentes.size} fuentes"}", estilo = Letra.menorFuerte, color = t) } }
                 }
             }

@@ -1,5 +1,7 @@
 # FAME: guía para quien integre la voz
 
+> Este documento conserva el encargo original. Consulta [ENTREGA.md](../ENTREGA.md) para ver el estado de la integración y las pruebas.
+
 Para otra IA o un programador que no conoce el proyecto. El dueño usa solo un celular Android y no programa: explícale en español, breve y sin tecnicismos.
 
 Código: <https://github.com/nfruti8-ops/fame-ai-engine> (público). La rama con lo más nuevo es `claude/fame-app-nativa`. El servidor se actualiza solo desde `claude/app-sin-configurar`; **lo que se publica ahí llega al servidor real** en el siguiente reinicio o como a las 4:30 am de México.

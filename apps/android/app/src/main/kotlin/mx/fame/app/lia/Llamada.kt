@@ -1,0 +1,136 @@
+package mx.fame.app.lia
+
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.media.PlaybackParams
+import android.os.SystemClock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import mx.fame.app.nucleo.Fallo
+import mx.fame.app.nucleo.Motor
+
+/** Las instrucciones afectan solo a la llamada, nunca al volumen del sistema. */
+fun volumenLia(texto: String, actual: Float): Float {
+    val t = Motor.doblar(texto)
+    return when {
+        Regex("""\b(habla(me)? (mas |un poco mas )?(baj[oa]|bajit[oa]|suave|despacio y bajito)|baja(le)? (el )?volumen|susurra(me)?)\b""").containsMatchIn(t) -> .38f
+        Regex("""\b(habla(me)? (mas )?(fuerte|alto)|sube(le)? (el )?volumen)\b""").containsMatchIn(t) -> 1f
+        Regex("""\b(habla(me)? (normal|como antes)|volumen normal)\b""").containsMatchIn(t) -> .8f
+        else -> actual
+    }
+}
+
+fun frasesLia(texto: String): List<String> = buildList {
+    var resto = texto.replace(Regex("""https?://\S+"""), "enlace").trim()
+    while (resto.isNotEmpty()) {
+        val n = if (resto.length <= 140) resto.length else {
+            val tramo = resto.take(140)
+            val fin = tramo.lastIndexOfAny(charArrayOf('.', '?', '!', ',', '…'))
+            if (fin >= 50) fin + 1 else tramo.lastIndexOf(' ').takeIf { it > 0 } ?: 140
+        }
+        add(resto.take(n).trim())
+        resto = resto.drop(n).trimStart()
+    }
+}
+
+/** Un reproductor por llamada. El PCM se queda en memoria y se libera al interrumpir. */
+class HablaLia(
+    private val respaldo: Habla?,
+    private val pedir: suspend (String, Int, String, Boolean) -> ByteArray,
+    private val alSonar: (String, Boolean) -> Unit
+) : Habla {
+    var siente = "calma"
+    var volumen = .8f
+    var perfil = 1
+    /** De 0 a 1, mientras suena. */
+    var alAvanzar: (Float) -> Unit = {}
+    /** Más rápido o más lento sin cambiar el tono; null usa la velocidad de los ajustes. */
+    var ritmo: Float? = null
+        set(x) { field = x; if (x != null) runCatching { pista?.let { aCompas(it, x) } } }
+    private var enPausa = false
+    private var pista: AudioTrack? = null
+    private var generacion = 0
+    override suspend fun falta(): String? = null
+    override suspend fun voces() = (1..2).map { Habla.Opcion("$it", "Lia voz $it", true) }
+
+    internal data class Toma(val frase: String, val pcm: ByteArray?, val turno: Int)
+
+    internal suspend fun preparar(frase: String, emocion: String): Toma {
+        val turno = generacion
+        val pcm = try {
+            pedir(frase, perfil, emocion, volumen < .5f)
+        } catch (e: CancellationException) { throw e }
+          catch (e: Fallo) { if (e.codigo in listOf(403, 422)) throw e else null }
+          catch (_: Exception) { null }
+        currentCoroutineContext().ensureActive()
+        return Toma(frase, pcm, turno)
+    }
+
+    internal suspend fun reproducir(toma: Toma, voz: String?, velocidad: Float): Boolean {
+        val (frase, pcm, turno) = toma
+        if (turno != generacion) return false
+        if (pcm != null && sonar(pcm, frase, velocidad)) return turno == generacion
+        if (turno != generacion) return false
+        alSonar(frase, true)
+        return respaldo?.decirConVolumen(frase, voz, velocidad, volumen) == true && turno == generacion
+    }
+
+    override suspend fun decir(texto: String, voz: String?, velocidad: Float): Boolean {
+        for (frase in frasesLia(texto)) {
+            if (!frase.any { it.isLetterOrDigit() }) continue
+            if (!reproducir(preparar(frase, siente), voz, velocidad)) return false
+        }
+        return true
+    }
+
+    private suspend fun sonar(pcm: ByteArray, frase: String, velocidad: Float): Boolean {
+        try {
+            val t = AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .setUsage(AudioAttributes.USAGE_MEDIA).build())
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(24000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+                .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(pcm.size).build()
+            pista = t
+            try {
+                if (t.write(pcm, 0, pcm.size) != pcm.size) return false
+                t.setVolume(volumen)
+                val v = ritmo ?: velocidad.coerceIn(.85f, 1.15f)
+                if (v != 1f) aCompas(t, v)
+                enPausa = false
+                t.play()
+                alSonar(frase, false)
+                val total = pcm.size / 2; var queda = 2000L + pcm.size / 38; var antes = SystemClock.elapsedRealtime()
+                while (t.playbackHeadPosition < total && (enPausa || t.playState == AudioTrack.PLAYSTATE_PLAYING)) {
+                    delay(30)
+                    val ya = SystemClock.elapsedRealtime(); if (!enPausa) queda -= ya - antes; antes = ya
+                    alAvanzar((t.playbackHeadPosition.toFloat() / total).coerceIn(0f, 1f))
+                    if (queda < 0) return false
+                }
+                return true
+            } finally {
+                if (pista === t) pista = null
+                t.release()
+            }
+        } catch (e: CancellationException) { throw e }
+          catch (_: RuntimeException) { return false }
+    }
+
+    private fun aCompas(t: AudioTrack, v: Float) { t.playbackParams = PlaybackParams().setPitch(1f).setSpeed(v) }
+    /** Falso si no hay audio propio que detener a medias (la voz del teléfono no se puede pausar). */
+    fun pausar(si: Boolean): Boolean {
+        val t = pista ?: return false
+        return runCatching { enPausa = si; if (si) t.pause() else { t.play(); ritmo?.let { aCompas(t, it) } } }.isSuccess
+    }
+
+    override fun callar() {
+        generacion++
+        enPausa = false
+        runCatching { pista?.pause() }
+        respaldo?.callar()
+    }
+    override fun soltar() = callar()
+}

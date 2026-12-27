@@ -90,7 +90,7 @@ sealed interface Ruta {
     data class Programar(val slug: String) : Ruta
     data class Historia(val de: String) : Ruta
     data class Visor(val fotos: List<String>, val i: Int, val origen: String) : Ruta
-    data class Llamada(val slug: String) : Ruta
+    data class Llamada(val slug: String, val entrante: Boolean = false) : Ruta
     data class DeGrupo(val id: String) : Ruta
     data object CrearGrupo : Ruta
     data class Publicar(val historia: Boolean = false, val texto: String = "") : Ruta
@@ -246,7 +246,7 @@ private fun Pantalla(r: Ruta) = when (r) {
     is Ruta.Programar -> Programar(r.slug)
     is Ruta.Historia -> Historias(r.de)
     is Ruta.Visor -> Visor(r)
-    is Ruta.Llamada -> Llamada(r.slug)
+    is Ruta.Llamada -> Llamada(r.slug, r.entrante)
     is Ruta.DeGrupo -> InfoDeGrupo(r.id)
     Ruta.CrearGrupo -> CrearGrupo()
     is Ruta.Publicar -> Publicar(r.historia, r.texto)

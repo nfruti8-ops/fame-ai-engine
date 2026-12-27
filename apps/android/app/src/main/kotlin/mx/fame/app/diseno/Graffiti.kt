@@ -178,5 +178,4 @@ object Mezcla {
     }
     /** Si el texto encima debe ser oscuro. */
     fun clara(estilo: Int) = estilo % 6 == 4
-    fun llamada() = Aerosol(Color(0xFF3A3A3E), Color(0xFF030303), 90f, .05f, .8f, .7f, .26f, 23)
 }
