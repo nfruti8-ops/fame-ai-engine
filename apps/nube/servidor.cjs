@@ -190,6 +190,8 @@ async function leerDeAPoco({ messages, chat_template_kwargs }, señal) {
   }
   hayLlamada = true;
 }
+/** Cuántas fichas ocupa una petición del agente. */
+async function fichas({ messages }) { const p = async (r, b) => (await fetch(LLM + r, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b), signal: AbortSignal.timeout(20000) })).json(); try { return (await p("/tokenize", { content: (await p("/apply-template", { messages, chat_template_kwargs: A.FIRME.chat_template_kwargs })).prompt })).tokens.length; } catch { return 0; } }
 let turno = 0, luego = null;
 const yaNo = () => { turno++; clearTimeout(luego); };
 function porSiMarca(ch, chat, vez = 0) {
@@ -371,11 +373,12 @@ const routes = {
    * Si a la mitad Lía pareja tiene algo que contestar, ella va primero; después se empieza de nuevo («otra»). Con `leer` solo lee la plática, para que la primera respuesta no espere a eso.
    */
   "/v1/agente": async (b, who, manda, señal) => propio(async () => {
-    const pide = A.armar(b, M); ready(); yaNo();
+    let pide = A.armar(b, M); ready(); yaNo();
+    if (pide.herramientas && (await fichas(pide)) > 8192 - 60 - pide.largo) pide = A.armar(b, M, Date.now(), true); // el código y las tablas ocupan más de lo que parece
     if (b.leer === true) { if (!waiting && !deLlave) await prestado((s) => leerDeAPoco({ messages: pide.messages, chat_template_kwargs: A.FIRME.chat_template_kwargs }, s), señal, 0).catch(() => {}); hayLlamada = false; return {}; }
     const t = Date.now(); let vez = 0;
-    const r = await fair("agente:" + (huella(b) || who), () => prestado((s) => { if (vez++) manda?.({ otra: true }); return A.contestar(pide, { llm: (body, al) => llm(body, al, 400000, s), M, alTrozo: (x) => manda?.({ trozo: x }) }); }, señal, 0), true);
-    console.log("agente: contestó en", ((Date.now() - t) / 1000).toFixed(1), "s"); return r; // sin contenido
+    const r = await fair("agente:" + (huella(b) || who), () => prestado((s) => { if (vez++) manda?.({ otra: true }); const l = (body, al, fin) => llm(body, al, 400000, s, fin); return pide.herramientas ? A.paso(pide, { llm: l, M, manda: (x) => manda?.(x) }) : A.contestar(pide, { llm: l, M, alTrozo: (x) => manda?.({ trozo: x }) }); }, señal, 0), true);
+    console.log("agente:", r.usa ? "pidió " + r.usa : "contestó", "en", ((Date.now() - t) / 1000).toFixed(1), "s"); return r; // sin contenido
   }),
   /** Las llaves del dueño: verlas, crear una (se muestra una sola vez) o borrarla. */
   "/v1/llaves": async (b) => propio(() => (b.accion === "crear" ? llaves.nueva(b) : b.accion === "borrar" ? llaves.borrar(str(b.id, 20)) : llaves.ver())),

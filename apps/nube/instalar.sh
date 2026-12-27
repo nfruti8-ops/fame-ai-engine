@@ -49,7 +49,7 @@ if [ "${1:-}" = guardar ]; then
   if [ -s "$aqui/proyecto.bundle" ]; then git clone -q --mirror "$aqui/proyecto.bundle" "$t/m"; else git clone -q --mirror "$sitio" "$t/m"; fi
   git -C "$t/m" fetch -q "$sitio" '+refs/heads/*:refs/heads/*' 2>/dev/null || true; git -C "$t/m" bundle create -q "$d/proyecto.nuevo" --all; mv "$d/proyecto.nuevo" "$d/proyecto.bundle"; cp "$t/p/apps/nube/instalar.sh" "$d/instalar.sh"
   echo "2/3  Modelos y voz (unos 18 GB; si se corta, repite el mismo renglón y sigue donde iba)"; TODOS=1 modelos "$t/p" "$d/modelos"
-  echo "3/3  Programas ya armados"; m=$(uname -m); if docker image inspect fame-prueba fame-voz >/dev/null 2>&1; then mkdir -p "$d/imagenes"; docker save fame-prueba fame-voz | gzip > "$d/imagenes/nuevo"; mv "$d/imagenes/nuevo" "$d/imagenes/fame-$m.tar.gz"; else echo "     En este equipo no están; al instalar se arman solos con internet."; fi
+  echo "3/3  Programas ya armados"; m=$(uname -m); if docker image inspect fame-prueba fame-voz >/dev/null 2>&1; then mkdir -p "$d/imagenes"; for i in fame-prueba fame-voz; do docker save "$i" | gzip > "$d/imagenes/nuevo"; mv "$d/imagenes/nuevo" "$d/imagenes/$i-$m.tar.gz"; done; else echo "     En este equipo no están; al instalar se arman solos con internet."; fi
   echo; echo "LISTO. Todo quedó en $d ($(du -sh "$d" | cut -f1)). Para instalarlo:  sudo bash instalar.sh"; exit 0
 fi
 
@@ -81,7 +81,7 @@ if [ -d "$aqui/modelos" ]; then
   mkdir -p "$casa/app/models"; cp -Rln "$aqui/modelos/." "$casa/app/models/" 2>/dev/null || cp -Rn "$aqui/modelos/." "$casa/app/models/"; chown -R fame:fame "$casa/app/models"
 fi
 # Si algún día ya no existen los sitios de donde se arma, se usa lo que viene en la copia.
-f="$aqui/imagenes/fame-$(uname -m).tar.gz"; if [ -s "$f" ] && ! docker image inspect fame-prueba >/dev/null 2>&1; then echo "     Programas ya armados"; gunzip -c "$f" | docker load -q >/dev/null || echo "     No se pudieron usar; se arman de nuevo."; fi
+if ! docker image inspect fame-prueba >/dev/null 2>&1; then for f in "$aqui"/imagenes/fame-*"$(uname -m).tar.gz"; do [ -s "$f" ] || continue; echo "     Programas ya armados: $(basename "$f")"; gunzip -c "$f" | docker load -q >/dev/null || echo "     No se pudo usar; se arma de nuevo."; done; fi
 
 echo "3/4  Servicio: se enciende solo y se actualiza de madrugada"
 bash "$casa/app/apps/nube/oracle.sh" >/dev/null
