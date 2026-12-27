@@ -26,6 +26,7 @@ services:
     network_mode: none
     pids_limit: 40
     mem_limit: 1200m
+    cpu_shares: 4096  # si coinciden, la voz va antes que el modelo: es lo que se está esperando oír
     volumes: ["${MODELOS:?}/voz:/modelos:ro", "voz:/voz"]
   puerta:
     <<: *cerrado

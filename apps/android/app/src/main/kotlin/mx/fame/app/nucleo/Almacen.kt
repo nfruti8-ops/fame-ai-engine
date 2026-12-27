@@ -15,6 +15,7 @@ class Almacen(private val dir: File, private val alcance: CoroutineScope) {
     private val ultimos = ConcurrentHashMap<String, () -> String>()
     private val chats get() = File(dir, "chats").apply { mkdirs() }
     val fotos get() = File(dir, "fotos").apply { mkdirs() }
+    val voz get() = File(dir, "voz").apply { mkdirs() }
 
     private fun escribir(f: File, t: String) {
         val tmp = File(f.path + ".tmp")

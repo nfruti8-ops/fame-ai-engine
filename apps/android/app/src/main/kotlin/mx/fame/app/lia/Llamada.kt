@@ -9,6 +9,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import mx.fame.app.nucleo.Fallo
 import mx.fame.app.nucleo.Motor
 
@@ -78,6 +80,9 @@ class HablaLia(
         return respaldo?.decirConVolumen(frase, voz, velocidad, volumen) == true && turno == generacion
     }
 
+    /** Un «a ver…» ya hecho, mientras llega la respuesta. */
+    internal suspend fun reaccionar(frase: String, pcm: ByteArray, velocidad: Float) { sonar(pcm, frase, velocidad) }
+
     override suspend fun decir(texto: String, voz: String?, velocidad: Float): Boolean {
         for (frase in frasesLia(texto)) {
             if (!frase.any { it.isLetterOrDigit() }) continue
@@ -86,37 +91,47 @@ class HablaLia(
         return true
     }
 
-    private suspend fun sonar(pcm: ByteArray, frase: String, velocidad: Float): Boolean {
+    private suspend fun sonar(pcm: ByteArray, frase: String, velocidad: Float): Boolean = kotlinx.coroutines.coroutineScope {
+        val largo = pcm.size > 720_000 // Android no aparta tanta memoria de un jalón: un audio largo se le va pasando poco a poco
+        var pasa: kotlinx.coroutines.Job? = null
         try {
             val t = AudioTrack.Builder()
                 .setAudioAttributes(AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .setUsage(AudioAttributes.USAGE_MEDIA).build())
                 .setAudioFormat(AudioFormat.Builder().setSampleRate(24000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(pcm.size).build()
+                .setTransferMode(if (largo) AudioTrack.MODE_STREAM else AudioTrack.MODE_STATIC).setBufferSizeInBytes(if (largo) 96_000 else pcm.size).build()
             pista = t
             try {
-                if (t.write(pcm, 0, pcm.size) != pcm.size) return false
+                if (!largo && t.write(pcm, 0, pcm.size) != pcm.size) return@coroutineScope false
                 t.setVolume(volumen)
                 val v = ritmo ?: velocidad.coerceIn(.85f, 1.15f)
                 if (v != 1f) aCompas(t, v)
                 enPausa = false
                 t.play()
                 alSonar(frase, false)
+                if (largo) pasa = launch(kotlinx.coroutines.Dispatchers.IO) {
+                    var i = 0
+                    while (isActive && i < pcm.size) {
+                        val n = runCatching { t.write(pcm, i, minOf(9_600, pcm.size - i), AudioTrack.WRITE_NON_BLOCKING) }.getOrDefault(-1); if (n < 0) break
+                        i += n; if (n < 9_600) delay(60)
+                    }
+                }
                 val total = pcm.size / 2; var queda = 2000L + pcm.size / 38; var antes = SystemClock.elapsedRealtime()
                 while (t.playbackHeadPosition < total && (enPausa || t.playState == AudioTrack.PLAYSTATE_PLAYING)) {
                     delay(30)
                     val ya = SystemClock.elapsedRealtime(); if (!enPausa) queda -= ya - antes; antes = ya
                     alAvanzar((t.playbackHeadPosition.toFloat() / total).coerceIn(0f, 1f))
-                    if (queda < 0) return false
+                    if (queda < 0) return@coroutineScope false
                 }
-                return true
+                return@coroutineScope true
             } finally {
                 if (pista === t) pista = null
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { pasa?.cancel(); pasa?.join() }
                 t.release()
             }
         } catch (e: CancellationException) { throw e }
-          catch (_: RuntimeException) { return false }
+          catch (_: RuntimeException) { return@coroutineScope false }
     }
 
     private fun aCompas(t: AudioTrack, v: Float) { t.playbackParams = PlaybackParams().setPitch(1f).setSpeed(v) }

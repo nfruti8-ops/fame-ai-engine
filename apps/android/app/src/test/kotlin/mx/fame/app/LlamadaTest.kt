@@ -124,6 +124,8 @@ class LlamadaTest {
             f.enviar("mia", "llámame")
             assertNull(f.resolver(f.vida.entrante!!.token, false))
             assertNull(f.vida.entrante)
+            assertEquals(1, f.vida.sinContestar) // rechazarla cuenta como no contestada
+            f.enviar("mia", "márcame"); assertEquals(0, f.vida.sinContestar); assertEquals("mia", f.resolver(f.vida.entrante!!.token, true)); assertEquals(0, f.vida.sinContestar)
             f.cambiar { it.copy(entrante = Entrante("mia", "caducada", 5L)) }
             assertNull(f.resolver("caducada", true))
         } finally { hijo.cancelAndJoin() }
@@ -180,5 +182,79 @@ class LlamadaTest {
             suena = null; f.enviar("mia", "márcame en 10 minutos"); f.citasDebidas(f.vida.citas.single().a + 3 * 3_600_000L)
             assertNull("con el teléfono apagado horas, no suena a deshoras", suena); assertTrue(f.chat("mia").mensajes.last { it.de == AVISO }.texto.contains("te iba a marcar"))
         } finally { hijo.cancel() }
+    }
+
+    @Test fun audiosLargos() {
+        listOf("cuéntame algo por audio", "Mándame un audio de tu día", "dímelo en nota de voz", "quiero un audio tuyo", "Grábame un audio contándome qué te vas a poner mañana", "¿me mandas un audio?").forEach { assertTrue(it, Llamadas.pideAudio(it)) }
+        listOf("te mando un audio al rato", "no me mandes audios", "¿escuchaste mi audio?", "se me descompuso el audio del coche", "cuéntame algo", "ya oí el audio, quiero dormir").forEach { assertFalse(it, Llamadas.pideAudio(it)) }
+    }
+
+    @Test fun reaccionaMientrasPiensa() {
+        listOf("me siento mal", "se murió mi perro, estoy triste", "ya no quiero", "hola", "ya no, para").forEach { assertNull(it, Llamadas.reaccion(it, null)) }
+        repeat(30) {
+            val r = Llamadas.reaccion("oye, ¿qué vas a hacer mañana?", "A ver...")!!; assertTrue(r in Llamadas.REACCIONES); assertNotEquals("A ver...", r)
+            assertTrue(Llamadas.reaccion("me fue bien en la bodega", null) in Llamadas.REACCIONES)
+        }
+    }
+
+    /** El principio de la plática no debe moverse en cada mensaje: si se mueve, el modelo lee todo otra vez. */
+    @Test fun platicaRecortadaParejo() {
+        assertEquals(0, Fame.sobran(100, 100)); assertEquals(14, Fame.sobran(101, 100)); assertEquals(14, Fame.sobran(114, 100)); assertEquals(28, Fame.sobran(115, 100))
+        for (n in 1..3_000) { val s = Fame.sobran(n, 1000); assertEquals(0, s % 14); assertTrue(n - s <= 1000); assertTrue(n <= 1000 || n - s > 1000 - 14) }
+    }
+
+    @Test fun llamaDeLaNada() = runBlocking {
+        val hijo = SupervisorJob(); val scope = CoroutineScope(coroutineContext + hijo)
+        try {
+            val f = Fame(motor, dir.root, scope, "http://127.0.0.1:1/conexion.json"); f.cambiar { it.copy(adulto = true) }; val p = motor.personaje("mia"); val hora = 3_600_000L
+            fun a(h: Int) = java.util.Calendar.getInstance().apply { set(2026, 11, 22, h, 0, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
+            val t = a(18)
+            fun platica(hace: Long, cuantos: Int = 6, texto: String = "hola") = f.cambiarChat("mia") { it.copy(mensajes = List(cuantos) { n -> listOf(Mensaje("u$n", YO, texto, t - hace - 60_000L * (cuantos - n), estado = Estado.LEIDO), Mensaje("m$n", "mia", "va", t - hace - 60_000L * (cuantos - n) + 9)) }.flatten()) }
+            assertFalse(f.leTocaLlamar(p, t)); platica(2 * hora, 2); assertFalse(f.leTocaLlamar(p, t)) // apenas se conocen
+            platica(2 * hora); assertTrue(f.leTocaLlamar(p, t))
+            assertFalse(f.leTocaLlamar(p, a(27))); assertFalse(f.leTocaLlamar(p, a(23))) // de noche no suena
+            platica(10 * 60_000L); assertFalse(f.leTocaLlamar(p, t)) // acaban de hablar
+            platica(2 * hora, texto = "ya no quiero vivir"); assertFalse(f.leTocaLlamar(p, t))
+            platica(2 * hora); f.cambiar { it.copy(sinContestar = 2) }; assertFalse(f.leTocaLlamar(p, t)); f.cambiar { it.copy(sinContestar = 0) } // no insiste
+            f.cambiar { it.copy(llamoSola = listOf(t - 20 * hora, t - 6 * hora)) }; assertFalse(f.leTocaLlamar(p, t)) // dos al día
+            f.cambiar { it.copy(llamoSola = listOf(t - 2 * hora)) }; assertFalse(f.leTocaLlamar(p, t)); f.cambiar { it.copy(llamoSola = emptyList()) }
+            f.cambiarChat("mia") { it.copy(silenciado = true) }; assertFalse(f.leTocaLlamar(p, t)); f.cambiarChat("mia") { it.copy(silenciado = false) }
+            f.ajustar { it.copy(voz = it.voz.copy(entrantes = false)) }; assertFalse(f.leTocaLlamar(p, t)); f.ajustar { it.copy(voz = it.voz.copy(entrantes = true)) }
+            f.ajustar { it.copy(iniciativa = it.iniciativa.copy(pausa = t + hora)) }; assertFalse(f.leTocaLlamar(p, t)); f.ajustar { it.copy(iniciativa = it.iniciativa.copy(pausa = 0)) }
+            assertTrue(f.leTocaLlamar(p, t)); f.cambiar { it.copy(llamaEn = 1) }; assertFalse(f.llamarDeLaNada(t)); assertNull(f.vida.entrante) // sin servidor no marca
+        } finally { hijo.cancelAndJoin() }
+    }
+
+    @Test fun masIniciativaSinPisarLoElegido() = runBlocking {
+        val hijo = SupervisorJob(); val scope = CoroutineScope(coroutineContext + hijo); val vieja = setOf("dia", "platica", "planes", "carino")
+        suspend fun abre(i: Iniciativa): Iniciativa { val d = dir.newFolder(); val f = Fame(motor, d, scope, "http://127.0.0.1:1/conexion.json"); f.cambiar { it.copy(masIniciativa = false, ajustes = it.ajustes.copy(iniciativa = i)) }; f.almacen.yaMismo(); return Fame(motor, d, scope, "http://127.0.0.1:1/conexion.json").vida.ajustes.iniciativa }
+        try {
+            assertEquals(Iniciativa(), abre(Iniciativa(alDia = 4, motivos = vieja)))
+            assertEquals(2, abre(Iniciativa(alDia = 2, motivos = vieja)).alDia); assertEquals(setOf("dia"), abre(Iniciativa(alDia = 4, motivos = setOf("dia"))).motivos)
+        } finally { hijo.cancelAndJoin() }
+    }
+
+    /** Lo que no se puede deshacer nunca se adelanta: una hora para llamar, una tarea, el volumen o una emergencia. */
+    @Test fun loDelicadoNoSeAdivina() = runBlocking {
+        val hijo = SupervisorJob(); val scope = CoroutineScope(coroutineContext + hijo)
+        try {
+            val f = Fame(motor, dir.root, scope, "http://127.0.0.1:1/conexion.json"); f.cambiar { it.copy(adulto = true) }; val voz = f.vozEnVivo { _, _ -> fail() }
+            for (x in listOf("márcame a las 10 de la noche", "habla más bajito", "ya no quiero vivir", "recuérdame mañana a las 5 llamar a mi mamá", "  ")) { f.adivinar("mia", x, voz); assertFalse(x, f.adivinando) }
+            f.adivinar("mia", "¿y luego qué pasó?", voz); assertTrue(f.adivinando); assertTrue(f.chat("mia").llamada.isEmpty()); assertTrue(f.chat("mia").mensajes.isEmpty()) // no deja rastro
+            f.soltarAdivinada(); assertFalse(f.adivinando)
+        } finally { hijo.cancelAndJoin() }
+    }
+
+    /** De punta a punta con el modelo y la voz de verdad: FAME_SERVIDOR=http://127.0.0.1:8085. */
+    @Test fun audioLargoDeVerdad() = runBlocking<Unit> {
+        val url = System.getProperty("fame.servidor").orEmpty(); org.junit.Assume.assumeTrue(url.isNotEmpty())
+        val hijo = SupervisorJob(); val scope = CoroutineScope(coroutineContext + hijo)
+        try {
+            val f = Fame(motor, dir.root, scope, "$url/conexion.json"); f.cambiar { it.copy(adulto = true) }; val a = System.currentTimeMillis()
+            assertTrue(f.enviar("mia", "cuéntame algo por audio, de tu día y qué te vas a poner mañana")); withTimeout(170_000) { while (f.chat("mia").mensajes.none { !it.mio && !it.esAviso }) delay(200) }
+            val m = f.chat("mia").mensajes.single { !it.mio && !it.esAviso }; println("AUDIO ${m.nota?.dura} ms, listo en ${System.currentTimeMillis() - a} ms: ${m.texto}")
+            assertTrue("dura ${m.nota?.dura}", m.nota!!.dura in 24_000..95_000); assertTrue(m.nota!!.onda.isNotEmpty())
+            val pcm = File(f.almacen.voz, "${m.id}.pcm"); assertEquals(m.nota!!.dura, (pcm.length() / 48).toInt()); System.getenv("FAME_AUDIO")?.let { pcm.copyTo(File(it), overwrite = true) }
+        } finally { hijo.cancelAndJoin() }
     }
 }

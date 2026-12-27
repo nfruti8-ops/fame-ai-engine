@@ -122,7 +122,7 @@ class Ronda : JobService() {
     private var vuelta: Job? = null
     override fun onStartJob(p: JobParameters): Boolean {
         val app = application as App
-        vuelta = app.alcance.launch { try { app.publicar(); app.fame.ponerseAlDia(); app.fame.atenderPublicaciones()?.join(); app.verRed(); if (app.enPantalla == null) { app.fame.escribirPrimero(); app.fame.escribirFan() }; app.fame.almacen.yaMismo() } finally { jobFinished(p, false) } }
+        vuelta = app.alcance.launch { try { app.publicar(); app.fame.ponerseAlDia(); app.fame.atenderPublicaciones()?.join(); app.verRed(); if (app.enPantalla == null) { app.fame.escribirPrimero(); app.fame.escribirFan(); app.fame.llamarDeLaNada() }; app.fame.almacen.yaMismo() } finally { jobFinished(p, false) } }
         return true
     }
     override fun onStopJob(p: JobParameters): Boolean { vuelta?.cancel(); return false }

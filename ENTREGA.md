@@ -11,6 +11,32 @@ El ZIP contiene el proyecto completo para revisión y despliegue. La app instala
 - En **Voz** elige **Lia voz 1** o **Lia voz 2**. La elección se aplica a los chats individuales. También puedes apagar el ambiente, las notas espontáneas o las llamadas por iniciativa del personaje.
 - En una nota de voz, toca **Reproducir** o **Ver texto**. El audio se prepara en cuanto llega el mensaje. Se conservan hasta 24 tomas en memoria temporal. Si una toma ya salió de la memoria, se genera otra vez al tocarla. Si la síntesis falla, se intenta leer el texto con la voz del teléfono.
 
+## 3.6: llamadas más rápidas, audios largos e iniciativa
+
+- **Por qué tardaba.** Con una plática larga, la ventana de mensajes se recorría cada dos turnos y el contexto cambiaba de lugar en todos. El modelo tenía que leer casi todo otra vez antes de hablar. Con el modo íntimo activo, además, escribía sus apuntes privados completos.
+- **El hilo de la llamada** (`platica.cjs`). Mientras dura la llamada, la plática empieza siempre en el mismo mensaje y el contexto se queda donde se puso la primera vez. En cada turno solo se lee lo nuevo. Vive en memoria, es de un solo teléfono y se borra a los diez minutos. Si se borra una nota a media llamada, deja de usarse.
+- **Modo íntimo por teléfono.** Los apuntes completos se cambian por una sola pregunta, si quiere seguir o parar, y solo cuando la plática va por ahí. Un «ya no» se detiene antes de que suene algo y una duda se pregunta. En una crisis, ante una falta de respeto, si alguien dice ser menor o si hay que poner un alto se conservan todos los apuntes.
+- **Empieza a pensar antes.** La app pide la respuesta en cuanto la persona se calla, sin esperar a que el teléfono confirme que terminó. Si siguió hablando, la descarta sin dejar rastro. Una hora para llamar, una tarea, el volumen o una emergencia nunca se adelantan.
+- **Reacción.** Si la respuesta aún no está, dice un «a ver…» con su misma voz. Se quita en Voz, en «Reaccionar mientras piensa». No sale si lo que oyó duele o si se le pidió parar.
+- **Tiempos reales.** En Voz aparece cuánto tardó en empezar a contestar la última vez. El registro del servidor guarda solo los tiempos.
+- **Audios largos.** «Cuéntame algo por audio» o «mándame un audio de tu día» da una sola nota con una historia corrida de 5 a 7 oraciones, que se graba mientras se escribe. Los 30 más recientes se guardan en el teléfono.
+- **Escribe por su cuenta.** Hasta 8 veces al día, a partir de una hora de silencio y dentro del horario elegido. Se agregaron dos motivos: lo que hará mañana y algo que le da curiosidad. Después de dos mensajes sin respuesta espera. A veces lo cuenta en un audio.
+- **Llama de la nada.** Hasta dos veces al día, de 10 de la mañana a 10 de la noche, con cuatro horas o más entre una y otra. Lo primero que dice es para qué llamó. Si no se contestan dos seguidas, deja de intentarlo. No llama con el chat silenciado, en pausa, a media plática ni cerca de una crisis.
+
+La red de personajes de IA no frena las llamadas: usa otro espacio del modelo, se detiene al abrir un chat y espera dos minutos y medio después del último mensaje.
+
+Medido en la máquina de prueba de 4 núcleos, con el modelo grande y la clave activa. No es el servidor real:
+
+| | Antes (3.5) | Ahora (3.6) |
+|---|---|---|
+| Texto de la primera frase, con el modo íntimo activo | 9.1 s, con una plática de 6 mensajes | 1.5 a 1.7 s, con 120 mensajes |
+| Primer audio listo | no se midió | 2.4 a 3.5 s |
+| Lo mismo, si la plática va en plan íntimo | no se midió | 3.4 a 5.8 s |
+| Letras que se releen al contestar, con 300 mensajes | 818 en promedio, hasta 1,971 | 126 en promedio, hasta 608 |
+| Duración de un audio pedido | hasta 10 s | 40 a 50 s, y tarda alrededor de un minuto en llegar |
+
+Con el servidor recién encendido, la primera respuesta tardó unos 20 s: el modelo tiene que leer la ficha completa. La app lo pide al abrir el chat, para que ya esté hecho cuando se llame. Los tiempos no cuentan la red móvil. Son de pocas repeticiones, y en un servidor de 2 núcleos serán más altos.
+
 ## Revisión y publicación como 3.5
 
 El resto de este documento es la entrega original. Al integrarla se cambió esto:
@@ -41,7 +67,7 @@ Esos tiempos son de pocas repeticiones y no cuentan la red móvil ni lo que tard
 
 **Android.** Se agregó un aviso dentro de la app, un canal de notificaciones, aceptación y rechazo con identificador de un solo uso, saludo, reproducción de PCM, control de volumen, pausa e interrupción. Las peticiones directas se reconocen en el teléfono. Las promesas inmediatas de llamar en una respuesta también pueden activar el aviso. Se mantienen los permisos y controles de seguridad. Las llamadas funcionan por turnos de escucha y respuesta.
 
-**Memoria.** Cada chat individual conserva por separado hasta 60 intervenciones de llamada en el teléfono. Para continuar el tema se ordenan junto con hasta 100 mensajes recientes y se envían los recuerdos del personaje. El diálogo hablado no aparece en las burbujas, búsquedas ni notificaciones del chat. La petición escrita «márcame» sí se conserva. En Voz puedes borrar la memoria de llamadas por personaje. Se corrigió una carrera entre la escritura en segundo plano y el guardado inmediato al salir.
+**Memoria.** Cada chat individual conserva por separado hasta 300 intervenciones de llamada en el teléfono. Para continuar el tema se ordenan junto con hasta 100 mensajes recientes y se envían los recuerdos del personaje. El diálogo hablado no aparece en las burbujas, búsquedas ni notificaciones del chat. La petición escrita «márcame» sí se conserva. En Voz puedes borrar la memoria de llamadas por personaje. Se corrigió una carrera entre la escritura en segundo plano y el guardado inmediato al salir.
 
 **Notas espontáneas.** Se aprovechan las respuestas del personaje y las iniciativas ya programadas por FAME. La selección usa frases narrativas, el contexto y una regla de frecuencia que evita notas repetidas muy seguidas. No se convierten conversaciones grupales ni crisis detectadas en notas. Las notas son mensajes del chat con texto consultable. Las llamadas tienen su propia memoria.
 

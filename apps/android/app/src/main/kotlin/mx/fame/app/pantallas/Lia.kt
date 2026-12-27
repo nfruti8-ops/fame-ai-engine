@@ -141,10 +141,10 @@ private fun PantallaIniciativa() {
     Hoja("Escribe primero") {
         Grupo { RenglonInterruptor("Que ${p.name} te escriba primero", a.escribePrimero, "Cuando llevan rato sin hablar", Ico.CHAT) { v -> f.ajustar { it.copy(escribePrimero = v) } } }
         if (a.escribePrimero) {
-            Grupo("De qué te escribe") { for ((k, n) in listOf("dia" to "Lo que está haciendo", "platica" to "Algo que platicaron", "planes" to "Tus planes, para saber cómo te fue", "carino" to "Solo por cariño")) RenglonInterruptor(n, k in i.motivos) { v -> pon { it.copy(motivos = if (v) it.motivos + k else it.motivos - k) } } }
-            Grupo("Cuándo") { Hora("Desde", i.desde) { h -> pon { it.copy(desde = h) } }; Hora("Hasta", i.hasta) { h -> pon { it.copy(hasta = h) } }; Caja { Texto("Máximo al día", estilo = Letra.fuerte); Segmentos(listOf(1 to "1", 2 to "2", 4 to "4", 6 to "6"), i.alDia) { v -> pon { it.copy(alDia = v) } } } }
+            Grupo("De qué te escribe") { for ((k, n) in listOf("dia" to "Lo que está haciendo", "platica" to "Algo que platicaron", "planes" to "Tus planes, para saber cómo te fue", "manana" to "Lo que hará mañana o qué se va a poner", "curiosidad" to "Algo que le da curiosidad de ti", "carino" to "Solo por cariño")) RenglonInterruptor(n, k in i.motivos) { v -> pon { it.copy(motivos = if (v) it.motivos + k else it.motivos - k) } } }
+            Grupo("Cuándo") { Hora("Desde", i.desde) { h -> pon { it.copy(desde = h) } }; Hora("Hasta", i.hasta) { h -> pon { it.copy(hasta = h) } }; Caja { Texto("Máximo al día", estilo = Letra.fuerte); Segmentos(listOf(2 to "2", 4 to "4", 6 to "6", 8 to "8"), i.alDia) { v -> pon { it.copy(alDia = v) } } } }
             if (t < i.pausa) Boton("Quitar la pausa (hasta ${horaODia(i.pausa, t).lowercase()})", Modifier.fillMaxWidth(), Tono.SUAVE) { pon { it.copy(pausa = 0) } } else Boton("Pausar 24 horas", Modifier.fillMaxWidth(), Tono.SUAVE, Ico.RELOJ) { pon { it.copy(pausa = System.currentTimeMillis() + 86_400_000) } }
-            Nota("Después de dos mensajes sin respuesta deja de insistir y espera a que escribas. Lo escribe el modelo en el momento: si el servidor está apagado, no llega nada.")
+            Nota("Después de dos mensajes sin respuesta deja de insistir y espera a que escribas. Lo escribe el modelo en el momento: si el servidor está apagado, no llega nada. A veces lo cuenta en un audio, y también puede llamarte de la nada; las llamadas se apagan en Voz.")
         }
     }
 }
@@ -165,12 +165,14 @@ private fun PantallaVoz() {
                 alTocar = { nav.ir(Ruta.Llamada("mia")) })
             RenglonInterruptor("Notas de voz espontáneas", a.notas, "Los personajes pueden enviarte audios") { v -> f.ajustar { it.copy(voz = it.voz.copy(notas = v)) } }
             RenglonInterruptor("Ambiente suave", a.ambiente, "Movimiento del teléfono o calle en nuevos audios y llamadas") { v -> f.ajustar { it.copy(voz = it.voz.copy(ambiente = v)) } }
-            RenglonInterruptor("Que me llamen por iniciativa propia", a.entrantes, "Siempre puedes escribir «márcame» o «márcame a las 10»") { v -> f.ajustar { it.copy(voz = it.voz.copy(entrantes = v)) } }
+            RenglonInterruptor("Que me llamen por iniciativa propia", a.entrantes, "De 10 de la mañana a 10 de la noche, hasta dos veces al día. Siempre puedes escribir «márcame» o «márcame a las 10»") { v -> f.ajustar { it.copy(voz = it.voz.copy(entrantes = v)) } }
+            RenglonInterruptor("Reaccionar mientras piensa", a.reacciona, "Un «a ver…» con su misma voz si la respuesta tarda") { v -> f.ajustar { it.copy(voz = it.voz.copy(reacciona = v)) } }
+            f.tiempos?.let { t -> val seg = { v: Long -> String.format(java.util.Locale.US, "%.1f s", v / 1000f) }; Renglon("Tu última llamada", nota = "Empezó a contestar en ${seg(t.total)} · pensarlo ${seg(t.pensar)}, voz ${seg(t.voz)}", icono = Ico.RELOJ) }
             for (chat in f.chats.values.filter { it.llamada.isNotEmpty() }) Renglon("Borrar memoria de llamadas de ${f.nombre(chat.id)}", alTocar = {
                 capas.confirmarBorrado("¿Borrar memoria de llamadas?", "Se olvidan los turnos de voz. Tu chat se conserva.", "Borrar") { f.olvidarLlamada(chat.id) }
             })
         }
-        Nota("Se guardan hasta 60 intervenciones por personaje en este teléfono, separadas del chat. Si falla la voz en línea se usa la del teléfono.")
+        Nota("Se guardan hasta 300 intervenciones por personaje en este teléfono, separadas del chat. Si falla la voz en línea se usa la del teléfono.")
         falta?.let { Nota(it) }
         if (falta == null) {
             Grupo { Renglon("Hablar con ${p.name}", nota = "A manos libres", icono = Ico.MICROFONO, alTocar = { nav.ir(Ruta.Llamada(p.slug)) }); RenglonInterruptor("Leer lo que me escribe", a.leerSolo, "En voz alta, con el chat abierto", Ico.SONIDO) { v -> f.ajustar { it.copy(voz = it.voz.copy(leerSolo = v)) } } }

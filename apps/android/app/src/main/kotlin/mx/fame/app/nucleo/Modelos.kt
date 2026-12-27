@@ -196,10 +196,10 @@ data class Trato(
 
 /** Cuándo y de qué te puede escribir sin que le hables. */
 @Serializable
-data class Iniciativa(val desde: Int = 9, val hasta: Int = 23, val alDia: Int = 4, val motivos: Set<String> = setOf("dia", "platica", "planes", "carino"), val pausa: Long = 0)
+data class Iniciativa(val desde: Int = 9, val hasta: Int = 23, val alDia: Int = 8, val motivos: Set<String> = MOTIVOS, val pausa: Long = 0) { companion object { val MOTIVOS = setOf("dia", "platica", "planes", "carino", "manana", "curiosidad") } }
 
 @Serializable
-data class AjustesDeVoz(val voz: String? = null, val velocidad: Float = 1f, val leerSolo: Boolean = false, /** Ya leyó que el teléfono puede mandar el audio a Google. */ val avisado: Boolean = false, val vozLia: Int = 1, val notas: Boolean = true, val ambiente: Boolean = true, val entrantes: Boolean = true)
+data class AjustesDeVoz(val voz: String? = null, val velocidad: Float = 1f, val leerSolo: Boolean = false, /** Ya leyó que el teléfono puede mandar el audio a Google. */ val avisado: Boolean = false, val vozLia: Int = 1, val notas: Boolean = true, val ambiente: Boolean = true, val entrantes: Boolean = true, /** En la llamada suelta un «a ver…» mientras piensa. */ val reacciona: Boolean = true)
 
 /** Todo lo que no son conversaciones. */
 @Serializable
@@ -235,6 +235,12 @@ data class Vida(
     /** Foto o video → lo que se ve ahí. */
     val miradas: Map<String, Mirada> = emptyMap(),
     val recordatorios: List<Recordatorio> = emptyList(),
+    /** Cuándo te ha marcado por su cuenta, desde cuándo le toca otra vez y cuántas seguidas no contestaste. */
+    val llamoSola: List<Long> = emptyList(),
+    val llamaEn: Long = 0,
+    val sinContestar: Int = 0,
+    /** Ya se le dio más iniciativa a quien venía de una versión anterior. */
+    val masIniciativa: Boolean = false,
     /** Llamadas que le pediste para después. */
     val citas: List<Cita> = emptyList(),
     val informes: List<Informe> = emptyList(),

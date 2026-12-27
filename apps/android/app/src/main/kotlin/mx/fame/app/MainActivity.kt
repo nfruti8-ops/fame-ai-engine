@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
         if (!f.vida.importado) importarAnterior()
         abrirDe(intent)
         val fluidez = Fluidez(window) { f.vida.ajustes }
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { (application as App).publicar(); f.reintentarSolo(); f.atenderPublicaciones(); f.escribirPrimero(); f.escribirFan(); delay(20_000) } } }
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { (application as App).publicar(); f.reintentarSolo(); f.atenderPublicaciones(); f.escribirPrimero(); f.escribirFan(); f.llamarDeLaNada(); delay(20_000) } } }
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { if (f.vida.adulto) f.red.escuchar({ f.vida.redVisto }) { l -> val n = f.recibir(l); if (n.isNotEmpty() && f.vida.ajustes.avisosDeRed && n.any { it.tipo != "publicó" }) taller.sonar(Sonido.AVISO) } } }
         setContent {
             val sistema = isSystemInDarkTheme(); val a = f.vida.ajustes

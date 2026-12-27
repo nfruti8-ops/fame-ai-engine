@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 import mx.fame.app.lia.Fechas
 
 @Serializable
-data class Entrante(val personaje: String, val token: String, val vence: Long)
+data class Entrante(val personaje: String, val token: String, val vence: Long, /** Lo primero que dice al contestarle; vacío, un saludo cualquiera. */ val dice: List<String> = emptyList())
 
 /** Una llamada para después: quién marca y cuándo. */
 @Serializable
@@ -38,6 +38,21 @@ object Llamadas {
     fun ofrece(t: String): Boolean {
         val x = plano(t)
         return '?' !in t && !negativa.containsMatchIn(x) && promesa.containsMatchIn(x) && Fechas.leer(conLas(t), System.currentTimeMillis())?.conHora != true
+    }
+
+    /** «Cuéntame algo por audio», «mándame un audio de tu día», «dímelo en nota de voz». */
+    private val porAudio = Regex("""\b(?:audio|audios|audito|audiito|nota de voz|notita de voz|mensaje de voz)\b""")
+    private val quiereOir = Regex("""\b(?:manda(?:me|melo|s)?|mandar(?:me|melo)?|mandes|envia(?:me|melo)?|graba(?:me|melo)?|cuenta(?:me|melo)?|contar(?:me)?|cuentes|platica(?:me)?|dime(?:lo)?|haz(?:me)?|pasa(?:me)?|quiero|quisiera|echa(?:me|te)?|contesta(?:me)?|explica(?:me)?|otro)\b""")
+    private val mioElAudio = Regex("""\b(?:no (?:me )?(?:mandes|manda|envies|quiero|grabes)|te (?:mando|mande|envio|envie|grabo|grabe)|(?:mi|tu|ese|este|el) audio|(?:oiste|escuchaste|oi|escuche))\b""")
+    fun pideAudio(t: String): Boolean { val x = plano(t); return x.length <= 300 && porAudio.containsMatchIn(x) && quiereOir.containsMatchIn(x) && !mioElAudio.containsMatchIn(x) }
+
+    private val pregunta = Regex("""\b(?:que|como|cuando|donde|por que|porque|cual|quien|cuanto|cuantos|crees|puedes|sabes|quieres|te acuerdas)\b""")
+    private val duele = Regex("""\b(?:triste|tristeza|llor\w+|murio|fallecio|hospital|enferm\w+|me siento|mal|miedo|solo|sola|preocupad\w+|enojad\w+|molest\w+|perdon|duele|cort(?:e|amos)|terminamos|no quiero|ya no)\b""")
+    val REACCIONES = listOf("A ver...", "Mmm, a ver...", "A ver, a ver...", "Ajá...", "Ah, ok...", "Mmm...")
+    /** Lo que se le sale mientras piensa. Nada si lo que oyó duele, si pide parar o si apenas saluda. */
+    fun reaccion(t: String, antes: String?): String? {
+        val x = plano(t); if (duele.containsMatchIn(x) || x.split(" ").size < 2 || Regex("^(?:hola|bueno|que onda|adios|bye)\\b").containsMatchIn(x)) return null
+        return (if (pregunta.containsMatchIn(x)) REACCIONES.take(3) else REACCIONES.drop(3)).filter { it != antes }.random()
     }
 
     // ------------------------------------------------ llamadas para después

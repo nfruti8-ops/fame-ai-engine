@@ -234,7 +234,7 @@ private fun Cabecera(c: Chat, ahora: Long, alMas: () -> Unit) {
             Column {
                 Texto(f.titulo(c), estilo = Letra.subtitulo, lineas = 1)
                 val q = f.escribiendo[c.id]
-                val t = when { q != null -> if (c.esGrupo) "${f.nombre(q)} está escribiendo" else "escribiendo"; f.mirando[c.id] == true -> "viendo lo que mandaste"; f.conectando[c.id] == true -> "conectando"; c.esGrupo -> c.miembros.joinToString { f.nombre(it) }; else -> f.motor.actividad(f.motor.personaje(c.id), ahora) }
+                val t = when { f.grabando[c.id] == true -> "grabando audio"; q != null -> if (c.esGrupo) "${f.nombre(q)} está escribiendo" else "escribiendo"; f.mirando[c.id] == true -> "viendo lo que mandaste"; f.conectando[c.id] == true -> "conectando"; c.esGrupo -> c.miembros.joinToString { f.nombre(it) }; else -> f.motor.actividad(f.motor.personaje(c.id), ahora) }
                 AnimatedContent(t, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) }, label = "") { Texto(it, estilo = Letra.nota, color = color.suave, lineas = 1) }
             }
         }

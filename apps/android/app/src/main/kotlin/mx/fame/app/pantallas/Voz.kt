@@ -130,6 +130,7 @@ fun Llamada(slug: String, entrante: Boolean = false) {
             }
             var silencios = 0
             try {
+                launch { if (saludar) delay(4_000); f.prepararReacciones() }
                 if (saludar) {
                     saludar = false
                     fase = Fase.PENSANDO
@@ -138,8 +139,15 @@ fun Llamada(slug: String, entrante: Boolean = false) {
                 }
                 while (isActive) {
                     fase = Fase.OYENDO; dicho = ""; taller.vibrar(Toque.LIGERO); f.leerAntes(slug)
-                    val o = oido.escuchar { dicho = it }
+                    var callado: Job? = null
+                    val o = try {
+                        oido.escuchar { t ->
+                            dicho = t; callado?.cancel()
+                            callado = launch { delay(320); f.adivinar(slug, t, viva); delay(880); oido.parar() }
+                        }
+                    } finally { callado?.cancel() }
                     if (o is Oido.Oyo.Fallo) { problema = o.por; break }
+                    if (o !is Oido.Oyo.Texto) f.soltarAdivinada()
                     if (o !is Oido.Oyo.Texto) { if (++silencios >= 2) { problema = "No escuché nada. Toca cuando quieras seguir."; break }; continue }
                     silencios = 0; dicho = o.t; fase = Fase.PENSANDO
                     val seguir = f.llamarLia(o.t, viva, { capas.ayuda() }, {
@@ -150,13 +158,13 @@ fun Llamada(slug: String, entrante: Boolean = false) {
                         problema = "Hay una tarea por confirmar en el chat."
                         break
                     }
-                    delay(250)
+                    delay(120)
                 }
             } catch (e: CancellationException) { throw e }
               catch (e: Fallo) { problema = e.message }
               catch (_: Exception) { problema = "No se pudo continuar. Toca para volver a intentarlo." }
               finally {
-                prioridad.cancel()
+                prioridad.cancel(); f.soltarAdivinada()
                 if (isActive) fase = Fase.QUIETA
             }
         }
