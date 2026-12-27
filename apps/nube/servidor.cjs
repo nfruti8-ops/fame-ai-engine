@@ -21,10 +21,10 @@ const MEDIDO = process.env.CASA && path.join(process.env.CASA, "medido"), MAQUIN
 const LLAMA = process.env.LLAMA || "/app/llama-server", state = { phase: "encendiendo" };
 let proceso = null, tardanzas = 0; // si el modelo se traba, se cierra y «start» lo vuelve a encender
 /**
- * Para las llamadas: escribe más rápido de lo que ella habla. Solo se usa si el otro no alcanza, y si cabe junto a él en la memoria.
- * El grande ocupa 14.5 GB: en una máquina de 16 no caben los dos, y todo el servidor se queda leyendo del disco sin contestar nada.
+ * Para las llamadas: escribe más rápido de lo que ella habla, pero habla peor. Viene apagado: las llamadas las contesta el mismo del chat.
+ * LIGERO_DESDE lo enciende si la máquina tiene más memoria que eso (en bytes). Con 16 GB no cabe junto al grande, y el servidor entero se queda leyendo del disco sin contestar.
  */
-const LIGERO = os.totalmem() > (+process.env.LIGERO_DESDE || 22e9) ? hay(process.env.MODELO_LLAMADA) : undefined, LIG = "http://127.0.0.1:8100"; let ligero = false, escribe = 0;
+const LIGERO = +process.env.LIGERO_DESDE && os.totalmem() > +process.env.LIGERO_DESDE ? hay(process.env.MODELO_LLAMADA) : undefined, LIG = "http://127.0.0.1:8100"; let ligero = false, escribe = 0;
 if (!probado && MEDIDO) try { const [m, v] = fs.readFileSync(MEDIDO, "utf8").split("\n"); if (m === MAQUINA) { probado = true; escribe = +v || 0; } } catch { /* todavía no se mide */ }
 const deCorrido = () => ligero && !(escribe > 11); // «escribe»: fichas por segundo del modelo de siempre; hablar gasta unas 5, y la voz se lleva buena parte de la máquina
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -35,7 +35,8 @@ async function start() {
       const p = spawn(LLAMA, ["-m", cual.modelo, "--host", "127.0.0.1", "--port", "8099", "-t", process.env.HILOS || "8",
         // Dos lugares: la red de IA usa siempre el 1. Si compartieran uno, cada cosa que escribe la red obligaría a releer completa la plática con Lía.
         "-c", "10240", "-np", "2", "--kv-unified", "--kv-unified-per-slot", "8192", "--no-cache-idle-slots", "-b", "512",
-        "--swa-full", "--reasoning", "off", "--cache-ram", cual === GRANDE ? "384" : "1024", ...(cual.vista ? ["--mmproj", cual.vista] : ["--no-mmproj"]), "--no-webui", "--no-slots"], { stdio: ["ignore", "ignore", "pipe"] });
+        "--swa-full", "--reasoning", "off", "--cache-ram", cual === GRANDE ? "384" : "1024", ...(cual === GRANDE ? ["-ctk", "q8_0", "-ctv", "q8_0"] : []), // lo leído ocupa la mitad (1 GB menos): sin eso, el grande no cabía completo y releía partes del disco
+        ...(cual.vista ? ["--mmproj", cual.vista] : ["--no-mmproj"]), "--no-webui", "--no-slots"], { stdio: ["ignore", "ignore", "pipe"] });
       proceso = p; tardanzas = 0; let tail = ""; p.stderr.on("data", (d) => (tail = (tail + d).slice(-1500)));
       const dead = new Promise((_, no) => { p.on("error", no); p.on("exit", (c) => no(new Error("el modelo se cerró (" + c + ")"))); });
       dead.catch(() => {});
@@ -85,7 +86,7 @@ async function medir() {
   if (MEDIDO) fs.writeFile(MEDIDO, MAQUINA + "\n" + escribe.toFixed(1), { mode: 0o600 }, () => {});
 }
 /** `alTexto` recibe lo que va escribiendo; si lanza, el modelo deja de escribir. */
-const llm = async ({ ligero: porLigero, completo, ...body }, alTexto = null, tope = 180000, señal = null, alFin = null) => {
+const llm = async ({ ligero: porLigero, completo, seguido, ...body }, alTexto = null, tope = 180000, señal = null, alFin = null) => {
   const corta = new AbortController(); if (!porLigero && (parado || deFondo) && señal !== deFondo?.signal) alGrande();
   try {
     const r = await fetch((porLigero ? LIG : LLM) + "/v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(alTexto ? { ...body, stream: true } : body), signal: AbortSignal.any([AbortSignal.timeout(tope), corta.signal, ...(señal ? [señal] : [])]) });
@@ -95,7 +96,7 @@ const llm = async ({ ligero: porLigero, completo, ...body }, alTexto = null, top
     for await (const c of r.body) {
       const l = (resto + d.decode(c, { stream: true })).split("\n"); resto = l.pop(); let mas = "";
       for (const x of l) if (x.startsWith("data: {")) { const j = JSON.parse(x.slice(6)); if (j.error) throw new Error("el modelo falló"); mas += j.choices?.[0]?.delta?.content || ""; if (j.timings) { alFin?.(j.timings); if (!porLigero && j.timings.predicted_n > 15) escribe = escribe ? escribe * 0.7 + j.timings.predicted_per_second * 0.3 : j.timings.predicted_per_second; } }
-      if (mas) { t += mas; if (porLigero || /[\n.!?]/.test(mas)) alTexto(t); }
+      if (mas) { t += mas; if (porLigero || seguido || /[\n.!?]/.test(mas)) alTexto(t); /* por teléfono una oración larga sale desde la coma, sin esperar a que termine */ }
     }
     tardanzas = 0; return t;
   } catch (e) { corta.abort(); if (e.name === "TimeoutError" && !porLigero && ++tardanzas >= 3) reanimar("tres respuestas seguidas sin llegar"); throw e; }
@@ -181,7 +182,7 @@ const list = (v, max) => { if (!Array.isArray(v) || v.length > max) throw new Ba
 const when = (v, now) => (Number.isFinite(v) ? Math.min(v, now) : now);
 const nivel = (o, claves) => { const r = {}; if (o && typeof o === "object") for (const k of claves) if ([0, 1, 2].includes(o[k])) r[k] = o[k]; return r; };
 /** La versión que ve la persona en «Acerca de». Va igual que la de la app. */
-const ENTREGA = "3.8.1";
+const ENTREGA = "3.8.2";
 const ANIMO = ["carino", "celos", "alegria", "curiosidad", "confianza", "frustracion", "emocion", "energia", "interes"], TRATO = ["coqueteo", "romance", "sensual", "lenguaje"];
 const CITA = /^(?:sin hora|cancelada|(?:hoy|mañana|el [a-záéíóú]{5,9} \d{1,2} de [a-z]{4,10}) a las? \d{1,2}(?::\d{2})? de la (?:madrugada|mañana|tarde|noche))$/;
 const DE_ANIMO = new Set(P.SIENTE), TAREAS = { recordatorio: "que le recuerdes algo", investigar: "que investigues algo", publicar: "programar una publicación", recordar: "que guardes un recuerdo", olvidar: "que olvides algo" };
@@ -280,13 +281,22 @@ const POR_LLAVE = {
     const pcm = await conModelo(async (_, s) => { const x = await require("./voz.cjs").sintetizar({ texto: hablado(t), voz: 1, siente, suave: b.suave === true, ambiente: "" }, s); if (!x && s.aborted) throw new Error("cedió"); return x; }); if (!pcm) throw new Bad(503, "Voz temporalmente no disponible"); return { pcm, hz: 24000 };
   },
 };
+/** ¿Está su voz? Se ensaya una frase al encender y de vez en cuando, en ratos libres: así la app puede decirlo, y la primera frase de verdad no espera a que la voz salga del disco. */
+let conVoz = null, ensaye = 0;
+(async () => {
+  for (;;) {
+    await sleep(conVoz ? 60000 : 5000); if (state.phase !== "listo" || waiting || urgentes || (conVoz && Date.now() - Math.max(ultimoChat, ensaye) < 900000)) continue;
+    const a = Date.now(), si = !!(await require("./voz.cjs").sintetizar({ texto: "Hola, ya estoy aquí contigo.", voz: 1, siente: "calma", suave: false, ambiente: "" })); ensaye = Date.now();
+    if (si !== conVoz) console.log(si ? `voz lista: una frase en ${((Date.now() - a) / 1000).toFixed(1)} s` : "la voz no contesta"); conVoz = si;
+  }
+})();
 /** «q», «vdd» o «tmb» se escriben así, pero se dicen completas. */
 const hablado = (t) => { const x = M.util.expand(t); return x.length <= 145 ? x : t; };
 const routes = {
   /** Con la clave, este teléfono pasa a ser el dueño y el anterior deja de serlo. */
   "/v1/entrar": async (b, who) => { const h = huella(b); if (!h) throw new Bad(400, "petición no válida"); const si = await fair(who, () => clave(b.clave, "fuera")); if (si && !ABIERTO) mudar(h); return { valida: si }; },
   /** Espera hasta 20 s a que el modelo encienda. */
-  "/v1/estado": async () => { cede(true); for (let i = 0; i < 40 && state.phase !== "listo"; i++) await sleep(500); return { fase: state.phase, version: ENTREGA }; },
+  "/v1/estado": async () => { cede(true); for (let i = 0; i < 40 && state.phase !== "listo"; i++) await sleep(500); return { fase: state.phase, version: ENTREGA, voz: conVoz }; },
   "/v1/preparar": async (b, who) => { const { ch, chat } = chatFrom(b); ready(); await fair(who, () => queued(() => P.warm(ch, chat, { llm, vec }))); return {}; },
   /** Por teléfono: lee la plática mientras la otra persona habla. Si el modelo ya está en algo, no hace falta. */
   "/v1/adelantar": async (b, who) => {

@@ -11,6 +11,30 @@ El ZIP contiene el proyecto completo para revisión y despliegue. La app instala
 - En **Voz** elige **Lia voz 1** o **Lia voz 2**. La elección se aplica a los chats individuales. También puedes apagar el ambiente, las notas espontáneas o las llamadas por iniciativa del personaje.
 - En una nota de voz, toca **Reproducir** o **Ver texto**. El audio se prepara en cuanto llega el mensaje. Se conservan hasta 24 tomas en memoria temporal. Si una toma ya salió de la memoria, se genera otra vez al tocarla. Si la síntesis falla, se intenta leer el texto con la voz del teléfono.
 
+## 3.8.2: el servidor es solo de Lía, y habla bien en las llamadas
+
+Solo cambia el servidor. La app 3.8 sirve igual.
+
+- **Solo Lía.** La red de 1,500 personajes queda apagada (`RED=0` en `compose.yaml`). No se borró nada: con `RED=1` vuelve como estaba.
+- **Las llamadas las contesta el mismo modelo del chat.** El ligero hablaba peor y viene apagado. Ya no se baja.
+- **Ya no pega palabras** («luegoVoymeaverla»). El formato de la llamada limitaba la primera oración a 9 palabras, y al llegar al tope el modelo ya no podía poner un espacio. Pasaba desde la 3.8 cuando contestaba el modelo grande. Tampoco repite la frase con la que empieza.
+- **Empieza antes y con menos silencios.** Las oraciones largas se van diciendo por partes, donde se respira.
+- **Su voz y el modelo ya no se estorban.** Los hilos del modelo se quedaban ocupando el procesador mientras se esperaban entre sí. Con `GOMP_SPINCOUNT=3000` ceden el paso.
+- **Menos memoria.** Lo que el modelo lee de la plática se guarda a la mitad de tamaño (q8_0), 1 GB menos. Antes el contenedor vivía pegado a su tope de 14 GB y releía partes del modelo del disco.
+- `/v1/estado` dice si la voz está lista (`voz`). El servidor la ensaya al encender.
+- Volver atrás: servidor `54a927d` (3.8.1) o `fbf7000` (3.7).
+
+Medido con 4 hilos de un Xeon, 16 GB, el disco limitado a 24 MB/s y la voz real:
+
+| | 3.8.1 | 3.8.2 |
+|---|---|---|
+| El modelo, solo | 7.6 fichas por segundo | 8.5 |
+| El modelo mientras ella habla | menos de 1.5 | 3.7 |
+| En la llamada, empieza a oírse | 6.6 s en el turno que se midió, con palabras rotas | 5 a 6 s |
+| Hueco más largo entre frases | 6.7 s | 1 a 2 s |
+
+**Por qué un audio pudo salir con la voz del teléfono.** Si una sola frase no llega a tiempo (18 s), la app 3.8 lee el audio completo con la voz del teléfono. No se vio en el servidor de Oracle, así que es la explicación más probable, no una comprobada. En la prueba, 1 frase de 140 letras tarda unos 7 s.
+
 ## 3.8.1: el servidor dejaba de contestar
 
 - **Qué pasó.** La 3.8 encendía en máquinas de 16 GB el modelo ligero de las llamadas junto al grande. El grande ya ocupa 13.5 GiB, así que no cabían los dos: el sistema soltaba partes del modelo y las volvía a leer del disco sin parar. En el servidor de Oracle ese disco lee a unos 24 MB por segundo, y ningún mensaje se contestaba. No se vio antes de publicar porque el disco de la máquina de prueba es mucho más rápido.
