@@ -189,6 +189,12 @@ class LlamadaTest {
         listOf("te mando un audio al rato", "no me mandes audios", "¿escuchaste mi audio?", "se me descompuso el audio del coche", "cuéntame algo", "ya oí el audio, quiero dormir").forEach { assertFalse(it, Llamadas.pideAudio(it)) }
     }
 
+    @Test fun unRelatoRespiraEnLasComas() {
+        val t = "Hoy un cliente me pidió un café helado pero sin nada de leche, y me sentí súper mal porque ya se me había olvidado que eso era justo lo que quería desde el principio. ¿Tú crees? Ya mañana será otro día."
+        val l = Llamadas.tomas(t); assertEquals(t, l.joinToString(" ")); assertTrue(l.all { it.length <= 140 }); assertEquals(4, l.size); assertTrue(l[0].endsWith("leche,"))
+        val sin = "palabra ".repeat(60).trim(); assertEquals(sin, Llamadas.tomas(sin).joinToString(" ")); assertTrue(Llamadas.tomas("x".repeat(400)).all { it.length <= 140 }); assertTrue(Llamadas.tomas("... ").isEmpty())
+    }
+
     @Test fun reaccionaMientrasPiensa() {
         listOf("me siento mal", "se murió mi perro, estoy triste", "ya no quiero", "hola", "ya no, para").forEach { assertNull(it, Llamadas.reaccion(it, null)) }
         repeat(30) {

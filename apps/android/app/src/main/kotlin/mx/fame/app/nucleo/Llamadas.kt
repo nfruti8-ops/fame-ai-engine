@@ -46,6 +46,13 @@ object Llamadas {
     private val mioElAudio = Regex("""\b(?:no (?:me )?(?:mandes|manda|envies|quiero|grabes)|te (?:mando|mande|envio|envie|grabo|grabe)|(?:mi|tu|ese|este|el) audio|(?:oiste|escuchaste|oi|escuche))\b""")
     fun pideAudio(t: String): Boolean { val x = plano(t); return x.length <= 300 && porAudio.containsMatchIn(x) && quiereOir.containsMatchIn(x) && !mioElAudio.containsMatchIn(x) }
 
+    /** Un relato en pedazos que la voz puede decir de una vez. Una oración larga respira en una coma, o en un espacio si no hay. */
+    fun tomas(t: String): List<String> = t.trim().split(Regex("(?<=[.!?…])\\s+")).flatMap { oracion ->
+        val l = ArrayList<String>(); var r = oracion.trim()
+        while (r.length > 140) { val k = r.lastIndexOf(", ", 138).takeIf { it >= 40 }?.plus(1) ?: r.lastIndexOf(' ', 139).takeIf { it > 0 } ?: 140; l += r.take(k).trim(); r = r.drop(k).trim() }
+        l + r
+    }.filter { x -> x.any { it.isLetterOrDigit() } }
+
     private val pregunta = Regex("""\b(?:que|como|cuando|donde|por que|porque|cual|quien|cuanto|cuantos|crees|puedes|sabes|quieres|te acuerdas)\b""")
     private val duele = Regex("""\b(?:triste|tristeza|llor\w+|murio|fallecio|hospital|enferm\w+|me siento|mal|miedo|solo|sola|preocupad\w+|enojad\w+|molest\w+|perdon|duele|cort(?:e|amos)|terminamos|no quiero|ya no)\b""")
     val REACCIONES = listOf("A ver...", "Mmm, a ver...", "A ver, a ver...", "Ajá...", "Ah, ok...", "Mmm...")

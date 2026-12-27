@@ -241,7 +241,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     /** Un audio largo que se va haciendo por frases mientras el modelo sigue contando. */
     private inner class Cinta(val de: String) {
         val frases = ArrayList<String>(); private val tomas = ArrayList<kotlinx.coroutines.Deferred<ByteArray?>>()
-        fun graba(t: String, emocion: String) { for (x in frasesLia(t)) { if (x.none { it.isLetterOrDigit() }) continue; frases += if (x.last().isLetterOrDigit()) "$x." else x; tomas += alcance.async { unaToma(x, vida.ajustes.voz.vozLia, emocion, de, ambienteDe(frases.first())) } } }
+        fun graba(t: String, emocion: String) { val fin = if (t.trim().lastOrNull()?.isLetterOrDigit() == true) "${t.trim()}." else t; for (x in Llamadas.tomas(fin)) { frases += x; tomas += alcance.async { unaToma(x, vida.ajustes.voz.vozLia, emocion, de, ambienteDe(frases.first())) } } }
         fun tirar() { tomas.forEach { it.cancel() } }
         /** null si alguna frase no se pudo hacer: se hará al reproducirla. */
         suspend fun pcm(): ByteArray? = tomas.map { it.await() }.let { l -> if (l.isEmpty() || l.any { it == null }) null else unir(l.filterNotNull()) }
@@ -400,7 +400,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         notas[m.id]?.let { return it }
         if (m.texto.length > 145) return alcance.async { // uno largo no se queda en memoria
             intentar { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { cinta(m.id).takeIf { it.exists() }?.readBytes() } } ?: run {
-                val l = frasesLia(m.texto).map { unaToma(it, n.perfil, n.siente, m.de, n.ambiente) }
+                val l = Llamadas.tomas(m.texto).map { unaToma(it, n.perfil, n.siente, m.de, n.ambiente) }
                 if (l.any { it == null }) null else unir(l.filterNotNull()).also { pcm -> guardarCinta(m.id, pcm); if (n.dura == 0) editarMensaje(m.de, m.id) { x -> x.copy(nota = x.nota?.copy(dura = pcm.size / 48, onda = ondaDe(pcm))) } }
             }
         }
