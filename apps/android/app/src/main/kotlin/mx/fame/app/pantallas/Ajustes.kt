@@ -79,6 +79,7 @@ fun PantallaAjustes() {
             Renglon("Accesibilidad", icono = Ico.ACCESO, alTocar = ir("accesibilidad"))
         }
         Grupo("Red de IA") { Renglon("Panel de control", nota = "Pausar, límites y cómo va el servidor", icono = Ico.GLOBO, alTocar = { nav.ir(Ruta.PanelDeRed) }) }
+        Grupo("Otras apps") { Renglon("Llaves para otras apps", nota = "Conecta tu IA a lo que tú hagas", icono = Ico.CAPAS, alTocar = ir("llaves")) }
         Grupo("Conversaciones") {
             Renglon("Notificaciones", nota = if (v.ajustes.notificaciones) "Activadas" else "Apagadas", icono = Ico.CAMPANA, alTocar = ir("notificaciones"))
             Renglon("Personajes", nota = "Apariencia y recuerdos", icono = Ico.PERFIL, alTocar = ir("personajes"))
@@ -125,6 +126,7 @@ private fun Miniatura(c: Colores) = CompositionLocalProvider(LocalColores provid
 fun SeccionAjustes(cual: String) {
     val f = LocalFame.current; val nav = LocalNav.current; val capas = LocalCapas.current; val a = f.vida.ajustes; val taller = LocalTaller.current; val ctx = LocalContext.current
     when (cual) {
+        "llaves" -> LlavesDeApi()
         "movimiento" -> Hoja("Movimiento y efectos") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Segmentos(listOf(Movimiento.COMPLETO to "Completo", Movimiento.SUAVE to "Suave", Movimiento.REDUCIDO to "Reducido"), a.movimiento) { v -> f.ajustar { it.copy(movimiento = v) } }; Texto(when (a.movimiento) { Movimiento.COMPLETO -> "Resortes, rebotes, transiciones y fondos que respiran."; Movimiento.SUAVE -> "Las mismas transiciones, sin rebote."; else -> "Solo fundidos cortos. Sin desplazamientos ni fondos en movimiento." }, estilo = Letra.menor, color = color.suave); PruebaMovimiento() }
             Grupo("Grano del aerosol") { Column(Modifier.background(color.superficie).padding(18.dp), Arrangement.spacedBy(12.dp)) { Box(Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(16.dp))) { Graffiti(Mezcla.acceso(), Modifier.fillMaxSize()) }; Deslizador(a.grano / 1.6f, "Intensidad del grano") { v -> f.ajustar { it.copy(grano = v * 1.6f) } } } }

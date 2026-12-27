@@ -6,14 +6,14 @@ const TOPES = [50, 200, 1000], CUANTAS = 10, LLAVE = /^fame_[A-Za-z0-9_-]{43}$/;
 const huella = (l) => crypto.createHash("sha256").update(l).digest("hex"), dia = (t) => new Date(t).toISOString().slice(0, 10);
 class Mal extends Error { constructor(code, text) { super(text); this.code = code; } }
 
-function crear(casa, posibles, ahora = Date.now) {
+function crear(casa, posibles, ahora = Date.now, faltan = []) {
   const donde = casa && path.join(casa, "llaves.json"); let l = [];
   if (donde) try { l = JSON.parse(fs.readFileSync(donde, "utf8")); } catch (e) { if (e.code !== "ENOENT") throw e; }
   const guardar = () => { if (!donde) return; fs.writeFileSync(donde + ".nuevo", JSON.stringify(l), { mode: 0o600 }); fs.renameSync(donde + ".nuevo", donde); };
   const hoy = (k) => (k.dia === dia(ahora()) ? k.hoy : 0);
   const publico = (k) => ({ id: k.id, nombre: k.nombre, puede: k.puede, tope: k.tope, creada: k.creada, ultima: k.ultima, usos: k.usos, hoy: hoy(k) });
   return {
-    ver: () => ({ llaves: l.map(publico), comandos: posibles, topes: TOPES }),
+    ver: () => ({ llaves: l.map(publico), comandos: posibles, faltan, topes: TOPES }),
     nueva({ nombre, puede, tope }) {
       nombre = typeof nombre === "string" ? nombre.replace(/\s+/g, " ").trim() : "";
       if (!nombre || nombre.length > 40) throw new Mal(400, "Ponle un nombre de hasta 40 letras.");

@@ -10,7 +10,11 @@ const lista = (v, min, max, largo, que) => { if (!Array.isArray(v) || v.length <
 const material = (t) => `<texto>\n${t.replace(/<\/?texto>/gi, "")}\n</texto>`;
 /** Los finales a medias no se entregan: si se acabó el espacio, queda hasta la última oración completa. */
 const entero = (t) => { t = t.trim(); if (/[.!?…:»")\]`]$/.test(t)) return t; const i = Math.max(t.lastIndexOf(". "), t.lastIndexOf(".\n"), t.lastIndexOf("? "), t.lastIndexOf("! "), t.lastIndexOf("\n")); return i > 40 ? t.slice(0, i + 1).trim() : t; };
-const renglones = (n1, n2, largo = 220) => `root ::= ("- " linea "\\n"){${n1},${n2}}\nlinea ::= [^\\n]{2,${largo}}`;
+// El último renglón puede acabar sin salto: si se le exige, el modelo rellena con basura.
+const renglones = (n1, n2, largo = 220) => `root ::= "- " linea ("\\n- " linea){${n1 - 1},${n2 - 1}}\nlinea ::= [^\\n]{2,${largo}}`;
+/** El modelo escribe las cuentas como fórmula («$13 \\times 2$»). En una app se ven como basura: quedan en texto normal. */
+const SIGNOS = { times: "×", cdot: "·", div: "÷", approx: "≈", leq: "≤", geq: "≥", le: "≤", ge: "≥", neq: "≠", pm: "±", rightarrow: "→", to: "→", quad: " ", ",": "", "%": "%" };
+const sinFormulas = (t) => t.replace(/\\(?:text|mathrm|mathbf)\{([^{}]*)\}/g, "$1").replace(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/g, "$1/$2").replace(/\\([a-zA-Z]+|[,%])/g, (m, k) => SIGNOS[k] ?? m).replace(/\$([^$\n]*[^$\s])\$(?!\d)/g, "$1"); // «$13$» es fórmula; «$20 + $15» es dinero
 const puntos = (t) => t.split("\n").filter((x) => x.startsWith("- ")).map((x) => x.slice(2).trim()).filter(Boolean);
 
 /** `entra`: lo que hay que revisar. `pide`: el cuerpo para el modelo. `sale`: cómo se entrega. `ejemplo`: para la documentación y la app. */
@@ -23,15 +27,15 @@ const COMANDOS = {
       if (previos.reduce((n, m) => n + m.content.length, p.length) > LARGO + 2000) throw new Mal(413, "La plática es muy larga. Manda solo lo más reciente.");
       return { revisar: [modo, ...previos.map((m) => m.content), p], messages: [{ role: "system", content: SOY + (modo ? `\n\nCómo debes contestar en esta app: ${modo}` : "") }, ...previos, { role: "user", content: p }], max_tokens: 600 };
     },
-    sale: (t) => ({ texto: entero(t) }),
+    sale: (t) => ({ texto: sinFormulas(entero(t)) }),
   },
   razonar: {
     que: "Piensa por pasos antes de contestar: cuentas, decisiones y problemas", ejemplo: { pregunta: "Vendo a 35 y me cuesta 22. ¿Cuántos vendo para ganar 1000?" },
     arma(b) {
       const p = texto(b.pregunta, LARGO, "pregunta");
-      return { revisar: [p], messages: [{ role: "system", content: SOY + " Resuelve por pasos: en cada paso haz una sola cosa y escribe la cuenta completa si la hay. Antes de la respuesta, comprueba el resultado en un paso. La respuesta va al final, completa y clara." }, { role: "user", content: p }], max_tokens: 700, temperature: 0.2, grammar: `root ::= "Pasos:\\n" ("- " linea "\\n"){2,8} "Respuesta: " fin\nlinea ::= [^\\n]{3,320}\nfin ::= [^\\n]{1,700} "\\n"?` };
+      return { revisar: [p], messages: [{ role: "system", content: SOY + " Resuelve por pasos: en cada paso haz una sola cosa y escribe la cuenta completa si la hay. Usa los pasos que hagan falta, de 2 a 5, y que el último compruebe el resultado una sola vez. Después deja un renglón en blanco y escribe «Respuesta:» con la respuesta completa y clara. Escribe las cuentas en texto normal, por ejemplo 35 - 22 = 13; nunca con LaTeX ni signos de dólar alrededor." }, { role: "user", content: p }], max_tokens: 700, temperature: 0.2, grammar: `root ::= "Pasos:" ("\\n- " linea){2,6} "\\n" "\\n"? "Respuesta: " fin\nlinea ::= [^\\n]{3,240}\nfin ::= [^\\n]{1,700}` };
     },
-    sale: (t) => { const i = t.lastIndexOf("Respuesta: "); if (i < 0) throw new Error("no llegó a la respuesta"); return { pasos: puntos(t.slice(0, i)), respuesta: t.slice(i + 11).trim() }; },
+    sale: (t) => { const i = t.lastIndexOf("Respuesta: "); if (i < 0) throw new Error("no llegó a la respuesta"); const pasos = puntos(t.slice(0, i)).map(sinFormulas).filter((x, k) => k === 0 || !/^(respuesta|resultado)( final)?:/i.test(x)); return { pasos, respuesta: sinFormulas(t.slice(i + 11)).trim() }; },
   },
   resumir: {
     que: "Resume un texto", ejemplo: { texto: "(el texto)", forma: "puntos" },
@@ -91,4 +95,4 @@ async function hacer(nombre, b, { llm, M }) {
   if (!t.trim()) throw new Error("no contestó nada");
   return { ...c.sale(t, a), ...(entra.some((r) => r.flags.has("crisis")) ? { aviso: "crisis" } : {}) };
 }
-module.exports = { COMANDOS, hacer, NOMBRES: Object.keys(COMANDOS) };
+module.exports = { sinFormulas, COMANDOS, hacer, NOMBRES: Object.keys(COMANDOS) };

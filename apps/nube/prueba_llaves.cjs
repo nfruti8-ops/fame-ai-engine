@@ -12,7 +12,7 @@ require("http").createServer(async (q, r) => {
   if (q.method !== "POST") return r.end("{}"); let t = ""; for await (const c of q) t += c; const b = JSON.parse(t), g = b.grammar || "", f = b.response_format, u = b.messages[b.messages.length - 1].content;
   const nota = (x) => fs.appendFileSync(D + "/visto", JSON.stringify({ x, slot: b.id_slot, u: typeof u === "string" ? u.slice(-160) : "foto", s: require("crypto").createHash("sha1").update(String(b.messages[0].content)).digest("hex") }) + "\\n"); nota("empieza");
   let fin = false; r.on("close", () => { if (!fin) nota("cortado"); }); await new Promise((k) => setTimeout(k, +fs.readFileSync(D + "/tarda", "utf8"))); if (r.destroyed) return; fin = true;
-  const di = fs.readFileSync(D + "/dice", "utf8") || (f ? (f.json_schema.name === "mirada" ? '{"se_ve":"Un perro café en un parque.","menores":false,"sexual":false}' : '{"nombre":"Ana","fecha":null}') : g.includes("Respuesta: ") ? "Pasos:\\n- 35 - 22 = 13\\n- 1000 / 13 = 76.9\\nRespuesta: 77 piezas." : g.includes("siento: ") ? "siento: calma\\n> aquí en la cafe\\n> ya casi salgo\\n> y tú qué onda?\\n" : g.includes('"queja"') ? "queja" : g ? "- Café Luna\\n- La Taza\\n- Grano Fino\\n" : "Mañana no abrimos. Gracias por entender.");
+  const di = fs.readFileSync(D + "/dice", "utf8") || (f ? (f.json_schema.name === "mirada" ? '{"se_ve":"Un perro café en un parque.","menores":false,"sexual":false}' : '{"nombre":"Ana","fecha":null}') : g.includes("Respuesta: ") ? "Pasos:\\n- 35 - 22 = 13\\n- 1000 / 13 = 76.9\\n- Respuesta: 77 piezas.\\nRespuesta: 77 piezas." : g.includes("siento: ") ? "siento: calma\\n> aquí en la cafe\\n> ya casi salgo\\n> y tú qué onda?\\n" : g.includes('"queja"') ? "queja" : g ? "- Café Luna\\n- La Taza\\n- Grano Fino" : "Mañana no abrimos. Gracias por entender.");
   r.end(JSON.stringify({ choices: [{ message: { content: di } }] }));
 }).listen(8099, "127.0.0.1");\n`, { mode: 0o755 });
 let s, registro = ""; const encender = async () => {
@@ -36,6 +36,7 @@ const falla = (p) => p.then(() => 200, (e) => (e instanceof FameError ? e.codigo
   let f = new Fame(codigo(a.llave)); const g = new Fame(codigo(poca.llave));
 
   const c = await f.comandos(); ok(c.puede.length === NOMBRES.length && c.comandos.texto.listo && !c.comandos.imagen.listo && !c.comandos.video.listo, "«comandos» dice qué puede hacer y qué falta instalar");
+  { const q = require("./comandos.cjs").sinFormulas, S = String.raw; ok(q(S`Son $400 + 1000 = 1400$ y $1400 / 13 \approx 107.6$. $108 \times 13 = 1404$.`) === "Son 400 + 1000 = 1400 y 1400 / 13 ≈ 107.6. 108 × 13 = 1404." && q(S`$\frac{1000}{4} = 250$ pesos`) === "1000/4 = 250 pesos" && ["Cuesta $35 y vendo a $50.", "Total: $20 + $15 = $35", "Son $1,000 al mes, o $12,000 al año", S`C:\Users\ana`].every((t) => q(t) === t), "las fórmulas quedan en texto normal y los precios no se tocan"); }
   ok((await f.texto("avisa que no abrimos")).texto.startsWith("Mañana no abrimos"), "texto");
   const r = await f.razonar("¿cuántos vendo?"); ok(r.pasos.length === 2 && r.respuesta === "77 piezas.", "razonar: pasos y respuesta aparte");
   const p = await f.pareja("hola, qué haces?", { nombre: "Leo" }); ok(p.burbujas.length === 3 && p.siente === "calma", "pareja: contesta el personaje");

@@ -30,6 +30,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     val chats = mutableStateMapOf<String, Chat>().apply { almacen.chats().forEach { put(it.id, it) } }
     private val servidor = Servidor(donde, { vida.conexion }, { c -> alcance.launch { if (vida.conexion != c) cambiar { it.copy(conexion = c) } } }, { vida.pase })
     val red = Red(servidor::red, alcance) { vida.perfil.nombre }
+    var llaves = Llaves(servidor::llaves, servidor::conexion)
     /** El servidor es privado y atiende a otro teléfono. Se arregla con la clave. */
     var ajeno by mutableStateOf(false); private set
 

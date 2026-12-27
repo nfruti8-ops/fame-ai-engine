@@ -83,6 +83,6 @@ if (typeof require === "function" && typeof module === "object" && require.main 
   if (que === "puente") { const p = +resto[0] || 8787; await puente(f, p); return console.log(`Listo en http://127.0.0.1:${p}/v1  (model: texto, razonar o pareja)`); }
   if (que === "voz") { const r = await f.voz(resto[0]); fs.writeFileSync(resto[1] || "voz.wav", aWav(Buffer.from(r.pcm, "base64"), r.hz)); return console.log("guardado"); }
   if (que === "ver") return console.log((await f.ver(fs.readFileSync(resto[0]).toString("base64"))).descripcion);
-  if (!["comandos", "texto", "razonar", "pareja", "corregir", "resumir", "ideas", "traducir"].includes(que)) throw new FameError(404, "Ese comando no se usa así. Mira docs/API.md.");
+  if (!["comandos", "texto", "razonar", "pareja", "corregir", "resumir", "ideas", "traducir"].includes(que)) throw new FameError(404, "Ese comando no se usa así. Mira docs/LLAVES.md.");
   console.log(JSON.stringify(await f[que](...resto), null, 2));
 })().catch((e) => { console.error(e.message); process.exit(1); });

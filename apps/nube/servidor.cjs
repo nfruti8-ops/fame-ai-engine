@@ -217,7 +217,7 @@ async function contestar(b, who, alBurbuja = null, señal = null) {
   }
   return salida(r);
 }
-const llaves = require("./llaves.cjs").crear(process.env.CASA, C.NOMBRES), propio = async (f) => { try { return await f(); } catch (e) { throw e.code >= 400 && e.code < 500 && !(e instanceof Bad) ? new Bad(e.code, e.message) : e; } };
+const llaves = require("./llaves.cjs").crear(process.env.CASA, C.NOMBRES, Date.now, C.NOMBRES.filter((n) => C.COMANDOS[n].falta)), propio = async (f) => { try { return await f(); } catch (e) { throw e.code >= 400 && e.code < 500 && !(e instanceof Bad) ? new Bad(e.code, e.message) : e; } };
 /** Lo que pide otra app. No recibe ni busca nada del dueño: solo ve lo que viene en la petición. Nunca abre el modo íntimo, aunque mande la clave. */
 const POR_LLAVE = {
   pareja: async (b, k, conModelo) => {
@@ -270,7 +270,7 @@ const routes = {
   "/v1/api": async (b, who, alBurbuja, señal) => propio(async () => {
     const k = llaves.de(b.llave), c = str(b.comando ?? "", 30); if (c === "comandos") return { nombre: k.nombre, puede: k.puede, tope: k.tope, comandos: Object.fromEntries(C.NOMBRES.map((n) => [n, { que: C.COMANDOS[n].que, listo: !C.COMANDOS[n].falta, ejemplo: C.COMANDOS[n].ejemplo }])) };
     if (!Object.hasOwn(C.COMANDOS, c)) throw new Bad(404, "Ese comando no existe. Pide «comandos» para ver la lista."); llaves.permiso(k, c); if (C.COMANDOS[c].falta) throw new Bad(501, C.COMANDOS[c].falta);
-    if (state.phase !== "listo") throw new Bad(503, "encendiendo");
+    if (state.phase !== "listo") throw new Bad(503, "La IA está encendiendo. Intenta en unos minutos.");
     const t = Date.now(), conModelo = (job) => fair("llave:" + k.id, () => prestado((s) => { if (!llaves.sigue(k)) throw new Bad(401, "Esa llave no existe o ya se borró."); return job((body, alTexto) => llm({ ...body, id_slot: 1 }, alTexto, 180000, s), s); }, señal));
     const r = POR_LLAVE[c] ? await POR_LLAVE[c](b, k, conModelo, señal) : await conModelo((llm) => C.hacer(c, b, { llm, M }));
     llaves.anotar(k); console.log("llave:", c, "en", ((Date.now() - t) / 1000).toFixed(1), "s"); return r; // ni quién ni qué pidió

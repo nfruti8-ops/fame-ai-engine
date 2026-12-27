@@ -1,7 +1,7 @@
 // Junta el cifrado y el cliente en un solo archivo.   node apps/nube/cliente/construir.cjs   (con --revisa solo comprueba que esté al día)
 "use strict";
 const fs = require("fs"), path = require("path"), W = path.join(__dirname, "../../android-prueba/www"), lee = (f) => fs.readFileSync(f, "utf8").trim();
-const t = `// FAME para otras apps. Generado por apps/nube/cliente/construir.cjs: no se edita a mano. Cómo se usa: docs/API.md
+const t = `// FAME para otras apps. Generado por apps/nube/cliente/construir.cjs: no se edita a mano. Cómo se usa: docs/LLAVES.md
 // Funciona en Node 20 o más reciente, sin instalar nada. No lleva llaves ni direcciones: todo viene en tu código de conexión.
 // En una página web el código quedaría a la vista de cualquiera: úsalo desde un servidor.
 ${lee(W + "/pq.js")}

@@ -38,7 +38,7 @@ La clave no está en el código: `acceso.json` guarda solo su huella (scrypt). P
 
 **Se recupera solo** si el modelo se cierra, deja de dar señales o no entrega tres respuestas seguidas. No puede evitar que el equipo donde vive se apague.
 
-Pruebas: `node prueba_privado.cjs`, `node prueba_platica.cjs` y `node prueba_red.cjs` (solas); batería de plática en `../../evaluations/platica`; con el servidor encendido con `ABIERTO=1`, `node prueba_api.cjs URL`, `node prueba_red_servidor.cjs URL rutas|charla|privado` y `node ../android-prueba/pruebas/interfaz.cjs URL apk|web carpeta`.
+Pruebas: `node prueba_privado.cjs`, `node prueba_llaves.cjs`, `node prueba_platica.cjs` y `node prueba_red.cjs` (solas); batería de plática en `../../evaluations/platica`; con el servidor encendido con `ABIERTO=1`, `node prueba_api.cjs URL`, `node prueba_red_servidor.cjs URL rutas|charla|privado` y `node ../android-prueba/pruebas/interfaz.cjs URL apk|web carpeta`.
 
 `../android-prueba/www/pq.js` se genera así:
 

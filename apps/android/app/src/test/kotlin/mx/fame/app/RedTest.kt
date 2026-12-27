@@ -38,6 +38,13 @@ class RedTest {
         assertTrue(pedidas.all { it.second["nombre"] != null && it.second["pase"] == null }) // el pase lo pone Servidor, no la red
     }
 
+    /** El valor esperado lo hizo el cliente de las otras apps (apps/nube/cliente): los dos lados tienen que entenderse. */
+    @Test fun codigoDeUnaLlave() = runBlocking {
+        val pedidas = mutableListOf<JsonObject>(); val x = Llaves({ pedidas += it; Motor.JSON.parseToJsonElement("""{"llave":"fame_${"A".repeat(43)}","id":"a","nombre":"n","puede":["texto"],"tope":50}""").jsonObject }) { Conexion(2, "http://127.0.0.1:8085", "AAEC", "AwQF") }
+        assertEquals("fame1_eyJ1IjoiaHR0cDovLzEyNy4wLjAuMTo4MDg1IiwibCI6ImZhbWVfQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQSIsImgiOiIxN2U4OGRiMTg3YWZkNjJjMTZlNWRlYmYzZTY1MjdjZDAwNmJjMDEyYmM5MGI1MWE4MTBjZDgwYzJkNTExZjQzIn0", x.crear("  Mi tienda ", listOf("texto"), 50))
+        assertEquals("""{"accion":"crear","nombre":"Mi tienda","puede":["texto"],"tope":50}""", pedidas.single().toString()); assertTrue("fame_A" !in Llaves.INSTRUCCIONES && Llaves.CLIENTE in Llaves.INSTRUCCIONES)
+    }
+
     @Test fun `lo que me toca llega una sola vez y con nombre`() = con { f ->
         val l = Motor.JSON.decodeFromJsonElement(Novedades.serializer(), muestra("novedades")).avisos; assertTrue(l.isNotEmpty())
         assertEquals(l.size, f.recibir(l).size); assertEquals(0, f.recibir(l).size); assertEquals(l.size, f.vida.avisos.count { it.tipo == "red" })
