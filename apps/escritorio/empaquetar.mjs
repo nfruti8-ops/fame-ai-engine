@@ -1,0 +1,9 @@
+// Convierte Electron para Windows en ORIGEN.exe: nombre, icono, versión y seguros. Lo llama empaquetar.sh.   node empaquetar.mjs <carpeta de herramientas> <carpeta del programa> <icono.ico> <versión>
+import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module"; import { pathToFileURL } from "node:url";
+const [herr, dir, ico, version] = process.argv.slice(2), trae = (n) => import(pathToFileURL(createRequire(path.join(herr, "x.js")).resolve(n))), exe = path.join(dir, "ORIGEN.exe");
+const R = await trae("resedit"), pe = R.NtExecutable.from(fs.readFileSync(exe)), res = R.NtExecutableResource.from(pe), numero = [...version.split(".").map(Number), 0, 0, 0].slice(0, 4);
+for (const g of R.Resource.IconGroupEntry.fromEntries(res.entries)) R.Resource.IconGroupEntry.replaceIconsForResource(res.entries, g.id, g.lang, R.Data.IconFile.from(fs.readFileSync(ico)).icons.map((i) => i.data));
+const v = R.Resource.VersionInfo.fromEntries(res.entries)[0], lang = v.getAllLanguagesForStringValues()[0]; v.setFileVersion(...numero); v.setProductVersion(...numero);
+v.setStringValues(lang, { FileDescription: "ORIGEN", ProductName: "ORIGEN", InternalName: "ORIGEN", OriginalFilename: "ORIGEN.exe", CompanyName: "", LegalCopyright: "", FileVersion: version, ProductVersion: version }); v.outputToResourceEntries(res.entries); res.outputResource(pe); fs.writeFileSync(exe, Buffer.from(pe.generate()));
+// Sin esto, cualquier programa podría usar ORIGEN.exe para correr código suyo con nuestros permisos.
+const F = await trae("@electron/fuses"); await F.flipFuses(exe, { version: F.FuseVersion.V1, [F.FuseV1Options.RunAsNode]: false, [F.FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false, [F.FuseV1Options.EnableNodeCliInspectArguments]: false, [F.FuseV1Options.EnableCookieEncryption]: true });

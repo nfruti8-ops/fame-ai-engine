@@ -1,0 +1,10 @@
+{
+    "name": "origen",
+    "productName": "ORIGEN",
+    "version": "0.1.0",
+    "description": "Asistente de trabajo que usa tu propio servidor",
+    "main": "main.cjs",
+    "conexion": "https://raw.githubusercontent.com/nfruti8-ops/fame-ai-engine/conexion/conexion.json",
+    "private": true,
+    "license": "UNLICENSED"
+}
