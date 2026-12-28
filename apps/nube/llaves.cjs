@@ -2,6 +2,8 @@
 // La llave completa se muestra una sola vez; aquí queda su huella, qué puede hacer y cuántas veces se usó. Nunca lo que pidió.
 "use strict";
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
+/** La de una laptop usa el agente, la voz y la cámara, y nada más: no entra por /v1/api. Cuenta cada paso, por eso su límite es otro. */
+const LAPTOP = "laptop", TOPE_LAPTOP = 3000;
 const TOPES = [50, 200, 1000], CUANTAS = 10, LLAVE = /^fame_[A-Za-z0-9_-]{43}$/;
 const huella = (l) => crypto.createHash("sha256").update(l).digest("hex"), dia = (t) => new Date(t).toISOString().slice(0, 10);
 class Mal extends Error { constructor(code, text) { super(text); this.code = code; } }
@@ -17,8 +19,9 @@ function crear(casa, posibles, ahora = Date.now, faltan = []) {
     nueva({ nombre, puede, tope }) {
       nombre = typeof nombre === "string" ? nombre.replace(/\s+/g, " ").trim() : "";
       if (!nombre || nombre.length > 40) throw new Mal(400, "Ponle un nombre de hasta 40 letras.");
-      if (!Array.isArray(puede) || !puede.length || puede.length > posibles.length || !puede.every((c) => posibles.includes(c))) throw new Mal(400, "Elige qué puede hacer.");
-      if (!TOPES.includes(tope)) throw new Mal(400, "Elige un límite al día.");
+      const laptop = Array.isArray(puede) && puede.length === 1 && puede[0] === LAPTOP; if (laptop) tope = TOPE_LAPTOP;
+      if (!laptop) if (!Array.isArray(puede) || !puede.length || puede.length > posibles.length || !puede.every((c) => posibles.includes(c))) throw new Mal(400, "Elige qué puede hacer.");
+      if (!laptop && !TOPES.includes(tope)) throw new Mal(400, "Elige un límite al día.");
       if (l.length >= CUANTAS) throw new Mal(409, `Ya tienes ${CUANTAS} llaves. Borra una para crear otra.`);
       const llave = "fame_" + crypto.randomBytes(32).toString("base64url"), k = { id: crypto.randomBytes(6).toString("hex"), h: huella(llave), nombre, puede: [...new Set(puede)], tope, creada: ahora(), ultima: 0, usos: 0, dia: "", hoy: 0 };
       l.push(k); guardar(); return { llave, ...publico(k) };
@@ -30,12 +33,12 @@ function crear(casa, posibles, ahora = Date.now, faltan = []) {
       if (!k) throw new Mal(401, "Esa llave no existe o ya se borró."); return k;
     },
     /** Antes de usar el modelo: ¿puede hacer esto y le queda para hoy? */
-    permiso(k, comando) {
+    permiso(k, comando, gasta = true) {
       if (!k.puede.includes(comando)) throw new Mal(403, `Esta llave no tiene permiso para «${comando}».`);
-      if (hoy(k) >= k.tope) throw new Mal(429, `Esta llave llegó a su límite de ${k.tope} al día.`);
+      if (gasta && hoy(k) >= k.tope) throw new Mal(429, `Esta llave llegó a su límite de ${k.tope} al día.`);
     },
     sigue: (k) => l.includes(k),
     anotar(k) { k.hoy = hoy(k) + 1; k.dia = dia(ahora()); k.usos++; k.ultima = ahora(); guardar(); },
   };
 }
-module.exports = { crear, TOPES, CUANTAS };
+module.exports = { crear, TOPES, CUANTAS, LAPTOP, TOPE_LAPTOP };

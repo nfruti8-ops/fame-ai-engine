@@ -11,13 +11,13 @@ const HERRAMIENTAS = {
   leer_pagina: { que: "abre resultados por su número, hasta 3 de una vez («1, 2»), o una dirección que escribió la persona, y trae lo que dicen", con: { cual: 300 } },
   cambio: { que: "a cuánto está hoy una moneda; usa claves como USD, MXN o EUR", con: { de: { clave: 3 }, a: { clave: 3 } } },
   calcular: { que: "hace cuentas exactas con + - * / ^ ( ) y %; varias de una vez van separadas con ;", con: { cuenta: 300 } },
-  plan: { que: "apunta los pasos de un trabajo largo, de 2 a 6, antes de empezar", con: { pasos: [6, 90] } },
+  plan: { que: "apunta los pasos de un trabajo que pide varias herramientas, de 2 a 6, antes de empezar", con: { pasos: [6, 90] } },
   tareas: { que: "trae su lista de tareas con su número", con: {} },
   tarea_nueva: { que: "apunta una tarea; «para» es cuándo, o vacío; «de» es el número de la tarea grande de la que es parte, o vacío", con: { titulo: 120, para: { texto: 40, libre: true }, prioridad: ["alta", "normal", "baja"], de: { num: 4, libre: true } } },
   tarea_cambia: { que: "cambia una tarea por su número; si dice que ya la hizo, es hecha", con: { numero: { num: 4 }, estado: ["pendiente", "en curso", "hecha", "borrar"] } },
   recordatorio: { que: "su teléfono le avisa a esa hora", con: { que: 120, cuando: 60 } },
   recordar: { que: "guarda un dato de su trabajo para siempre", con: { dato: 200 } },
-  decidir: { que: "guarda una decisión y su razón", con: { decision: 200, razon: { texto: 200, libre: true } } },
+  decidir: { que: "guarda algo que la persona ya decidió, con su razón", con: { decision: 200, razon: { texto: 200, libre: true } } },
   buscar_memoria: { que: "busca en pláticas, datos, decisiones y tareas de antes", con: { que: 120 } },
   archivos: { que: "dice qué archivos hay", con: {} },
   leer_archivo: { que: "trae lo que dice un archivo; «desde» es la letra donde empieza, normalmente 0", con: { nombre: 80, desde: { num: 6 } } },
@@ -32,13 +32,14 @@ const nombres = (l) => (Array.isArray(l) ? [...new Set(l)].filter((x) => typeof 
 // ---- lo que puede escribir
 const crudo = (t) => JSON.stringify(t); // un texto fijo de la gramática
 const esLista = (v) => Array.isArray(v) && typeof v[0] === "number", esOpcion = (v) => Array.isArray(v) && typeof v[0] === "string";
-function gramatica(lista) {
+const RARAS = "\\u0370-\\u1FFF\\u2100-\\uFFFF\\U00010000-\\U0010FFFF"; // otros alfabetos y dibujos: a veces se le escapa una letra coreana a media frase
+function gramatica(lista, frase = 150) {
   const reglas = new Map(), regla = (n, r) => { reglas.set(n, r); return n; }, comillas = (r) => `"\\"" ${r} "\\""`;
   const texto = (n, libre) => regla((libre ? "v" : "t") + n, comillas(`letra{${libre ? 0 : 1},${n}}`));
   const dato = (v) => (esOpcion(v) ? "(" + v.map((x) => crudo(JSON.stringify(x))).join(" | ") + ")" : esLista(v) ? `"[" ${texto(v[1])} (", " ${texto(v[1])}){1,${v[0] - 1}} "]"` : typeof v === "number" ? texto(v)
     : v.num ? regla((v.libre ? "vn" : "n") + v.num, comillas(`[0-9]{${v.libre ? 0 : 1},${v.num}}`)) : v.clave ? regla("c" + v.clave, comillas(`[A-Z]{${v.clave}}`)) : texto(v.texto, v.libre));
   const usa = lista.map((n) => { const h = HERRAMIENTAS[n]; return `${crudo(n + " {")} ${Object.entries(h.con).map(([k, v], i) => `${crudo((i ? ", " : "") + `"${k}": `)} ${dato(v)}`).join(" ")} "}"${h.cuerpo ? ' "\\n```\\n" libre' : ""}`; });
-  return `root ::= "PIENSA" (" " [1-6])? ": " [^\\n0-9 ] [^\\n]{2,149} "\\n" (${lista.length ? '"USA: " usa | ' : ""}"CONTESTA:\\n" libre)\n`
+  return `root ::= "PIENSA" (" " [1-6])? ": " [^\\n0-9 ${RARAS}] [^\\n${RARAS}]{2,${frase - 1}} "\\n" (${lista.length ? '"USA: " usa | ' : ""}"CONTESTA:\\n" libre)\n`
     + (lista.length ? `usa ::= ${usa.join(" | ")}\n` : "") + "libre ::= [^\\x00]+\n"
     + [...reglas].map(([n, r]) => `${n} ::= ${r}\n`).join("") + (reglas.size ? 'letra ::= [^"\\\\\\x7F\\x00-\\x1F] | "\\\\" ["\\\\/nt]\n' : "");
 }
@@ -73,7 +74,7 @@ Cómo trabajas:
 ${[
   lista.includes("buscar") && "- Busca lo que cambia (precios, noticias, horarios, leyes, lugares) y lo que no recuerdas con seguridad. Los resúmenes engañan: antes de afirmar un dato abre la mejor página, y si comparas, la de cada uno. En la respuesta pon el número de donde salió cada dato, así: [2].",
   lista.includes("calcular") && "- Las cuentas que importan van con calcular, no de memoria.",
-  lista.includes("plan") && "- Si el trabajo pide tres cosas o más, primero haz el plan y luego escribe PIENSA con el número del paso en que vas, así: «PIENSA 2: …». Si es corto, no hagas plan.",
+  lista.includes("plan") && "- Si vas a necesitar tres herramientas o más, primero haz el plan y luego escribe PIENSA con el número del paso en que vas, así: «PIENSA 2: …». Escribir un texto, dar un consejo o preguntarle algo no lleva plan: contesta.",
   lista.includes("guardar_archivo") && "- Guarda un archivo solo si te lo pide o si el resultado es para usarse después. Al terminar di cómo se llama.",
   lista.includes("correr_js") && "- Un programa no está terminado hasta que lo corres y sale lo que debe.",
   lista.includes("recordar") && "- Si te cuenta algo de su trabajo que servirá otro día, guárdalo con recordar sin que te lo pida; lo de un momento no.",
