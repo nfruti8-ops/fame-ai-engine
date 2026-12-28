@@ -23,10 +23,12 @@ class App : Application() {
             f.vida.entrante?.let { if (it.vence <= System.currentTimeMillis()) f.resolver(it.token, false) }
             f.alAbrir = { Notis.quitar(this, it) }
             f.agente.alTerminar = { id, t -> if (enPantalla == null) Notis.agente(this, f, id, t) }
+            f.agente.alPreguntar = { id, p -> if (enPantalla == null) Notis.agente(this, f, id, "Necesito tu permiso para seguir: ${mx.fame.app.pantallas.quiere(p)}") }
             f.alProgramar = { Despertador.poner(this, f) }
             f.hacerseViral()
             f.ojos = { n -> kotlinx.coroutines.withContext(Dispatchers.IO) { mx.fame.app.diseno.Fotos.paraVer(f.almacen.fotos, n) } }
             f.oido = mx.fame.app.lia.OidoDelTelefono(this)
+            f.correr = { mx.fame.app.lia.Programas(this).correr(it) }
         }
     }
 
@@ -36,5 +38,5 @@ class App : Application() {
     suspend fun verRed() { if (fame.vida.adulto && !fame.soloLia) fame.red.intenta { novedades(fame.vida.redVisto) }?.let { n -> val l = fame.recibir(n.avisos); if (enPantalla == null) Notis.red(this, fame, l) } }
 
     /** Lo que llegó a su hora se publica; si nadie está viendo la app, se avisa. */
-    fun publicar() { fame.publicarDebidas().forEach { if (enPantalla == null) Notis.publicacion(this, fame, it) }; fame.recordatoriosDebidos().forEach { Notis.recordatorio(this, it) }; fame.citasDebidas() }
+    fun publicar() { fame.publicarDebidas().forEach { if (enPantalla == null) Notis.publicacion(this, fame, it) }; fame.recordatoriosDebidos().forEach { Notis.recordatorio(this, it) }; fame.agente.avisosDebidos().forEach { Notis.recordatorio(this, it) }; fame.citasDebidas() }
 }

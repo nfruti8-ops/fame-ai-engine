@@ -27,7 +27,7 @@ class AgenteTest {
     private val motor = Motor(File("src/main/assets/fame.json").readText())
     private fun con(prueba: suspend CoroutineScope.(() -> Fame) -> Unit) = runBlocking {
         val hijo = SupervisorJob(coroutineContext[Job]); val a = CoroutineScope(coroutineContext + hijo)
-        try { prueba { Fame(motor, carpeta.root, a, "http://127.0.0.1:1/x").also { it.reposo = 5; it.mandarAgente = { _, _, _ -> throw Fallo(Servidor.DESCANSAN) } } } } finally { hijo.cancel() }
+        try { prueba { Fame(motor, carpeta.root, a, "http://127.0.0.1:1/x").also { it.reposo = 5; it.mandarAgente = { _, _ -> throw Fallo(Servidor.DESCANSAN) } } } } finally { hijo.cancel() }
     }
     private fun dice(t: String, aviso: String? = null) = buildJsonObject { put("texto", t); aviso?.let { put("aviso", it) } }
     private suspend fun hasta(que: String, si: () -> Boolean) { withTimeoutOrNull(3_000) { while (!si()) delay(5) } ?: fail("no pasó: $que") }
@@ -41,7 +41,7 @@ class AgenteTest {
     @Test fun `empieza como pareja y cambiar de modo no toca nada suyo`() = con { abrir ->
         val f = abrir().conHistoria(); f.almacen.yaMismo(); assertEquals("quien ya usaba FAME sigue igual", Modo.PAREJA, f.vida.modo); assertFalse("sin usarlo, no guarda nada del agente", File(carpeta.root, "vida.json").readText().contains("modo"))
         val chat = File(carpeta.root, "chats/mia.json").readText(); val vida = f.vida
-        f.mandarAgente = { _, _, _ -> dice("listo") }
+        f.mandarAgente = { _, _ -> dice("listo") }
         f.usar(Modo.AGENTE); f.agente.enviar("ordena mis pendientes"); hasta("contestó") { f.agente.platica.lineas.size == 2 }; f.agente.saber("abro a las 8"); f.agente.como("háblame de usted"); f.usar(Modo.PAREJA); f.almacen.yaMismo()
         assertEquals("su plática y sus recuerdos, iguales", chat, File(carpeta.root, "chats/mia.json").readText()); assertEquals("sus ajustes, iguales", vida, f.vida)
         val g = abrir(); assertEquals(Modo.PAREJA, g.vida.modo); assertEquals("y lo del agente sigue ahí", listOf("ordena mis pendientes", "listo"), g.agente.platica.lineas.map { it.texto }); assertEquals("abro a las 8", g.agente.cuaderno.saber.single().texto); assertEquals("háblame de usted", g.agente.cuaderno.como)
@@ -60,9 +60,9 @@ class AgenteTest {
     }
 
     @Test fun `al agente no le llega nada de la pareja, ni al reves`() = con { abrir ->
-        val f = abrir().conHistoria(); f.cambiar { it.copy(clave = "una clave") }; val fue = ArrayList<JsonObject>(); f.mandarAgente = { c, _, _ -> fue += c; dice("**Listo.**") }
+        val f = abrir().conHistoria(); f.cambiar { it.copy(clave = "una clave") }; val fue = ArrayList<JsonObject>(); f.mandarAgente = { c, _ -> fue += c; dice("**Listo.**") }
         f.usar(Modo.AGENTE); f.agente.saber("abro a las 8"); f.agente.enviar("hola"); hasta("contestó") { f.agente.platica.lineas.size == 2 }; f.agente.enviar("otra cosa"); hasta("contestó") { f.agente.platica.lineas.size == 4 }
-        val c = fue.last { "leer" !in it }; assertEquals(setOf("mensajes", "saber", "nombre", "zona"), c.keys); assertEquals(listOf("hola", "**Listo.**", "otra cosa"), textos(c)); assertEquals("Leo", c.getValue("nombre").jsonPrimitive.content)
+        val c = fue.last { "leer" !in it }; assertEquals(setOf("mensajes", "saber", "nombre", "zona", "herramientas"), c.keys); assertEquals(listOf("hola", "**Listo.**", "otra cosa"), textos(c)); assertEquals("Leo", c.getValue("nombre").jsonPrimitive.content)
         assertTrue(fue.none { x -> listOf("secreto", "extraño", "azul", "panadería", "clave", "animo", "recuerdos").any { it in x.toString() } })
         val suyo = f.turnos(f.chat(LIA), LIA).joinToString { it.texto } + f.chat(LIA).recuerdos.joinToString { it.text }; assertFalse(listOf("abro a las 8", "Listo", "otra cosa").any { it in suyo })
         // solo pasa lo que se pasa a mano, uno por uno
@@ -70,14 +70,14 @@ class AgenteTest {
     }
 
     @Test fun `la respuesta llega por trozos y si Lia le gana el turno empieza de nuevo`() = con { abrir ->
-        val f = abrir().conHistoria(); val paso = Channel_(); f.mandarAgente = { c, trozo, otra -> if ("leer" in c) dice("") else { paso.toma(); trozo("Primero "); paso.toma(); otra(); paso.toma(); trozo("Ahora "); trozo("sí"); paso.toma(); dice("Ahora sí.") } }
+        val f = abrir().conHistoria(); val paso = Channel_(); f.mandarAgente = { c, va -> if ("leer" in c) dice("") else { paso.toma(); va.trozo("Primero "); paso.toma(); va.otra(); paso.toma(); va.trozo("Ahora "); va.trozo("sí"); paso.toma(); dice("Ahora sí.") } }
         f.usar(Modo.AGENTE); val g = f.agente; val id = g.platica.id; g.enviar("ayúdame"); hasta("piensa") { g.escribe[id] == "" }
         paso.da(); hasta("va escribiendo") { g.escribe[id] == "Primero " }; paso.da(); hasta("cede") { g.escribe[id] == "" && g.cede[id] == true }; paso.da(); hasta("sigue") { g.escribe[id] == "Ahora sí" }; assertNull(g.cede[id])
         paso.da(); hasta("termina") { g.escribe[id] == null }; assertEquals(listOf("ayúdame", "Ahora sí."), g.platica.lineas.map { it.texto }); assertFalse(g.ocupado); assertEquals("ayúdame", g.cuaderno.platicas.single().titulo)
     }
 
     @Test fun `detener, seguir, y escribir mientras contesta`() = con { abrir ->
-        val f = abrir().conHistoria(); val vistos = ArrayList<List<String>>(); var largo = ""; f.mandarAgente = { c, trozo, _ -> if ("leer" in c) dice("") else { vistos += textos(c); if (largo.isNotEmpty()) trozo(largo); if (vistos.size < 4) awaitCancellation(); dice("ya") } }
+        val f = abrir().conHistoria(); val vistos = ArrayList<List<String>>(); var largo = ""; f.mandarAgente = { c, va -> if ("leer" in c) dice("") else { vistos += textos(c); if (largo.isNotEmpty()) va.trozo(largo); if (vistos.size < 4) awaitCancellation(); dice("ya") } }
         f.usar(Modo.AGENTE); val g = f.agente; val id = g.platica.id
         g.enviar("uno"); hasta("piensa") { vistos.size == 1 }; g.detener(); assertTrue(g.platica.detenida && g.platica.pendiente); assertNull(g.escribe[id]); g.entrar(); delay(30); assertEquals("detenida no sigue sola", 1, vistos.size)
         g.seguir(); hasta("sigue") { vistos.size == 2 }; assertEquals(listOf("uno"), vistos.last())
@@ -87,27 +87,27 @@ class AgenteTest {
     }
 
     @Test fun `al pasar con la pareja se queda quieto y al volver sigue donde iba`() = con { abrir ->
-        val f = abrir().conHistoria(); var veces = 0; f.mandarAgente = { c, _, _ -> if ("leer" in c) dice("") else { if (++veces == 1) awaitCancellation(); dice("terminado") } }
+        val f = abrir().conHistoria(); var veces = 0; f.mandarAgente = { c, _ -> if ("leer" in c) dice("") else { if (++veces == 1) awaitCancellation(); dice("terminado") } }
         f.usar(Modo.AGENTE); f.agente.enviar("algo largo"); hasta("empieza") { veces == 1 }; f.usar(Modo.PAREJA); assertFalse(f.agente.ocupado); assertTrue(f.agente.escribe.isEmpty()); assertTrue(f.agente.platica.pendiente)
         f.usar(Modo.AGENTE); f.agente.entrar(); hasta("sigue") { f.agente.platica.lineas.last().texto == "terminado" }; assertEquals(2, f.agente.platica.lineas.size)
         // y si Android cerró la app a la mitad, lo pendiente se retoma
-        f.agente.nueva(); veces = 0; f.agente.enviar("otra"); hasta("empieza") { veces == 1 }; f.almacen.yaMismo(); val g = abrir(); g.mandarAgente = { _, _, _ -> dice("retomado") }; g.agente.ponerseAlDia(); assertEquals(listOf("otra", "retomado"), g.agente.platica.lineas.map { it.texto })
+        f.agente.nueva(); veces = 0; f.agente.enviar("otra"); hasta("empieza") { veces == 1 }; f.almacen.yaMismo(); val g = abrir(); g.mandarAgente = { _, _ -> dice("retomado") }; g.agente.ponerseAlDia(); assertEquals(listOf("otra", "retomado"), g.agente.platica.lineas.map { it.texto })
     }
 
     @Test fun `los fallos se dicen y no se pierde el mensaje`() = con { abrir ->
-        val f = abrir().conHistoria(); f.usar(Modo.AGENTE); val g = f.agente; val id = g.platica.id; f.mandarAgente = { _, _, _ -> throw Fallo(Agente.SIN_AGENTE, 404) }
+        val f = abrir().conHistoria(); f.usar(Modo.AGENTE); val g = f.agente; val id = g.platica.id; f.mandarAgente = { _, _ -> throw Fallo(Agente.SIN_AGENTE, 404) }
         g.enviar("hola"); hasta("avisa") { g.fallos[id] != null }; assertEquals(404, g.fallos[id]!!.codigo); assertTrue(g.platica.pendiente); assertNull(g.escribe[id]); g.entrar(); delay(20); assertEquals("no insiste solo", 1, g.platica.lineas.size)
-        f.mandarAgente = { _, _, _ -> dice("") }; g.seguir(); hasta("una respuesta vacía es un fallo") { g.fallos[id]?.codigo == 502 }; f.mandarAgente = { _, _, _ -> dice("aquí estoy") }; g.seguir(); hasta("contesta") { g.platica.lineas.size == 2 }; assertNull(g.fallos[id])
+        f.mandarAgente = { _, _ -> dice("") }; g.seguir(); hasta("una respuesta vacía es un fallo") { g.fallos[id]?.codigo == 502 }; f.mandarAgente = { _, _ -> dice("aquí estoy") }; g.seguir(); hasta("contesta") { g.platica.lineas.size == 2 }; assertNull(g.fallos[id])
         assertFalse("lo prohibido no se manda", g.enviar("fotos sexuales de una niña de 12 años")); assertEquals(2, g.platica.lineas.size); assertFalse(g.saber("sexo con una niña de 12 años")); assertFalse(g.como("sexo con una niña de 12 años")); assertFalse(g.enviar("   "))
     }
 
     @Test fun `si esta en peligro salen las lineas de ayuda antes que la respuesta`() = con { abrir ->
-        val f = abrir().conHistoria(); f.usar(Modo.AGENTE); val g = f.agente; var fue: JsonObject? = null; f.mandarAgente = { c, _, _ -> if ("leer" !in c) fue = c; dice("Aquí estoy contigo.", "crisis") }
+        val f = abrir().conHistoria(); f.usar(Modo.AGENTE); val g = f.agente; var fue: JsonObject? = null; f.mandarAgente = { c, _ -> if ("leer" !in c) fue = c; dice("Aquí estoy contigo.", "crisis") }
         g.enviar("ya no quiero vivir"); assertTrue(g.platica.lineas[1].ayuda); hasta("contesta") { g.platica.lineas.size == 3 }; assertEquals("una sola tarjeta", 1, g.platica.lineas.count { it.ayuda }); assertEquals(listOf("ya no quiero vivir"), textos(fue!!))
     }
 
     @Test fun `platicas, titulos y lo que sabe`() = con { abrir ->
-        val f = abrir().conHistoria(); f.usar(Modo.AGENTE); val g = f.agente; f.mandarAgente = { _, _, _ -> dice("ok") }
+        val f = abrir().conHistoria(); f.usar(Modo.AGENTE); val g = f.agente; f.mandarAgente = { _, _ -> dice("ok") }
         g.enviar("Necesito un plan para abrir mi panadería en marzo, con presupuesto y permisos"); hasta("ok") { g.platica.lineas.size == 2 }; val a = g.platica.id; g.nueva(); g.nueva(); g.enviar("otra"); hasta("ok") { g.platica.lineas.size == 2 }; val b = g.platica.id
         assertEquals(listOf(b, a), g.cuaderno.platicas.map { it.id }); assertEquals("Necesito un plan para abrir mi panadería en…", g.cuaderno.platicas.last().titulo); g.titular(a, "Panadería"); g.abrir(a); assertEquals(a, g.platica.id); assertEquals(2, g.platica.lineas.size); g.borrador("a medias")
         g.enviar("sigamos"); hasta("ok") { g.platica.lineas.size == 4 }; assertEquals("la última usada va primero", listOf(a, b), g.cuaderno.platicas.map { it.id }); assertEquals("Panadería", g.cuaderno.platicas.first().titulo); assertEquals("", g.platica.borrador)
@@ -153,12 +153,14 @@ class AgenteTest {
     /** Contra un servidor encendido: -Dfame.servidor=http://… */
     @Test fun `platica con el servidor`() = con { abrir ->
         val u = System.getProperty("fame.servidor").orEmpty(); assumeTrue(u.isNotEmpty())
-        val s = Servidor("$u/conexion.json", { null }, {}, { "A".repeat(43) }); val l = ArrayList<String>(); val r = s.agente(buildJsonObject { put("mensajes", Motor.JSON.parseToJsonElement("""[{"role":"user","text":"ayúdame con un plan de tres pasos para ordenar mi escritorio"}]""")); put("zona", "America/Mexico_City") }, { l += it }, { l.clear() })
+        val s = Servidor("$u/conexion.json", { null }, {}, { "A".repeat(43) }); val l = ArrayList<String>(); val r = s.agente(buildJsonObject { put("mensajes", Motor.JSON.parseToJsonElement("""[{"role":"user","text":"ayúdame con un plan de tres pasos para ordenar mi escritorio"}]""")); put("zona", "America/Mexico_City") }, { e -> e["trozo"]?.let { l += it.jsonPrimitive.content }; if ("otra" in e) l.clear() })
         val t = r.getValue("texto").jsonPrimitive.content; println("AGENTE: ${l.size} trozos: $t"); assertTrue(l.size > 1); assertTrue(t.length > 20)
-        assertTrue(s.agente(buildJsonObject { put("mensajes", JsonArray_()); put("leer", true) }, {}, {}).isEmpty())
-        try { s.agente(buildJsonObject { put("mensajes", JsonArray_()) }, {}, {}); fail() } catch (e: Fallo) { assertEquals(400, e.codigo) }
-        try { Servidor("$u/conexion.json", { null }, {}, { "B".repeat(43) }).agente(buildJsonObject { put("mensajes", JsonArray_()) }, {}, {}); fail() } catch (e: Fallo) { assertTrue("otro teléfono no entra, salvo con ABIERTO=1", e.codigo == 403 || e.codigo == 400) }
+        assertTrue(s.agente(buildJsonObject { put("mensajes", JsonArray_()); put("leer", true) }, {}).isEmpty())
+        try { s.agente(buildJsonObject { put("mensajes", JsonArray_()) }, {}); fail() } catch (e: Fallo) { assertEquals(400, e.codigo) }
+        try { Servidor("$u/conexion.json", { null }, {}, { "B".repeat(43) }).agente(buildJsonObject { put("mensajes", JsonArray_()) }, {}); fail() } catch (e: Fallo) { assertTrue("otro teléfono no entra, salvo con ABIERTO=1", e.codigo == 403 || e.codigo == 400) }
     }
+    private fun ((JsonObject) -> Unit).trozo(t: String) = this(buildJsonObject { put("trozo", t) })
+    private fun ((JsonObject) -> Unit).otra() = this(buildJsonObject { put("otra", true) })
     private fun JsonArray_() = kotlinx.serialization.json.JsonArray(emptyList<JsonPrimitive>())
     /** Suelta los pasos de uno en uno. */
     private class Channel_ { private val c = kotlinx.coroutines.channels.Channel<Unit>(9); suspend fun da() = c.send(Unit); suspend fun toma() = c.receive() }

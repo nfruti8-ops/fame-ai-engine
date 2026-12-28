@@ -97,7 +97,7 @@ object Notis {
         runCatching { nm(c).notify("llamada", 1, b.build()) }
     }
 
-    fun recordatorio(c: Context, r: mx.fame.app.lia.Recordatorio) = nm(c).notify("recordatorio", r.id.hashCode(), Notification.Builder(c, "recordatorios").setSmallIcon(R.drawable.icono_frente).setContentTitle("Recordatorio").setContentText(r.texto).setStyle(Notification.BigTextStyle().bigText(r.texto)).setCategory(Notification.CATEGORY_REMINDER).setAutoCancel(true).setContentIntent(tocar(c, "chat", r.de)).setWhen(r.a).setShowWhen(true).build())
+    fun recordatorio(c: Context, r: mx.fame.app.lia.Recordatorio) = nm(c).notify("recordatorio", r.id.hashCode(), Notification.Builder(c, "recordatorios").setSmallIcon(R.drawable.icono_frente).setContentTitle("Recordatorio").setContentText(r.texto).setStyle(Notification.BigTextStyle().bigText(r.texto)).setCategory(Notification.CATEGORY_REMINDER).setAutoCancel(true).setContentIntent(if (r.de.isEmpty()) tocar(c, "agente", "") else tocar(c, "chat", r.de)).setWhen(r.a).setShowWhen(true).build())
     /** LÍA AGENTE terminó lo que le pediste y no estabas viendo la app. */
     fun agente(c: Context, f: Fame, id: String, t: String) {
         if (!f.vida.ajustes.notificaciones) return

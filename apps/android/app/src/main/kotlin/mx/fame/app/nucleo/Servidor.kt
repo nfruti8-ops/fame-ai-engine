@@ -186,10 +186,10 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
     }
 
     /**
-     * LÍA AGENTE. No hace fila con Lía pareja: si ella tiene algo que contestar, el servidor le da el turno y aquí se empieza de nuevo ([alReiniciar]).
+     * LÍA AGENTE. No hace fila con Lía pareja: si ella tiene algo que contestar, el servidor le da el turno y aquí se empieza de nuevo ({otra}).
      * Cada renglón viene cifrado y atado a su lugar, como en [charlar].
      */
-    suspend fun agente(cuerpo: JsonObject, alTrozo: (String) -> Unit, alReiniciar: () -> Unit): JsonObject {
+    suspend fun agente(cuerpo: JsonObject, alLlegar: (JsonObject) -> Unit): JsonObject {
         val ruta = "/v1/agente"; val leer = "leer" in cuerpo; val t = JsonObject(cuerpo + ("pase" to JsonPrimitive(pase()))).toString(); var dio = false
         suspend fun una(): JsonObject? = try {
             val (url, ses) = enlace(); val p = withContext(Dispatchers.IO) { ses.pedir(t, ruta) }; val c = withContext(Dispatchers.IO) { mandar(url + ruta, p.datos, 400_000) }
@@ -199,7 +199,7 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
                     val r = c.inputStream.bufferedReader(); var n = 0; var fin: JsonObject? = null
                     while (fin == null) {
                         val l = recibir(c) { r.readLine() } ?: throw IOException("incompleto"); val j = Motor.JSON.parseToJsonElement(ses.leer(l, ruta, "${p.id}|$n")).jsonObject; n++
-                        if ("trozo" in j) { dio = true; alTrozo(j.getValue("trozo").jsonPrimitive.content) } else if ("otra" in j) alReiniciar() else fin = j
+                        if ("fin" in j) fin = j else { dio = true; alLlegar(j) }
                     }
                     fin
                 }
@@ -207,7 +207,7 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
         } catch (e: IOException) { null } catch (e: java.security.GeneralSecurityException) { null } catch (e: IllegalArgumentException) { null }
         if (!leer) despertar()
         // Si se cortó, el servidor pudo cambiar de dirección o reiniciarse: se busca otra vez y se empieza de nuevo.
-        val j = una() ?: run { if (leer) throw Fallo(DESCANSAN); enlace = null; if (dio) alReiniciar(); despertar(); una() } ?: run { enlace = null; throw Fallo(DESCANSAN) }
+        val j = una() ?: run { if (leer) throw Fallo(DESCANSAN); enlace = null; if (dio) alLlegar(JsonObject(mapOf("otra" to JsonPrimitive(true)))); despertar(); una() } ?: run { enlace = null; throw Fallo(DESCANSAN) }
         return abrir(j)
     }
 
@@ -219,9 +219,9 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
         throw Fallo(DESCANSAN)
     }
 
-    /** Qué versión corre y si ya ensayó la voz. Sin versión es de antes de la 3.8; sin dato de la voz, de antes de la 3.8.2. */
-    class Estado(val version: String, val voz: Boolean?)
-    suspend fun estado(): Estado? = try { pedir("/v1/estado", buildJsonObject {}).let { Estado(it["version"]?.jsonPrimitive?.content ?: "", it["voz"]?.jsonPrimitive?.booleanOrNull) } } catch (e: Fallo) { null }
+    /** Qué versión corre, si ya ensayó la voz y con qué modelo contesta. Sin versión es de antes de la 3.8; sin dato de la voz, de antes de la 3.8.2; sin modelo, de antes de la 3.10. */
+    class Estado(val version: String, val voz: Boolean?, val modelo: String = "")
+    suspend fun estado(): Estado? = try { pedir("/v1/estado", buildJsonObject {}).let { Estado(it["version"]?.jsonPrimitive?.content ?: "", it["voz"]?.jsonPrimitive?.booleanOrNull, it["modelo"]?.jsonPrimitive?.content.orEmpty()) } } catch (e: Fallo) { null }
     /** La versión del servidor. Vacía si es de antes de que la dijera; null si no contestó. */
     suspend fun version(): String? = estado()?.version
     /** true si el servidor contesta y el modelo está listo. */
@@ -315,7 +315,7 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
             return (u to null).takeIf { SITIO.matches(u) && ('.' in u || "localhost" in u) }
         }
         /** El servidor más viejo con el que esta app hace todo. */
-        private const val MINIMA = "3.9.0"
+        private const val MINIMA = "3.10.0"
         fun alDia(v: String): Boolean {
             fun n(x: String) = x.split('.').map { it.toIntOrNull() ?: 0 }.let { l -> List(3) { l.getOrElse(it) { 0 } } }
             return n(v).zip(n(MINIMA)).firstOrNull { (a, b) -> a != b }?.let { (a, b) -> a > b } ?: true

@@ -41,8 +41,10 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
     val red = Red(servidor::red, alcance) { vida.perfil.nombre }
     var llaves = Llaves(servidor::llaves, servidor::conexion)
     /** LÍA AGENTE. Va aparte de todo lo de aquí: ni lee ni escribe los chats, los recuerdos o el ánimo de Lía. */
-    val agente by lazy { Agente(almacen, alcance, motor, { vida.perfil.nombre }) { c, alTrozo, alReiniciar -> mandarAgente(c, alTrozo, alReiniciar) } }
-    internal var mandarAgente: suspend (kotlinx.serialization.json.JsonObject, (String) -> Unit, () -> Unit) -> kotlinx.serialization.json.JsonObject = servidor::agente
+    val agente by lazy { Agente(almacen, alcance, motor, { vida.perfil.nombre }, { investigador }, { correr(it) }) { c, alLlegar -> mandarAgente(c, alLlegar) }.also { it.alProgramar = { alProgramar() } } }
+    internal var mandarAgente: suspend (kotlinx.serialization.json.JsonObject, (kotlinx.serialization.json.JsonObject) -> Unit) -> kotlinx.serialization.json.JsonObject = servidor::agente
+    /** Corre un programa encerrado y devuelve lo que imprimió. Lo pone la app; en las pruebas no hay. */
+    var correr: suspend (String) -> String = { "Error: este teléfono no puede correr programas." }
     /** El servidor es privado y atiende a otro teléfono. Se arregla con la clave. */
     var ajeno by mutableStateOf(false); private set
 
@@ -899,7 +901,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         alProgramar(); return l
     }
     fun quitarRecordatorio(id: String) { cambiar { v -> v.copy(recordatorios = v.recordatorios.filter { it.id != id }) }; alProgramar() }
-    fun proximaAlarma() = (vida.programadas.map { it.a } + vida.recordatorios.map { it.a } + vida.citas.map { it.a }).minOrNull()
+    fun proximaAlarma() = (vida.programadas.map { it.a } + vida.recordatorios.map { it.a } + vida.citas.map { it.a } + agente.cuaderno.avisos.map { it.a }).minOrNull()
 
     private fun marcar(id: String, e: Estado, solo: Set<String>? = null) = cambiarChat(id) { c -> c.copy(mensajes = c.mensajes.map { if (it.mio && it.estado < e && (solo == null || it.id in solo)) it.copy(estado = e) else it }) }
 

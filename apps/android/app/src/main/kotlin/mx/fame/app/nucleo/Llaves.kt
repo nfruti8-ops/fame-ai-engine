@@ -4,8 +4,10 @@ import java.security.MessageDigest
 import java.util.Base64
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
@@ -26,10 +28,15 @@ class Llaves(private val pedir: suspend (JsonObject) -> JsonObject, private val 
         val n = Motor.JSON.decodeFromJsonElement(Nueva.serializer(), pedir(buildJsonObject { put("accion", "crear"); put("nombre", nombre.trim().take(40)); putJsonArray("puede") { puede.forEach { add(it) } }; put("tope", tope) }))
         return codigo(c, n.llave)
     }
+    /** De qué computadora es el código que enseña la laptop. La llave nunca pasa por el teléfono: el servidor se la da directo a ella. */
+    suspend fun mirar(codigo: String): String = pedir(buildJsonObject { put("accion", "mirar"); put("codigo", codigo) })["nombre"]?.let { (it as? JsonPrimitive)?.contentOrNull } ?: throw Fallo(SIN_LAPTOP)
+    suspend fun aceptar(codigo: String) { pedir(buildJsonObject { put("accion", "aceptar"); put("codigo", codigo) }) }
     suspend fun borrar(id: String) { pedir(buildJsonObject { put("accion", "borrar"); put("id", id) }) }
 
     companion object {
         const val SIN_LLAVES = "Tu servidor todavía no trae las llaves. Se actualiza solo en la madrugada, o reinícialo."
+        const val SIN_LAPTOP = "Tu servidor todavía no puede conectar laptops. Se actualiza solo en la madrugada, o reinícialo."
+        const val LAPTOP = "laptop"; const val LARGO_LAPTOP = 8
         /** La huella deja que la otra app compruebe que habla con tu servidor y no con alguien que se puso en medio. */
         fun codigo(c: Conexion, llave: String): String {
             val b = Base64.getDecoder(); val h = MessageDigest.getInstance("SHA-256").digest(b.decode(c.kem) + b.decode(c.x)).joinToString("") { "%02x".format(it) }
@@ -40,7 +47,7 @@ class Llaves(private val pedir: suspend (JsonObject) -> JsonObject, private val 
             "texto" to ("Texto" to "Contestar, escribir y explicar"), "razonar" to ("Razonamiento" to "Cuentas y problemas, paso a paso"), "pareja" to ("Pareja" to "Platicar con Lía u otro personaje"),
             "resumir" to ("Resumir" to "Textos largos"), "traducir" to ("Traducir" to "A otro idioma"), "corregir" to ("Corregir" to "Ortografía y acentos"), "clasificar" to ("Clasificar" to "Elegir entre tus opciones"),
             "extraer" to ("Sacar datos" to "Nombre, fecha, cantidad…"), "ideas" to ("Ideas" to "Listas de propuestas"), "ver" to ("Ver fotos" to "Describir una imagen"), "voz" to ("Voz" to "Decir frases con la voz de Lía"),
-            "imagen" to ("Crear imágenes" to "Falta instalar el motor"), "video" to ("Crear videos" to "Falta instalar el motor"),
+            LAPTOP to ("Laptop" to "El agente, la voz y la cámara en tu computadora"), "imagen" to ("Crear imágenes" to "Falta instalar el motor"), "video" to ("Crear videos" to "Falta instalar el motor"),
         )
         const val CLIENTE = "https://raw.githubusercontent.com/nfruti8-ops/fame-ai-engine/claude/app-sin-configurar/apps/nube/cliente/fame-api.cjs"
         /** Para dárselas a quien haga la otra app, o a un asistente. No llevan la llave. */

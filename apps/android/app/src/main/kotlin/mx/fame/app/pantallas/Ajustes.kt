@@ -89,7 +89,7 @@ fun PantallaAjustes() {
             Renglon("Lo que sabe de tu trabajo", nota = f.agente.cuaderno.saber.size.let { if (it == 0) "Todavía nada" else "$it cosas" }, icono = Ico.CHISPA, alTocar = { nav.ir(Ruta.DeAgente("saber")) })
             Renglon("Cómo quieres que trabaje", nota = f.agente.cuaderno.como.lineSequence().first().ifEmpty { "Con lo de fábrica" }, icono = Ico.LAPIZ, alTocar = { nav.ir(Ruta.DeAgente("como")) })
         }
-        Grupo("Servidor y otras apps") { Renglon("Servidor", nota = v.servidor?.url?.substringAfter("://") ?: "El de fábrica", icono = Ico.DISCO, alTocar = ir("servidor")); Renglon("Llaves para otras apps", nota = "Conecta tu IA a lo que tú hagas", icono = Ico.CAPAS, alTocar = ir("llaves")) }
+        Grupo("Servidor y otras apps") { Renglon("Servidor", nota = v.servidor?.url?.substringAfter("://") ?: "El de fábrica", icono = Ico.DISCO, alTocar = ir("servidor")); Renglon("Mi laptop", nota = "Usa el agente en tu computadora", icono = Ico.LAPTOP, alTocar = ir("laptop")); Renglon("Llaves para otras apps", nota = "Conecta tu IA a lo que tú hagas", icono = Ico.CAPAS, alTocar = ir("llaves")) }
         Grupo("Conversaciones") {
             Renglon("Notificaciones", nota = if (v.ajustes.notificaciones) "Activadas" else "Apagadas", icono = Ico.CAMPANA, alTocar = ir("notificaciones"))
             Renglon(if (f.soloLia) "Lía" else "Personajes", nota = "Apariencia y recuerdos", icono = Ico.PERFIL, alTocar = ir("personajes"))
@@ -137,6 +137,7 @@ fun SeccionAjustes(cual: String) {
     val f = LocalFame.current; val nav = LocalNav.current; val capas = LocalCapas.current; val a = f.vida.ajustes; val taller = LocalTaller.current; val ctx = LocalContext.current
     when (cual) {
         "llaves" -> LlavesDeApi()
+        "laptop" -> MiLaptop()
         "servidor" -> MiServidor()
         "movimiento" -> Hoja("Movimiento y efectos") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Segmentos(listOf(Movimiento.COMPLETO to "Completo", Movimiento.SUAVE to "Suave", Movimiento.REDUCIDO to "Reducido"), a.movimiento) { v -> f.ajustar { it.copy(movimiento = v) } }; Texto(when (a.movimiento) { Movimiento.COMPLETO -> "Resortes, rebotes, transiciones y fondos que respiran."; Movimiento.SUAVE -> "Las mismas transiciones, sin rebote."; else -> "Solo fundidos cortos. Sin desplazamientos ni fondos en movimiento." }, estilo = Letra.menor, color = color.suave); PruebaMovimiento() }

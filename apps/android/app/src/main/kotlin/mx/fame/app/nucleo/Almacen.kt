@@ -55,6 +55,7 @@ class Almacen(private val dir: File, private val alcance: CoroutineScope) {
 
     // LÍA AGENTE tiene su propia carpeta: lo suyo no se mezcla con los chats.
     private val agente get() = File(dir, "agente").apply { mkdirs() }
+    val delAgente = File(dir, "agente")
     private val platicas get() = File(agente, "platicas").apply { mkdirs() }
     fun cuaderno() = leer(File(agente, "agente.json"), Cuaderno.serializer())
     fun platica(id: String) = File(platicas, "$id.json").let { f -> ultimos[f.path]?.let { volcar(f.path) }; leer(f, Platica.serializer()) }

@@ -48,10 +48,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -63,7 +61,9 @@ import mx.fame.app.nucleo.Agente
 import mx.fame.app.nucleo.LIA
 import mx.fame.app.nucleo.Linea
 import mx.fame.app.nucleo.Modo
+import mx.fame.app.nucleo.Nivel
 import mx.fame.app.nucleo.Nota
+import mx.fame.app.nucleo.Platica
 
 /** Con cuál de las dos estás. Va en el mismo lugar en los dos modos. */
 @Composable
@@ -106,6 +106,10 @@ fun PantallaAgente() {
             }
         }
         CualLia(Modifier.then(if (teclado) Modifier.statusBarsPadding() else Modifier).padding(16.dp, 8.dp))
+        Row(Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 14.dp)) {
+            g.enProyecto(p.proyecto)?.let { x -> Dato(Ico.CARPETA, x.nombre, "Cambiar de proyecto", Modifier.weight(1f, false)) { nav.ir(Ruta.DeAgente("proyectos")) } }
+            Dato(Ico.PULSO, g.cuaderno.nivel.dice, "Cambiar el nivel") { enfoque.clearFocus(); teclado = false; capas.menuDeNivel() }
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (p.lineas.isEmpty()) Column(Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(6.dp)) {
@@ -115,14 +119,12 @@ fun PantallaAgente() {
                 if (!teclado) Grupo { EMPIEZA.forEach { (t, i, dice) -> Renglon(t, icono = i, alTocar = { texto.setTextAndPlaceCursorAtEnd(dice); foco.requestFocus() }) } }
             }
             else LazyColumn(Modifier.fillMaxSize().desvanecer(22.dp).pointerInput(Unit) { detectTapGestures { teclado = false; enfoque.clearFocus() } }, lista, PaddingValues(horizontal = 18.dp, vertical = 14.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.Bottom)) {
-                if (escribe != null) item("escribe") {
-                    if (escribe.isBlank()) Row(Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(vertical = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Puntos(); Texto(if (g.cede[p.id] == true) "LÍA PAREJA contestó algo primero. Ya sigo" else "Pensando", estilo = Letra.menor, color = color.suave) }
-                    else ConFormato(escribe)
-                }
-                itemsIndexed(p.lineas.asReversed(), { _, x -> x.id }) { _, x -> Renglones(x) { taller.vibrar(Toque.MEDIO); teclado = false; enfoque.clearFocus(); capas.menuDeLinea(x) } }
+                if (escribe != null || p.pasos.isNotEmpty()) item("escribe") { EnVivo(p, g.avance[p.id], escribe, g.cede[p.id] == true) }
+                itemsIndexed(p.lineas.asReversed(), { _, x -> x.id }) { _, x -> Renglones(x, p) { taller.vibrar(Toque.MEDIO); teclado = false; enfoque.clearFocus(); capas.menuDeLinea(x) } }
             }
         }
-        val parada = escribe == null && fallo == null && p.pendiente
+        val parada = escribe == null && fallo == null && p.pendiente && !p.pregunta
+        p.falta?.takeIf { p.pregunta }?.let { PideDejar(it) }
         AnimatedVisibility(fallo != null || parada, enter = expandVertically(m.entra(240)) + fadeIn(), exit = shrinkVertically(tween(200)) + fadeOut()) {
             Row(Modifier.padding(14.dp, 4.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(color.superficie).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 42.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Icono(if (fallo != null) Ico.LUNA else Ico.CIRCULO, tam = 19.dp, tinte = color.suave); Texto(fallo?.message ?: "La detuviste", Modifier.weight(1f), Letra.menor, color.suave)
@@ -136,13 +138,25 @@ fun PantallaAgente() {
     }
 }
 
+/** Un dato chico bajo el selector, que se toca para cambiarlo. */
+@Composable
+private fun Dato(i: Ico, t: String, que: String, modifier: Modifier = Modifier, alTocar: () -> Unit) = Row(modifier.clip(RoundedCornerShape(50)).pulsable(.97f, que = que, alTocar = alTocar).heightIn(min = 32.dp).padding(12.dp, 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    Icono(i, tam = 14.dp, tinte = color.suave); Texto(t, estilo = Letra.nota, color = color.suave, lineas = 1)
+}
+
+private fun Capas.menuDeNivel() = menu("Cuánto se esfuerza") { v ->
+    val f = LocalFame.current; val g = f.agente; val modelo by androidx.compose.runtime.produceState("") { value = f.estadoDelServidor()?.modelo.orEmpty() }
+    Nivel.entries.forEachIndexed { i, n -> OpcionMenu(if (n == g.cuaderno.nivel) Ico.PALOMA else Ico.CIRCULO, n.dice, n.que, i) { v.cerrar(); g.nivel(n); avisar(Ico.PULSO, "Nivel ${n.dice.lowercase()}") } }
+    Texto("Los tres usan el mismo modelo${if (modelo.isEmpty()) "" else ", $modelo"}. Cambia cuánto piensa, cuántos pasos da y cuánto escribe.", Modifier.padding(22.dp, 10.dp), Letra.menor, color.suave)
+}
+
 /** Lo tuyo va en burbuja; lo del agente, a todo lo ancho, para leer cómodo. */
 @Composable
-private fun Renglones(x: Linea, alMantener: () -> Unit) {
+private fun Renglones(x: Linea, p: Platica, alMantener: () -> Unit) {
     if (x.ayuda) { TarjetaDeAyuda(); return }
     val toca = Modifier.pointerInput(x.id) { detectTapGestures(onLongPress = { alMantener() }) }.semantics { contentDescription = (if (x.mio) "Tú: " else "LÍA AGENTE: ") + x.texto }
     if (x.mio) Box(Modifier.fillMaxWidth(), Alignment.CenterEnd) { Texto(x.texto, toca.widthIn(max = 310.dp).clip(RoundedCornerShape(Radio.burbuja)).background(color.mia).padding(15.dp, 10.dp), color = color.enMia) }
-    else Column(toca.fillMaxWidth(), Arrangement.spacedBy(6.dp)) { ConFormato(x.texto); if (x.cortada) Texto("La detuviste aquí", estilo = Letra.nota, color = color.tenue) }
+    else Column(toca.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { LoQueHizo(x); if (x.texto.isNotEmpty()) { ConFormato(x.texto); LoQueDejo(x, p) }; if (x.cortada) Texto("La detuviste aquí", estilo = Letra.nota, color = color.tenue) }
 }
 
 private fun Capas.menuDeLinea(x: Linea) = menu("Mensaje") { v ->
@@ -156,24 +170,29 @@ private fun Capas.menuDeLinea(x: Linea) = menu("Mensaje") { v ->
 fun sinFormato(t: String) = partes(t).joinToString("\n") { x -> when (x) { is Parte.Parrafo -> conFormato(x.t, androidx.compose.ui.graphics.Color.Unspecified).text; is Parte.Titulo -> x.t + "."; is Parte.Punto -> conFormato(x.t, androidx.compose.ui.graphics.Color.Unspecified).text; is Parte.Codigo -> "Te dejé el código escrito."; is Parte.Tabla -> "Te dejé una tabla."; Parte.Raya -> "" } }.trim()
 
 private fun Capas.menuDeAgente(nav: Nav) = menu("LÍA AGENTE") { v ->
-    val c = LocalFame.current.agente.cuaderno; fun ir(q: String) { v.cerrar(); nav.ir(Ruta.DeAgente(q)) }
-    OpcionMenu(Ico.CHISPA, "Lo que sabe de tu trabajo", if (c.saber.isEmpty()) "Todavía nada" else "${c.saber.size} cosas", 0) { ir("saber") }
-    OpcionMenu(Ico.LAPIZ, "Cómo quieres que trabaje", if (c.como.isEmpty()) "Con lo de fábrica" else c.como.lineSequence().first(), 1) { ir("como") }
-    OpcionMenu(Ico.RELOJ, "Pláticas anteriores", "${c.platicas.size}", 2) { ir("platicas") }
-    OpcionMenu(Ico.AJUSTES, "Ajustes", turno = 3) { v.cerrar(); nav.ir(Ruta.Ajustes) }
+    val g = LocalFame.current.agente; val c = g.cuaderno; fun ir(q: String) { v.cerrar(); nav.ir(Ruta.DeAgente(q)) }
+    val n = c.tareas.count { it.proyecto == c.proyecto && it.va != mx.fame.app.lia.Va.HECHA }; val a = remember { g.archivos.lista(c.proyecto).size }; val s = c.saber.size + c.decidido.size
+    OpcionMenu(Ico.CARPETA, "Proyecto", g.enProyecto(c.proyecto)?.nombre ?: "General", 0) { ir("proyectos") }
+    OpcionMenu(Ico.PALOMA, "Tareas", if (n == 1) "1 pendiente" else "$n pendientes", 1) { ir("tareas") }
+    OpcionMenu(Ico.HOJA, "Archivos", if (a == 1) "1 archivo" else "$a archivos", 2) { ir("archivos") }
+    OpcionMenu(Ico.CHISPA, "Lo que sabe de tu trabajo", if (s == 0) "Todavía nada" else if (s == 1) "1 cosa" else "$s cosas", 3) { ir("saber") }
+    OpcionMenu(Ico.CANDADO, "Qué puede usar", mx.fame.app.lia.Mano.entries.size.let { t -> (t - c.apagadas.size).let { if (it == t) "Todo encendido" else "$it de $t" } }, 4) { ir("manos") }
+    OpcionMenu(Ico.LAPIZ, "Cómo quieres que trabaje", if (c.como.isEmpty()) "Con lo de fábrica" else c.como.lineSequence().first(), 5) { ir("como") }
+    OpcionMenu(Ico.AJUSTES, "Ajustes", turno = 6) { v.cerrar(); nav.ir(Ruta.Ajustes) }
 }
 
 @Composable
 fun DeAgente(cual: String) {
     val f = LocalFame.current; val g = f.agente; val nav = LocalNav.current; val capas = LocalCapas.current; val c = g.cuaderno; val ahora = ahoraVivo()
     when (cual) {
+        "tareas" -> TareasDeAgente(); "archivos" -> ArchivosDeAgente(); "proyectos" -> ProyectosDeAgente(); "manos" -> ManosDeAgente()
         "platicas" -> Column(Modifier.fillMaxSize()) {
             Barra("Pláticas de trabajo", nota = "Guardadas solo en este teléfono", final = { BotonRedondo(Ico.MAS, "Plática nueva") { g.nueva(); nav.volver() } }) { nav.volver() }
             if (c.platicas.isEmpty()) Vacio(Ico.CHAT, "Todavía no hay ninguna", "Lo que platiques con LÍA AGENTE queda aquí para seguirlo cuando quieras.")
             LazyColumn(contentPadding = PaddingValues(20.dp, 6.dp, 20.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(c.platicas, { it.id }) { x ->
                     Row(Modifier.animateItem().fillMaxWidth().pulsable(.985f, que = "Abrir ${x.titulo}") { g.abrir(x.id); nav.volver() }.clip(RoundedCornerShape(Radio.medio)).background(color.superficie).padding(16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Texto(x.titulo, estilo = Letra.fuerte, lineas = 1); Texto(if (g.escribe[x.id] != null) "Trabajando" else horaODia(x.a, ahora), Modifier.padding(top = 2.dp), Letra.nota, color.tenue) }
+                        Column(Modifier.weight(1f)) { Texto(x.titulo, estilo = Letra.fuerte, lineas = 1); Texto((if (g.escribe[x.id] != null) "Trabajando" else horaODia(x.a, ahora)) + (g.enProyecto(x.proyecto)?.let { " · ${it.nombre}" } ?: ""), Modifier.padding(top = 2.dp), Letra.nota, color.tenue) }
                         BotonRedondo(Ico.PUNTOS, "Opciones de ${x.titulo}", tam = 36.dp, fondo = color.hundida) { capas.menu("Plática") { v -> OpcionMenu(Ico.LAPIZ, "Cambiar el nombre", turno = 0) { v.cerrar(); capas.escribir("Nombre de la plática", x.titulo, 60) { g.titular(x.id, it); null } }; OpcionMenu(Ico.BASURA, "Borrar", turno = 1, peligro = true) { v.cerrar(); capas.confirmarBorrado("¿Borrar esta plática?", "Se borra de este teléfono. Lo que sabe de tu trabajo se queda.", "Sostén para borrar") { g.borrar(x.id) } } } }
                     }
                 }
@@ -183,10 +202,12 @@ fun DeAgente(cual: String) {
             val lleno = "Eso no se puede guardar"
             Barra("Lo que sabe de tu trabajo", nota = "Solo lo ve LÍA AGENTE", final = { BotonRedondo(Ico.MAS, "Agregar") { capas.escribir("Que lo tenga en cuenta", "", 300, "Por ejemplo: mi negocio se llama Trigo y abre de 8 a 6") { if (g.saber(it)) null else lleno } } }) { nav.volver() }
             LazyColumn(contentPadding = PaddingValues(20.dp, 6.dp, 20.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (c.saber.isEmpty()) item { Vacio(Ico.CHISPA, "Todavía no sabe nada", "Agrega aquí lo que no quieras repetirle: a qué te dedicas, tus horarios, cómo se llaman tus clientes.") }
-                items(c.saber.asReversed(), { "${it.a}${it.texto}" }) { x ->
+                if (c.saber.isEmpty() && c.decidido.isEmpty()) item { Vacio(Ico.CHISPA, "Todavía no sabe nada", "Agrega aquí lo que no quieras repetirle: a qué te dedicas, tus horarios, cómo se llaman tus clientes.") }
+                val del = c.saber.filter { it.proyecto.isEmpty() || it.proyecto == c.proyecto }; val dec = c.decidido.filter { it.proyecto == c.proyecto }
+                if (dec.isNotEmpty()) item("dec") { Grupo("Decisiones", Modifier.padding(bottom = 10.dp)) { dec.asReversed().forEach { x -> Renglon(x.texto, nota = dia(x.a, ahora)) { BotonRedondo(Ico.CERRAR, "Quitar esta decisión", tam = 36.dp, fondo = color.hundida) { g.olvidar(x) } } } } }
+                items(del.asReversed(), { "${it.a}${it.texto}" }) { x ->
                     Row(Modifier.animateItem().fillMaxWidth().pulsable(.985f, que = "Corregir") { capas.escribir("Corregir", x.texto, 300) { if (g.corregir(x, it)) null else lleno } }.clip(RoundedCornerShape(Radio.medio)).background(color.superficie).padding(16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Texto(x.texto); Texto(dia(x.a, ahora) + if (x.dePareja) " · se lo pasaste de LÍA PAREJA" else "", Modifier.padding(top = 2.dp), Letra.nota, color.tenue) }
+                        Column(Modifier.weight(1f)) { Texto(x.texto); Texto(dia(x.a, ahora) + (if (x.dePareja) " · se lo pasaste de LÍA PAREJA" else "") + if (x.proyecto.isEmpty()) "" else " · solo de este proyecto", Modifier.padding(top = 2.dp), Letra.nota, color.tenue) }
                         BotonRedondo(Ico.CERRAR, "Olvidar esto", tam = 36.dp, fondo = color.hundida) { g.olvidar(x) }
                     }
                 }
@@ -198,7 +219,7 @@ fun DeAgente(cual: String) {
                 }
             }
         }
-        else -> Hoja("Cómo quieres que trabaje", "Solo para LÍA AGENTE") {
+        else -> if (cual.startsWith("archivo:")) UnArchivo(cual.removePrefix("archivo:")) else Hoja("Cómo quieres que trabaje", "Solo para LÍA AGENTE") {
             val t = rememberTextFieldState(c.como); val dicho = t.text.toString().trim()
             Campo(t, "Por ejemplo: háblame de usted y dame primero la respuesta corta", lineas = 10, maximo = 1_000)
             Boton(if (dicho == c.como) "Guardado" else "Guardar", Modifier.fillMaxWidth(), activo = dicho != c.como) { if (g.como(dicho)) capas.avisar(Ico.PALOMA, "Listo") else capas.avisar(Ico.CANDADO, "Eso no se puede guardar") }
