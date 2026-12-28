@@ -40,6 +40,7 @@ scripts/test.sh                 # pruebas automáticas (ver docs/DEPLOYMENT.md)
 |---|---|
 | [Arquitectura](docs/ARCHITECTURE.md) | Flujo de un turno, módulos y decisiones |
 | [LÍA 3.0](docs/LIA-3.md) | Auditoría y plan por fases |
+| [ORIGEN en la laptop](docs/LAPTOP.md) | La app de escritorio de LÍA AGENTE: cómo se conecta, qué puede hacer y cómo se hace el instalador |
 | [LÍA AGENTE](docs/AGENTE.md) | El modo de trabajo: qué hace, qué comparte y cómo se prueba |
 | [Respaldo](docs/RESPALDO.md) | Guardar todo e instalarlo en otro servidor |
 | [Modelos](docs/MODELS.md) | Selección, comparación medida y hardware |

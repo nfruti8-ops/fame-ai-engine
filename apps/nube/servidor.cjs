@@ -44,7 +44,7 @@ async function start() {
       try {
         for (;;) { if (await Promise.race([fetch(LLM + "/health").then((r) => r.ok, () => false), dead])) break; await Promise.race([sleep(300), dead]); }
         if (!probado) await Promise.race([medir(), dead]);
-        state.phase = "listo"; console.log("modelo listo:", cual.nombre); repasar(); encenderLigero();
+        state.phase = "listo"; state.modelo = path.basename(cual.modelo).replace(/-it.*$|\.gguf$/i, "").replace(/^\w/, (c) => c.toUpperCase()).replace(/-/g, " "); console.log("modelo listo:", cual.nombre); repasar(); encenderLigero();
         await dead;
       } catch (e) { p.kill("SIGKILL"); await dead.catch(() => {}); if (!e.lento) console.error(tail); throw e; } // hasta que suelte el puerto
     } catch (e) {
@@ -190,6 +190,8 @@ async function leerDeAPoco({ messages, chat_template_kwargs }, señal) {
   }
   hayLlamada = true;
 }
+/** Cuántas fichas ocupa una petición del agente. */
+async function fichas({ messages }) { const p = async (r, b) => (await fetch(LLM + r, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b), signal: AbortSignal.timeout(20000) })).json(); try { return (await p("/tokenize", { content: (await p("/apply-template", { messages, chat_template_kwargs: A.FIRME.chat_template_kwargs })).prompt })).tokens.length; } catch { return 0; } }
 let turno = 0, luego = null;
 const yaNo = () => { turno++; clearTimeout(luego); };
 function porSiMarca(ch, chat, vez = 0) {
@@ -228,7 +230,7 @@ const list = (v, max) => { if (!Array.isArray(v) || v.length > max) throw new Ba
 const when = (v, now) => (Number.isFinite(v) ? Math.min(v, now) : now);
 const nivel = (o, claves) => { const r = {}; if (o && typeof o === "object") for (const k of claves) if ([0, 1, 2].includes(o[k])) r[k] = o[k]; return r; };
 /** La versión que ve la persona en «Acerca de». Va igual que la de la app. */
-const ENTREGA = "3.9.0";
+const ENTREGA = "3.10.0";
 const ANIMO = ["carino", "celos", "alegria", "curiosidad", "confianza", "frustracion", "emocion", "energia", "interes"], TRATO = ["coqueteo", "romance", "sensual", "lenguaje"];
 const CITA = /^(?:sin hora|cancelada|(?:hoy|mañana|el [a-záéíóú]{5,9} \d{1,2} de [a-z]{4,10}) a las? \d{1,2}(?::\d{2})? de la (?:madrugada|mañana|tarde|noche))$/;
 const DE_ANIMO = new Set(P.SIENTE), TAREAS = { recordatorio: "que le recuerdes algo", investigar: "que investigues algo", publicar: "programar una publicación", recordar: "que guardes un recuerdo", olvidar: "que olvides algo" };
@@ -307,6 +309,9 @@ async function contestar(b, who, alBurbuja = null, señal = null) {
   }
   return salida(r);
 }
+const { LAPTOP } = require("./llaves.cjs"), enlaces = require("./enlaces.cjs").crear();
+/** Lo único que alcanza la llave de una laptop. Ni chats, ni red, ni llaves. Las de `SIN_PASE` revisan lo suyo. */
+const DE_LAPTOP = new Set(["/v1/agente", "/v1/estado", "/v1/decir", "/v1/ver"]), SIN_PASE = new Set(["/v1/entrar", "/v1/api", "/v1/enlazar"]);
 const llaves = require("./llaves.cjs").crear(process.env.CASA, C.NOMBRES, Date.now, C.NOMBRES.filter((n) => C.COMANDOS[n].falta)), propio = async (f) => { try { return await f(); } catch (e) { throw e.code >= 400 && e.code < 500 && !(e instanceof Bad) ? new Bad(e.code, e.message) : e; } };
 /** Lo que pide otra app. No recibe ni busca nada del dueño: solo ve lo que viene en la petición. Nunca abre el modo íntimo, aunque mande la clave. */
 const POR_LLAVE = {
@@ -342,7 +347,7 @@ const routes = {
   /** Con la clave, este teléfono pasa a ser el dueño y el anterior deja de serlo. */
   "/v1/entrar": async (b, who) => { const h = huella(b); if (!h) throw new Bad(400, "petición no válida"); const si = await fair(who, () => clave(b.clave, "fuera")); if (si && !ABIERTO) mudar(h); return { valida: si }; },
   /** Espera hasta 20 s a que el modelo encienda. */
-  "/v1/estado": async () => { cede(true); for (let i = 0; i < 40 && state.phase !== "listo"; i++) await sleep(500); return { fase: state.phase, version: ENTREGA, voz: conVoz }; },
+  "/v1/estado": async () => { cede(true); for (let i = 0; i < 40 && state.phase !== "listo"; i++) await sleep(500); return { fase: state.phase, version: ENTREGA, voz: conVoz, ...(state.modelo ? { modelo: state.modelo } : {}) }; },
   "/v1/preparar": async (b, who) => { const { ch, chat } = chatFrom(b); ready(); await fair(who, () => queued(() => P.warm(ch, chat, { llm, vec }))); return {}; },
   /** Por teléfono: lee la plática mientras la otra persona habla. Si el modelo ya está en algo, no hace falta. */
   "/v1/adelantar": async (b, who) => {
@@ -371,14 +376,17 @@ const routes = {
    * Si a la mitad Lía pareja tiene algo que contestar, ella va primero; después se empieza de nuevo («otra»). Con `leer` solo lee la plática, para que la primera respuesta no espere a eso.
    */
   "/v1/agente": async (b, who, manda, señal) => propio(async () => {
-    const pide = A.armar(b, M); ready(); yaNo();
+    let pide = A.armar(b, M); ready(); yaNo();
+    if (pide.herramientas && (await fichas(pide)) > 8192 - 60 - pide.largo) pide = A.armar(b, M, Date.now(), true); // el código y las tablas ocupan más de lo que parece
     if (b.leer === true) { if (!waiting && !deLlave) await prestado((s) => leerDeAPoco({ messages: pide.messages, chat_template_kwargs: A.FIRME.chat_template_kwargs }, s), señal, 0).catch(() => {}); hayLlamada = false; return {}; }
     const t = Date.now(); let vez = 0;
-    const r = await fair("agente:" + (huella(b) || who), () => prestado((s) => { if (vez++) manda?.({ otra: true }); return A.contestar(pide, { llm: (body, al) => llm(body, al, 400000, s), M, alTrozo: (x) => manda?.({ trozo: x }) }); }, señal, 0), true);
-    console.log("agente: contestó en", ((Date.now() - t) / 1000).toFixed(1), "s"); return r; // sin contenido
+    const r = await fair("agente:" + (huella(b) || who), () => prestado((s) => { if (vez++) manda?.({ otra: true }); const l = (body, al, fin) => llm(body, al, 400000, s, fin); return pide.herramientas ? A.paso(pide, { llm: l, M, manda: (x) => manda?.(x) }) : A.contestar(pide, { llm: l, M, alTrozo: (x) => manda?.({ trozo: x }) }); }, señal, 0), true);
+    console.log("agente:", r.usa ? "pidió " + r.usa : "contestó", "en", ((Date.now() - t) / 1000).toFixed(1), "s"); return r; // sin contenido
   }),
   /** Las llaves del dueño: verlas, crear una (se muestra una sola vez) o borrarla. */
-  "/v1/llaves": async (b) => propio(() => (b.accion === "crear" ? llaves.nueva(b) : b.accion === "borrar" ? llaves.borrar(str(b.id, 20)) : llaves.ver())),
+  "/v1/llaves": async (b) => propio(() => (b.accion === "mirar" ? { nombre: enlaces.mirar(b.codigo).nombre } : b.accion === "aceptar" ? enlaces.aceptar(b.codigo, (nombre) => llaves.nueva({ nombre, puede: [LAPTOP] })) : b.accion === "crear" ? llaves.nueva(b) : b.accion === "borrar" ? llaves.borrar(str(b.id, 20)) : llaves.ver())),
+  /** Una laptop que todavía no tiene llave: pide un código y espera a que el dueño lo acepte en su teléfono. */
+  "/v1/enlazar": async (b, who) => propio(() => (b.accion === "esperar" ? enlaces.esperar(b) : fair("enlazar:" + who, async () => enlaces.pedir(b)))),
   /** Otra app, con su llave. `comando` dice qué quiere; «comandos» enseña lo que puede hacer. */
   "/v1/api": async (b, who, alBurbuja, señal) => propio(async () => {
     const k = llaves.de(b.llave), c = str(b.comando ?? "", 30); if (c === "comandos") return { nombre: k.nombre, puede: k.puede, tope: k.tope, comandos: Object.fromEntries(C.NOMBRES.map((n) => [n, { que: C.COMANDOS[n].que, listo: !C.COMANDOS[n].falta, ejemplo: C.COMANDOS[n].ejemplo }])) };
@@ -453,7 +461,8 @@ async function answer(url, { text, quien }, alBurbuja, señal) {
   try {
     let b = null; try { b = JSON.parse(text); } catch { /* abajo */ }
     if (!b || typeof b !== "object") throw new Bad(400, "petición no válida");
-    if (url !== "/v1/entrar" && url !== "/v1/api") pasar(b); // «api» revisa su propia llave
+    if (b.llave !== undefined && DE_LAPTOP.has(url)) await propio(() => { const k = llaves.de(b.llave); llaves.permiso(k, LAPTOP, url !== "/v1/estado"); if (url !== "/v1/estado") llaves.anotar(k); });
+    else if (!SIN_PASE.has(url)) pasar(b);
     const cuerpo = await routes[url](b, quien, alBurbuja, señal);
     if (url === "/v1/responder" || url === "/v1/charla" || url === "/v1/escribir") console.log(new Date().toISOString().slice(11, 19), "mensaje contestado en", ((Date.now() - t) / 1000).toFixed(1), "s"); // sin contenido
     return { estado: 200, cuerpo };

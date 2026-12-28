@@ -14,7 +14,7 @@ const entero = (t) => { t = t.trim(); if (/[.!?…:»")\]`]$/.test(t)) return t;
 const renglones = (n1, n2, largo = 220) => `root ::= "- " linea ("\\n- " linea){${n1 - 1},${n2 - 1}}\nlinea ::= [^\\n]{2,${largo}}`;
 /** El modelo escribe las cuentas como fórmula («$13 \\times 2$»). En una app se ven como basura: quedan en texto normal. */
 const SIGNOS = { times: "×", cdot: "·", div: "÷", approx: "≈", leq: "≤", geq: "≥", le: "≤", ge: "≥", neq: "≠", pm: "±", rightarrow: "→", to: "→", quad: " ", ",": "", "%": "%" };
-const sinFormulas = (t) => t.replace(/\\(?:text|mathrm|mathbf)\{([^{}]*)\}/g, "$1").replace(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/g, "$1/$2").replace(/\\([a-zA-Z]+|[,%])/g, (m, k) => SIGNOS[k] ?? m).replace(/\$([^$\n]*[^$\s])\$(?!\d)/g, "$1"); // «$13$» es fórmula; «$20 + $15» es dinero
+const sinFormulas = (t) => t.replace(/\\\$/g, "\u0001").replace(/\\(?:text|mathrm|mathbf)\{([^{}]*)\}/g, "$1").replace(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/g, "$1/$2").replace(/\\([a-zA-Z]+|[,%])/g, (m, k) => SIGNOS[k] ?? m).replace(/\$([^$\n]*[^$\s])\$(?!\d)/g, "$1").replace(/\u0001/g, "$$"); // «$13$» es fórmula; «$20 + $15» es dinero
 const puntos = (t) => t.split("\n").filter((x) => x.startsWith("- ")).map((x) => x.slice(2).trim()).filter(Boolean);
 
 /** `entra`: lo que hay que revisar. `pide`: el cuerpo para el modelo. `sale`: cómo se entrega. `ejemplo`: para la documentación y la app. */

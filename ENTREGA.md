@@ -11,6 +11,30 @@ El ZIP contiene el proyecto completo para revisión y despliegue. La app instala
 - En **Voz** elige **Lia voz 1** o **Lia voz 2**. La elección se aplica a los chats individuales. También puedes apagar el ambiente, las notas espontáneas o las llamadas por iniciativa del personaje.
 - En una nota de voz, toca **Reproducir** o **Ver texto**. El audio se prepara en cuanto llega el mensaje. Se conservan hasta 24 tomas en memoria temporal. Si una toma ya salió de la memoria, se genera otra vez al tocarla. Si la síntesis falla, se vuelve a grabar con su misma voz (hasta la 3.8 se leía con la del teléfono).
 
+## 3.10.0 y app 3.13: LÍA AGENTE ya hace cosas
+
+Antes solo contestaba. Ahora trabaja por pasos: busca en internet, abre páginas, hace cuentas, lleva tus tareas y recordatorios, guarda archivos, prueba programas y recuerda lo que decidieron. Todo está en [docs/AGENTE.md](docs/AGENTE.md).
+
+- **Ves lo que hace.** Mientras trabaja sale qué está pensando y qué usa; al terminar, los pasos, cuánto tardó, de qué páginas salió y los archivos que dejó.
+- **Tú mandas.** Para borrar algo te pregunta. No manda mensajes ni correos, no compra ni entra a cuentas. En **+ → Qué puede usar** apagas lo que no quieras. Con **detener** se para al momento.
+- **Proyectos.** Cada uno con sus pláticas, archivos, tareas y memoria. Botón **+ → Proyecto**.
+- **Si cierras la app, sigue donde iba,** desde el paso en que se quedó.
+- **Tres niveles,** debajo del selector de modo: instantáneo, medio y alto. Es el mismo modelo; cambia cuánto trabaja y cuánto escribe.
+- **Tu laptop.** En **Ajustes → Mi laptop** se acepta la app de escritorio con un código corto. Guía: [docs/LAPTOP.md](docs/LAPTOP.md).
+- **No inventa cifras.** Si da un número que no salió en lo que leyó, se le regresa una vez; si insiste, te avisa.
+
+Medido con el modelo grande en una copia de 4 hilos, sin tarjeta de video, una vez cada cosa:
+
+- Ocho trabajos completos (comparar precios, permisos en un documento, sumar ventas, arreglar un programa y otros): 8 de 8, de 29 a 198 s, 71 s en promedio. En la vuelta anterior fallaron dos, por cuentas; por eso ahora las sumas de una tabla las hace el servidor.
+- Treinta peticiones cortas, para ver si escoge la herramienta correcta: 29 de 30, 10 s cada una.
+- El mismo plan de negocio: instantáneo, 29 palabras; medio, 86 palabras en 31 s; alto, a fondo y con fuentes, 4 min 38 s.
+
+Lía pareja no cambió: en 39 peticiones distintas, lo que el servidor le manda al modelo es idéntico al de la 3.8.5.
+
+- La app 3.12 sigue funcionando con este servidor, y la 3.13 con el servidor de antes: ahí LÍA AGENTE contesta sin herramientas.
+- El instalador guarda los programas ya armados en dos archivos en lugar de uno. Los que ya tenías sirven igual.
+- Volver atrás: servidor `respaldo/servidor-3.9.0`; app `respaldo/app-3.12`, publicada con un número de versión más alto. No hay que desinstalar.
+
 ## 3.9.0 y app 3.12: LÍA PAREJA y LÍA AGENTE, y copia completa de todo
 
 **Dos modos.** Arriba, en Inicio, y en Ajustes → Modo hay un selector. LÍA PAREJA sigue como estaba. LÍA AGENTE es tu asistente de trabajo: piensa, explica, planea, escribe, calcula, traduce y programa.
