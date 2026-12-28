@@ -1,12 +1,23 @@
 // La ventana de ORIGEN. La pantalla no tiene acceso a nada de la computadora: solo puede pedir lo que está en `acciones` (nucleo/app.cjs).
 "use strict";
-const { app, BrowserWindow, ipcMain, shell, clipboard, Notification, safeStorage, session, nativeTheme, Menu, dialog } = require("electron"), path = require("path");
+const { app, BrowserWindow, utilityProcess, ipcMain, shell, clipboard, Notification, safeStorage, session, nativeTheme, Menu, dialog } = require("electron"), path = require("path");
 if (process.env.ORIGEN_CASA) app.setPath("userData", process.env.ORIGEN_CASA); // para las pruebas
 const ID = "mx.fame.origen"; app.setName("ORIGEN"); if (process.platform === "win32") app.setAppUserModelId(ID);
 const { App } = require("./nucleo/app.cjs"), { crear: buscador } = require("./nucleo/investigar.cjs"), { correr } = require("./programas.cjs"), HOJA = path.join(__dirname, "www", "index.html");
 let w = null, o = null;
 
+/** El oído: un proceso aparte que se abre al hablar y se cierra solo a los diez minutos de no usarse, para devolver la memoria. */
+const CARPETA = process.env.ORIGEN_OIDO || path.join(process.resourcesPath, "oido"), oido = {
+  p: null, listo: null, alOir: null, reloj: null, hay: () => require("fs").existsSync(path.join(CARPETA, "modelos", "encoder.onnx")),
+  abre(f) {
+    clearTimeout(this.reloj); this.alOir = f; if (this.p) this.p.postMessage({ olvida: true });
+    else { const p = (this.p = utilityProcess.fork(path.join(__dirname, "oido.cjs"), [], { serviceName: "ORIGEN oído" })); this.listo = new Promise((si, no) => { p.on("message", (x) => { if (x.listo) si(); else if (x.falla) no(new Error("El oído no pudo abrir en esta computadora.")), this.alOir?.({ falla: "El oído se detuvo. Vuelve a intentar." }); else this.alOir?.(x); }); p.on("exit", () => { no(new Error("El oído no pudo abrir en esta computadora.")); if (this.p === p) { this.p = null; this.alOir?.({ falla: "El oído se cerró. Vuelve a intentar." }); } }); }); this.listo.catch(() => {}); p.postMessage({ carpeta: CARPETA }); }
+    return this.listo;
+  },
+  pon(m) { if (this.alOir) this.p?.postMessage(m); }, termina() { this.p?.postMessage({ termina: true }); }, cierra() { const f = this.alOir; setTimeout(() => { if (this.alOir === f) this.alOir = null; }, 400); clearTimeout(this.reloj); this.reloj = setTimeout(() => this.mata(), 600000); }, mata() { const p = this.p; this.p = null; this.alOir = null; p?.kill(); },
+};
 const sistema = {
+  oido,
   cifra(t) { if (!safeStorage.isEncryptionAvailable()) throw Object.assign(new Error("Esta computadora no deja guardar la llave de forma segura."), { codigo: 500 }); return safeStorage.encryptString(t).toString("base64"); }, descifra: (t) => safeStorage.decryptString(Buffer.from(t, "base64")),
   async abrir(f) { const e = await shell.openPath(f); if (e) throw Object.assign(new Error("Windows no pudo abrirlo."), { codigo: 500 }); }, mostrar: (f) => shell.showItemInFolder(f), enlace: (u) => shell.openExternal(u), copiar: (t) => clipboard.writeText(t), correr, equipo: () => require("os").hostname(),
   /** La persona escoge los archivos; nadie más. */
@@ -30,7 +41,8 @@ else {
     let junto = null; const manda = () => { const x = junto; junto = null; if (w && !w.isDestroyed()) w.webContents.send("estado", x); };
     o.on("estado", (x) => { if (junto) Object.assign(junto, x); else { junto = { ...x }; setTimeout(manda, 33); } }); // a lo más 30 veces por segundo
     o.on("voz", (x) => { if (w && !w.isDestroyed()) w.webContents.send("voz", x); });
+    o.on("dictado", (x) => { if (w && !w.isDestroyed()) w.webContents.send("dictado", x); }); ipcMain.on("oye", (e, m) => { if (e.sender === w?.webContents && e.senderFrame?.url.startsWith("file:") && m instanceof Float32Array && m.length <= 8000 && (o.viva.prendida || o.dicta)) oido.pon(m); });
     ipcMain.handle("pide", (e, que, dato) => (e.senderFrame?.url.startsWith("file:") && e.sender === w?.webContents ? o.pide(String(que), dato) : { error: "No." })); ventana(); o.empezar();
   });
-  app.on("window-all-closed", () => { o?.cerrar(); app.quit(); });
+  app.on("window-all-closed", () => { o?.cerrar(); oido.mata(); app.quit(); });
 }

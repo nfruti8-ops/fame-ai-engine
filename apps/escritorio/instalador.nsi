@@ -25,7 +25,7 @@ ShowUninstDetails nevershow
 !define MUI_ICON "${ICONO}"
 !define MUI_UNICON "${ICONO}"
 !define MUI_WELCOMEPAGE_TITLE "Instalar ORIGEN"
-!define MUI_WELCOMEPAGE_TEXT "El agente en tu computadora. Se conecta con el mismo servidor que ya usas en tu celular.$\r$\n$\r$\nOcupa unos 300 MB. Tus archivos quedan en Documentos, en la carpeta ORIGEN."
+!define MUI_WELCOMEPAGE_TEXT "El agente en tu computadora. Se conecta con el mismo servidor que ya usas en tu celular.$\r$\n$\r$\nOcupa unos 500 MB, y casi la mitad es el oído: así lo que le dices se convierte en texto en tu computadora. Tus archivos quedan en Documentos, en la carpeta ORIGEN."
 !define MUI_FINISHPAGE_TITLE "Listo"
 !define MUI_FINISHPAGE_TEXT "ORIGEN ya está instalado. Al abrirlo te enseña un código: escríbelo en tu celular, en Ajustes, Mi laptop."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\ORIGEN.exe"

@@ -39,10 +39,10 @@ class Agente extends EventEmitter {
   #parar(id) { const t = this.trabajos.get(id); this.trabajos.delete(id); t?.abort(); this.#vivo(id, null); }
 
   /** Si estaba contestando, deja eso y contesta a todo junto. */
-  enviar(texto) {
+  enviar(texto, { voz = false } = {}) {
     const t = texto.trim().slice(0, LARGO); if (!t) return false; const id = this.platica.id, a = this.ahora(); this.#parar(id); delete this.fallos[id];
     this.#cambiar(id, (p) => { const iba = [...p.pasos, ...(p.falta ? [{ ...p.falta, salio: p.pregunta ? DIJO_NO : "No se alcanzó a hacer.", mal: true }] : [])]; // lo que ya había hecho de lo anterior se queda a la vista, y también lo ve el modelo
-      return { ...p, lineas: [...p.lineas, ...(iba.length ? [{ id: nuevoId(), mio: false, texto: "", a, cortada: true, pasos: iba }] : []), { id: nuevoId(), mio: true, texto: t, a }], borrador: "", detenida: false, pasos: [], falta: null, pregunta: false }; });
+      return { ...p, lineas: [...p.lineas, ...(iba.length ? [{ id: nuevoId(), mio: false, texto: "", a, cortada: true, pasos: iba }] : []), { id: nuevoId(), mio: true, texto: t, a, ...(voz ? { voz } : {}) }], borrador: voz ? p.borrador : "", detenida: false, pasos: [], falta: null, pregunta: false }; });
     const i = this.cuaderno.platicas.find((x) => x.id === id); this.#anotar((c) => ({ ...c, abierta: id, platicas: [i ? { ...i, a } : { id, titulo: titulo(t), a, proyecto: this.platica.proyecto }, ...c.platicas.filter((x) => x.id !== id)] })); this.#contestar(id); return true;
   }
   /** Al ver la pantalla: sigue con lo que quedó a medias, o va leyendo la plática para contestar antes. */
@@ -64,7 +64,7 @@ class Agente extends EventEmitter {
     for (let i = van.length - 1; i >= 0; i--) { caben -= (van[i].pasos || []).reduce((n, x) => n + x.salio.length + (x.cuerpo || "").length + 200, 0); if (caben <= 0) break; con.add(i); }
     const proyecto = this.enProyecto(p.proyecto), decidido = c.decidido.filter((x) => x.proyecto === p.proyecto).slice(-30), nombre = this.nombre().trim().slice(0, 40);
     return {
-      mensajes: van.map((x, i) => ({ role: x.mio ? "user" : "assistant", text: x.texto.slice(0, LARGO), ...(!x.mio && usa.length && (x.piensa || x.pasos?.length) ? { piensa: (x.piensa || "").slice(0, 450), ...(x.paso ? { paso: x.paso } : {}), ...(con.has(i) ? { pasos: pasos(x.pasos || []) } : {}) } : {}) })),
+      mensajes: van.map((x, i) => ({ role: x.mio ? "user" : "assistant", text: x.texto.slice(0, LARGO), ...(x.voz ? { voz: true } : {}), ...(!x.mio && usa.length && (x.piensa || x.pasos?.length) ? { piensa: (x.piensa || "").slice(0, 450), ...(x.paso ? { paso: x.paso } : {}), ...(con.has(i) ? { pasos: pasos(x.pasos || []) } : {}) } : {}) })),
       ...(usa.length ? { herramientas: usa, ...(p.pasos.length ? { pasos: pasos(p.pasos) } : {}) } : {}),
       saber: [...c.saber.filter((x) => p.proyecto && x.proyecto === p.proyecto), ...c.saber.filter((x) => !x.proyecto)].slice(0, CABEN).map((x) => x.texto.slice(0, 300)),
       ...(decidido.length ? { decidido: decidido.map((x) => `${dia(x.a, false)}: ${x.texto}`.slice(0, 460)) } : {}), ...(proyecto ? { proyecto: proyecto.nombre.slice(0, 60) } : {}), ...(c.como ? { como: c.como.slice(0, 1000) } : {}), ...(c.nivel !== "medio" ? { nivel: c.nivel } : {}),
@@ -89,20 +89,20 @@ class Agente extends EventEmitter {
         const r = f.salio ? { texto: f.salio, bien: !f.mal } : !this.puede().includes(f.usa) ? { texto: "Esa herramienta está apagada.", bien: false } : await this.manos.hacer(f, en, en.lineas.filter((x) => x.mio).pop()?.texto || "", (x) => this.#sitio(id, x)); if (!mio()) return;
         this.#cambiar(id, (p) => ({ ...p, pasos: [...p.pasos, { ...f, salio: r.texto, mal: !r.bien, a: t, tardo: this.ahora() - t }], falta: null })); this.emit("hizo", id, f, r.bien); this.#vivo(id, (v) => ({ ...v, piensa: "", paso: 0, hace: null }));
       }
-    } catch (e) { if (!mio()) return; if (e.codigo === 422) this.#noSeVale(id, e); else { this.fallos[id] = { mensaje: e.message, codigo: e.codigo || 0 }; if (!e.codigo && !(e instanceof Fallo)) this.emit("raro", e); } } finally { if (mio()) { this.trabajos.delete(id); this.#vivo(id, null); this.emit("cambio", { platica: id }); } }
+    } catch (e) { if (!mio()) return; if (e.codigo === 422) this.#noSeVale(id, e); else { this.fallos[id] = { mensaje: e.message, codigo: e.codigo || 0 }; if (!e.codigo && !(e instanceof Fallo)) this.emit("raro", e); } this.emit("fallo", id, e.message); } finally { if (mio()) { this.trabajos.delete(id); this.#vivo(id, null); this.emit("cambio", { platica: id }); } }
   }
   /** El servidor no acepta ese mensaje: no se queda en la plática, porque estorbaría a todo lo que sigue. */
   #noSeVale(id, e) { this.fallos[id] = { mensaje: e.message, codigo: 422 }; this.#cambiar(id, (p) => { const l = [...p.lineas], i = l.findLastIndex((x) => x.mio); if (i >= 0) l.splice(i, 1); return { ...p, lineas: l, pasos: [], falta: null, pregunta: false }; }); if (!this.#de(id).lineas.length) this.#anotar((c) => ({ ...c, platicas: c.platicas.filter((x) => x.id !== id) })); }
   /** Lo que el servidor va contando mientras piensa. */
   #llega(id, x) {
-    if (x.trozo !== undefined) return this.#vivo(id, (v) => ({ ...v, cede: false, escribe: v.escribe + x.trozo }));
-    if (x.otra) return this.#vivo(id, (v) => (x.revisa ? { ...v, escribe: "", revisa: true } : { ...v, escribe: "", piensa: "", paso: 0, hace: null, cede: true }));
-    if (x.piensa !== undefined) this.#vivo(id, (v) => ({ ...v, cede: false, piensa: x.piensa, paso: x.paso || 0, hace: null })); if (x.usa) this.#vivo(id, (v) => ({ ...v, hace: this.#paso(x) }));
+    if (x.trozo !== undefined) { this.#vivo(id, (v) => ({ ...v, cede: false, escribe: v.escribe + x.trozo })); this.emit("escribe", id, this.vivo[id].escribe); return; }
+    if (x.otra) this.emit("otra", id); if (x.otra) return this.#vivo(id, (v) => (x.revisa ? { ...v, escribe: "", revisa: true } : { ...v, escribe: "", piensa: "", paso: 0, hace: null, cede: true }));
+    if (x.piensa !== undefined) this.#vivo(id, (v) => ({ ...v, cede: false, piensa: x.piensa, paso: x.paso || 0, hace: null })); if (x.usa) { this.#vivo(id, (v) => ({ ...v, hace: this.#paso(x) })); this.emit("usa", id, x.usa); }
   }
   #paso(r) { return { usa: r.usa, con: r.con || {}, piensa: r.piensa || "", paso: r.paso || 0, cuerpo: r.cuerpo || "", salio: r.salio || "", mal: r.mal === true, cortado: r.cortado === true }; }
   #termina(id, r) {
     if (!r.texto) throw new Fallo("No pude contestar esta vez.", 502); const a = this.ahora();
-    this.#cambiar(id, (p) => ({ ...p, lineas: [...p.lineas, { id: nuevoId(), mio: false, texto: r.texto, a, piensa: r.piensa || "", paso: r.paso || 0, dudas: r.sin_fuente || [], pasos: p.pasos }, ...(r.aviso === "crisis" && !p.lineas.at(-1)?.ayuda ? [{ id: nuevoId(), mio: false, texto: "", a, ayuda: true }] : [])], pasos: [], falta: null })); this.emit("termina", id, r.texto);
+    this.#cambiar(id, (p) => ({ ...p, lineas: [...p.lineas, { id: nuevoId(), mio: false, texto: r.texto, a, piensa: r.piensa || "", ...(!r.piensa && p.lineas.findLast((x) => x.mio)?.voz ? { voz: true } : {}), paso: r.paso || 0, dudas: r.sin_fuente || [], pasos: p.pasos }, ...(r.aviso === "crisis" && !p.lineas.at(-1)?.ayuda ? [{ id: nuevoId(), mio: false, texto: "", a, ayuda: true }] : [])], pasos: [], falta: null })); this.emit("termina", id, r.texto);
   }
   #sitio(id, s) { const i = this.#de(id).sitios.findIndex((x) => x.url === s.url); if (i >= 0) return i + 1; this.#cambiar(id, (p) => ({ ...p, sitios: [...p.sitios, s] })); return this.#de(id).sitios.length; }
 

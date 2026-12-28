@@ -16,14 +16,16 @@ function frases(t) {
   return l;
 }
 
+/** Lo que se le pide al servidor para decir una frase con la voz de siempre. */
+const frase = (x) => ({ personaje: "mia", texto: x, voz: 1, siente: "calma", suave: false, ambiente: "", seguido: true });
 /** `pide(cuerpo, alPedazo, señal)`: una frase. `alLlegar(pcm)`: base64, 16 bits, 24 kHz. Devuelve cuántas frases leyó y si se quedaron fuera. */
 async function leer(texto, { pide, alLlegar, señal }) {
   const f = frases(texto), van = f.slice(0, MAXIMO); let bien = 0;
   for (const x of van) {
     if (señal?.aborted) break;
-    try { const r = await pide({ personaje: "mia", texto: x, voz: 1, siente: "calma", suave: false, ambiente: "", seguido: true }, (j) => { if (j.pcm) alLlegar(j.pcm); }, señal); if (r?.pcm) alLlegar(r.pcm); bien++; }
+    try { const r = await pide(frase(x), (j) => { if (j.pcm) alLlegar(j.pcm); }, señal); if (r?.pcm) alLlegar(r.pcm); bien++; }
     catch (e) { if (señal?.aborted) break; if (!bien || ![0, 503].includes(e.codigo)) throw e; } // una frase que no salió no calla a las demás
   }
   return { dichas: bien, faltan: f.length - van.length };
 }
-module.exports = { leer, frases, limpio, TOPE, MAXIMO };
+module.exports = { leer, frase, frases, limpio, TOPE, MAXIMO };
