@@ -39,6 +39,7 @@ scripts/test.sh                 # pruebas automáticas (ver docs/DEPLOYMENT.md)
 | Documento | Contenido |
 |---|---|
 | [Arquitectura](docs/ARCHITECTURE.md) | Flujo de un turno, módulos y decisiones |
+| [LIA 2.0](docs/LIA-2.0.md) | Su forma de ser: modos, ánimo, su gente, apodos y frases exactas en audio |
 | [LÍA 3.0](docs/LIA-3.md) | Auditoría y plan por fases |
 | [Respaldo](docs/RESPALDO.md) | Guardar todo e instalarlo en otro servidor |
 | [Modelos](docs/MODELS.md) | Selección, comparación medida y hardware |

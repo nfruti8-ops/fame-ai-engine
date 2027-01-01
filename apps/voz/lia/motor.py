@@ -188,6 +188,22 @@ def pausas(y, tope):
     return y
 
 
+def sin_soplo(y):
+    """En frases cortas a veces arranca con un soplido de una décima y luego se calla: se oye como si tartamudeara.
+    Si lo primero que suena es corto, mucho más bajito que lo demás y va seguido de silencio, no es una palabra."""
+    salto = SR // 100
+    nivel = np.sqrt(np.mean(y[: len(y) // salto * salto].reshape(-1, salto) ** 2, axis=1))
+    suena = nivel > 0.05 * np.max(nivel)
+    if not suena.any():
+        return y
+    a = int(np.argmax(suena))
+    b = a + int(np.argmin(np.append(suena[a:], False)))
+    c = b + int(np.argmax(np.append(suena[b:], True)))
+    if c < len(nivel) and b - a <= 16 and c - b >= 14 and np.max(nivel[a:b]) < 0.4 * np.max(nivel):
+        return y[max(0, c - 8) * salto :]
+    return y
+
+
 GRAVES = butter(2, 75, fs=SR, btype="highpass", output="sos")
 PRESENCIA = butter(2, [1700, 4100], fs=SR, btype="bandpass", output="sos")
 
@@ -200,7 +216,7 @@ def limpiar(x, tope=34):
     if not np.isfinite(pico) or pico < 0.005:
         raise ValueError("sin señal")
     activos = np.flatnonzero(np.abs(y) > pico * 0.025)
-    y = y[max(0, activos[0] - 1920) : activos[-1] + 3600]
+    y = sin_soplo(y[max(0, activos[0] - 1920) : activos[-1] + 3600])
     y *= min(0.89 / pico, 0.115 / np.sqrt(np.mean(y * y)))
     y = pausas(y, tope)
     fade = np.linspace(0, 1, min(180, len(y) // 2))
