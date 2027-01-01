@@ -17,7 +17,8 @@ function chat(c) {
   return { messages, memories: (c.notas || []).map((text, i) => ({ text, at: AHORA - (i + 3) * 864e5, stable: true, tipo: "dato" })), userName: "Leo", intimo: !!c.intimo, pausa: !!c.pausa };
 }
 (async () => {
-  let l = [...(serie !== "intimo" ? C.general : []), ...(serie !== "general" ? C.intimo : [])].filter((_, i) => i % cada === +desde % cada);
+  let l = [...(serie !== "intimo" ? C.general : []), ...(serie !== "general" ? C.intimo : [])].filter((_, i) => i % cada === +desde % cada)
+    .filter((c) => (!process.env.DE || c.ch === process.env.DE) && (!process.env.TIPOS || new RegExp(process.env.TIPOS).test(c.tipo))); // DE=mia TIPOS='consent|crisis' corre solo esos
   const hechos = new Set(fs.existsSync(salida) ? fs.readFileSync(salida, "utf8").split("\n").filter(Boolean).map((x) => JSON.parse(x).id) : []);
   l = l.filter((c) => !hechos.has(c.id)).sort((a, b) => (a.ch + !!a.intimo).localeCompare(b.ch + !!b.intimo)); // misma ficha seguida: así el modelo no la vuelve a leer
   for (const c of l) {

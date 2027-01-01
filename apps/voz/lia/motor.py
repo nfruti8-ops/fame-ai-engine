@@ -167,16 +167,21 @@ def estilo(voz, siente, suave):
     return ("natural", 0.48) if voz == 1 else ("viva", 0.50)
 
 
-def pausas(y):
-    # Conserva el ritmo hablado. Acorta solo huecos continuos de más de 650 ms.
+def respiro(texto):
+    """Centésimas que puede durar un silencio a media frase. Más, se oye como si el audio se trabara; y sin comas ni puntos no debería haber ninguno."""
+    return 34 if re.search(r"[,.;:?!…]+\s", texto) else 16
+
+
+def pausas(y, tope):
+    # Conserva el ritmo hablado: solo acorta los silencios que se pasan.
     salto = SR // 100
     cuadros = y[: len(y) // salto * salto].reshape(-1, salto)
     silencio = np.sqrt(np.mean(cuadros**2, axis=1)) < 0.004
     bordes = np.diff(np.r_[0, silencio, 0])
     for a, b in reversed(list(zip(np.flatnonzero(bordes == 1), np.flatnonzero(bordes == -1), strict=True))):
-        if b - a <= 65:
+        if b - a <= tope:
             continue
-        izq, der = (a + 21) * salto, (b - 20) * salto
+        izq, der = (a + tope // 2 - 1) * salto, (b - tope // 2 + 1) * salto
         mezcla = np.linspace(0, 1, salto)
         transicion = y[izq : izq + salto] * (1 - mezcla) + y[der : der + salto] * mezcla
         y = np.concatenate([y[:izq], transicion, y[der + salto :]])
@@ -187,7 +192,7 @@ GRAVES = butter(2, 75, fs=SR, btype="highpass", output="sos")
 PRESENCIA = butter(2, [1700, 4100], fs=SR, btype="bandpass", output="sos")
 
 
-def limpiar(x):
+def limpiar(x, tope=34):
     # Corte de graves y presencia leve, sin cambiar tiempo ni altura.
     y = sosfilt(GRAVES, x)
     y += 0.14 * sosfilt(PRESENCIA, y)
@@ -197,7 +202,7 @@ def limpiar(x):
     activos = np.flatnonzero(np.abs(y) > pico * 0.025)
     y = y[max(0, activos[0] - 1920) : activos[-1] + 3600]
     y *= min(0.89 / pico, 0.115 / np.sqrt(np.mean(y * y)))
-    y = pausas(y)
+    y = pausas(y, tope)
     fade = np.linspace(0, 1, min(180, len(y) // 2))
     y[: len(fade)] *= fade
     y[-len(fade) :] *= fade[::-1]
@@ -213,7 +218,8 @@ class Seguido:
     """Lo mismo que `limpiar`, conforme sale la voz. El volumen no puede esperar a la frase completa: empieza con lo que
     suele medir y se corrige con lo que lleva dicho. Difiere unos 2 dB al empezar y 1 dB después de dos segundos."""
 
-    def __init__(self, mandar):
+    def __init__(self, mandar, tope=34):
+        self.tope = tope
         self.mandar, self.dicho, self.g, self.pico = mandar, 0, None, PICO
         self.zg, self.zp = np.zeros((len(GRAVES), 2)), np.zeros((len(PRESENCIA), 2))
         self.antes, self.cola = np.empty(0), np.empty(0)
@@ -240,7 +246,7 @@ class Seguido:
         self.pico = max(self.pico, real)
         self.energia, self.n = self.energia + np.sum(x * x), self.n + len(x)
         g = min(0.89 / self.pico, 0.115 / np.sqrt(self.energia / self.n))
-        x = pausas(x * np.linspace(g if empieza else min(self.g, 0.89 / self.pico), g, len(x)))
+        x = pausas(x * np.linspace(g if empieza else min(self.g, 0.89 / self.pico), g, len(x)), self.tope)
         self.g = g
         x = np.concatenate([self.cola, x])
         # La orilla se queda para la siguiente vez: así siempre hay algo que apagar poco a poco cuando termina.
@@ -317,7 +323,7 @@ def decir_seguido(motor, p, mandar, cancel=lambda: False):
         return mandar(decir(motor, p, cancel))
     perfil, temp = estilo(p["voz"], p.get("siente"), p.get("suave"))
     for frase, semilla in intentos(texto):
-        voz = Seguido(mandar)
+        voz = Seguido(mandar, respiro(texto))
         try:
             voz.mete(
                 motor.synth(frase, perfil, temp, steps=2, seed=semilla, cancel=cancel, sale=voz.mete), True
@@ -339,7 +345,7 @@ def decir(motor, p, cancel=lambda: False):
             y = motor.synth(frase, perfil, temp, steps=2, seed=semilla, cancel=cancel)
             if len(y) < SR * max(0.32, len(texto) / 29):
                 continue
-            pcm = limpiar(y)
+            pcm = limpiar(y, respiro(texto))
         except ValueError:
             continue
         if not corta or not mochada(pcm, texto, frase[0] != "."):

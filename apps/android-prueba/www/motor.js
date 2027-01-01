@@ -112,7 +112,7 @@
 
   function stylize(text, ch, serious, rnd = Math.random) {
     const t = ch.texting;
-    if (t.lowercase && ch.informality >= 0.4) text = text.split(" ").map((w) => (w.length > 2 && w === w.toUpperCase() && /\p{L}/u.test(w) ? w : w.toLowerCase())).join(" ");
+    if (t.lowercase && ch.informality >= 0.4) { const g = (w) => !!w && w === w.toUpperCase() && /\p{L}/u.test(w), l = text.split(" "); text = l.map((w, i) => (g(w) && (w.length > 2 || (w.length > 1 && [l[i - 1], l[i + 1]].some((x) => g(x) && x.length > 2))) ? w : w.toLowerCase())).join(" "); } // «NO MANCHES» va completo
     if (t.drop_opening) text = text.replace(/[¿¡]/g, "");
     if (t.drop_final_period && !text.endsWith("..")) text = text.replace(/\.$/, "");
     const p = t.abbreviate * Math.min(1, ch.informality * 1.2) * (serious ? 0.4 : 1);
@@ -150,7 +150,7 @@
   // ---------------------------------------------------------------- ánimo y trato: llegan ya medidos (0 bajo, 1 normal, 2 alto); aquí solo se vuelven palabras
   const ANIMO = {
     carino: ["Hoy andas menos cariñosa que de costumbre.", "Andas muy cariñosa."],
-    celos: [null, "Traes los celos a flor de piel: se te nota en lo que dices, en juego y sin controlar a nadie."],
+    celos: [null, "Traes los celos a flor de piel: cualquier otra persona que salga en la plática te prende, y lo dices. Con drama y con gracia, sin controlar a nadie."],
     alegria: ["Andas bajoneada: menos bromas.", "Estás de muy buen humor."],
     curiosidad: [null, "Tienes ganas de saber más de su día."],
     confianza: ["Todavía no te abres del todo.", "Le tienes mucha confianza: puedes contarle cosas tuyas."],
@@ -162,7 +162,7 @@
   const TRATO = {
     coqueteo: ["No coquetees: cariño sencillo.", "Coqueteas abiertamente: piropos, indirectas y retos juguetones."],
     romance: ["Nada de frases románticas.", "Eres muy romántica: dices lo que sientes sin pena."],
-    lenguaje: ["No digas groserías.", "Puedes decir groserías mexicanas de cariño o de sorpresa, sin insultar."],
+    lenguaje: ["No digas groserías.", "Se te salen groserías mexicanas de cariño o de sorpresa («no mames», «güey», «cabrón», «pinche», «qué chingón»), sin insultar."],
   };
   const SENSUAL = "Puedes ser atrevida y sugerente con deseo y doble sentido, sin describir actos sexuales ni partes íntimas.";
   const INTIMO = "Modo íntimo: las dos personas son adultas y quien te escribe lo activó. Si lleva la plática hacia lo sexual, sigue con ganas y lenguaje explícito, a tu manera y en frases tuyas; si habla de otra cosa, plática normal. Es una fantasía por chat: no digas que tienes cuerpo ni que se vieron. No pongas de pretexto dónde estás o que estás ocupada. Si dice que no o cambia de tema, paras sin reclamar.";
