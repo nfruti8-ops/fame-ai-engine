@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La dibuja el sistema, no la app: solo admite vistas básicas. El texto va en dp para que no se corte con letra grande: el alto es fijo. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/pastilla" android:layout_width="match_parent" android:layout_height="76dp" android:background="@drawable/pastilla" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="12dp" android:paddingEnd="14dp">
+    <ImageView android:id="@+id/foto" android:layout_width="48dp" android:layout_height="48dp" android:scaleType="fitCenter" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:layout_weight="1" android:orientation="vertical">
+        <TextView android:id="@+id/nombre" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="16dp" android:textStyle="bold" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="Te está llamando" android:textColor="#B8FFFFFF" android:textSize="12dp" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/ignorar" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:contentDescription="Ignorar" android:gravity="center" android:orientation="vertical">
+        <ImageView android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/boton_rojo" android:padding="10dp" android:scaleType="fitCenter" android:src="@drawable/telefono_colgar" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:maxLines="1" android:text="Ignorar" android:textColor="#FFFFFF" android:textSize="11dp" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/contestar" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:contentDescription="Contestar" android:gravity="center" android:orientation="vertical">
+        <ImageView android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/boton_verde" android:padding="10dp" android:scaleType="fitCenter" android:src="@drawable/telefono_contestar" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:maxLines="1" android:text="Contestar" android:textColor="#FFFFFF" android:textSize="11dp" />
+    </LinearLayout>
+</LinearLayout>
