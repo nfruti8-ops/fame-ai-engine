@@ -1,0 +1,37 @@
+{
+  "pocket/text_conditioner.onnx": {
+    "url": "https://huggingface.co/OpenVoiceOS-Model-Exports/pockettts-es-kyutai-unicode/resolve/main/text_conditioner.onnx",
+    "size": 16388344,
+    "sha256": "836ad5231fffe6d8fd23c8340d6d91676f466cd35057afd06b7db6ab69baae11"
+  },
+  "pocket/bos_before_voice.npy": {
+    "url": "https://huggingface.co/OpenVoiceOS-Model-Exports/pockettts-es-kyutai-unicode/resolve/main/bos_before_voice.npy",
+    "size": 4224,
+    "sha256": "2c77a716ac206316d6656bdb4cf09e8a2fc9fa7a7f6cde4cceadc3fd7bb1d2a1"
+  },
+  "pocket/bundle.json": {
+    "url": "https://huggingface.co/OpenVoiceOS-Model-Exports/pockettts-es-kyutai-unicode/resolve/main/bundle.json",
+    "size": 24365,
+    "sha256": "c9f18b5fc326c2a99f645588b79ef27ef3c9c6c3066f8df73bccb7f7c1f855b3"
+  },
+  "pocket/flow_lm_main_int8.onnx": {
+    "url": "https://huggingface.co/OpenVoiceOS-Model-Exports/pockettts-es-kyutai-unicode/resolve/main/flow_lm_main_int8.onnx",
+    "size": 76341079,
+    "sha256": "9b020318976e0437bcc78ad0f4a49bf1de6e6e2193c6b0380398038601f9a270"
+  },
+  "pocket/tokenizer.model": {
+    "url": "https://huggingface.co/OpenVoiceOS-Model-Exports/pockettts-es-kyutai-unicode/resolve/main/tokenizer.model",
+    "size": 60895,
+    "sha256": "aac2b96478e3e3068712bd5c45dc196f84b7341ea72587c33a2094957f0c1b0c"
+  },
+  "pocket/flow_lm_flow.onnx": {
+    "url": "https://huggingface.co/OpenVoiceOS-Model-Exports/pockettts-es-kyutai-unicode/resolve/main/flow_lm_flow.onnx",
+    "size": 39097095,
+    "sha256": "2f6300c6a07ee637213c142505ade9af5b257035fef0dd2561bcdbb022d68842"
+  },
+  "pocket/mimi_decoder.onnx": {
+    "url": "https://huggingface.co/OpenVoiceOS-Model-Exports/pockettts-es-kyutai-unicode/resolve/main/mimi_decoder.onnx",
+    "size": 41471926,
+    "sha256": "ee9684cd12e6bf6b466515da47742e6016335a20ad5cb57e2946bbf4ff669ec2"
+  }
+}

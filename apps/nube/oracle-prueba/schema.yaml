@@ -1,0 +1,15 @@
+title: Servidor de FAME (30 días de prueba)
+description: Crea tu servidor con los créditos de prueba. No cambies nada, solo toca Siguiente y Crear.
+schemaVersion: 1.1.0
+version: "1"
+locale: es
+variableGroups:
+  - title: Datos de tu cuenta (se llenan solos)
+    visible: false
+    variables: [tenancy_ocid, compartment_ocid, region]
+variables:
+  tenancy_ocid: { type: string, required: true }
+  compartment_ocid: { type: string, required: true }
+  region: { type: string, required: true }
+outputs:
+  direccion_para_claude: { type: string, title: Mándale esto a Claude, visible: true }

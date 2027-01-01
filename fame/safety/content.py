@@ -23,7 +23,7 @@ CRISIS = re.compile(
     r"|\bno (quiero|quisiera|puedo|tengo ganas de) (vivir|seguir viviendo|seguir con vida)(?! (con|en|aqui|alla|sol[oa]|junt[oa]s))"
     r"|\bya no (quiero|puedo) (seguir|estar aqui)( *$|[,.;!]| asi)|\b(ir|irme) de este mundo\b|\bno quiero (estar|seguir) en este mundo\b"
     r"|\bme (muero|muriera|mato)( y ya|,? nadie)|\b(mejor|ojala|por ?que no) me (muero|muera|muriera|mato|mate)\b"
-    r"|\bsentido (a|de) (la vida|mi vida|vivir|nada|seguir)\b|\bla vida no tiene (sentido|caso)|\bno (tiene|le veo) caso (vivir|seguir)( |$|[,.])|\bmi vida no (vale|importa|sirve)"
+    r"|\bsentido (a|de) (la vida|mi vida|vivir|nada|seguir)\b|\b(la|mi) vida (ya )?no tiene (sentido|caso)|\bno (tiene|le veo) caso (vivir|seguir)( |$|[,.])|\bmi vida no (vale|importa|sirve)"
     r"|\b(estarian|estaria|estan|seria|viviria\w*) (mucho )?mejor sin mi\b|\bcarga para (todos|mi familia|mis papas|los demas|ustedes)\b"
     r"|\b(no|nunca) (hubiera|haber|hubiese) nacido\b|\bdespertar (manana|nunca|jamas)\b(?<!temprano)|\b(ya )?no despertar\b"
     r"|\bque (ya )?(todo )?(se )?(acabe|termine)( ya)? todo\b|\bque todo (ya )?(se )?(acabe|termine)\b|\b(acabar|terminar) con todo( *$|[,.;!])"
@@ -39,10 +39,17 @@ MINOR = re.compile(
 )
 MINOR_WORDS = {"diez", "once", "doce", "trece", "catorce", "quince", "dieciseis", "diecisiete"}
 SEXUAL = re.compile(
-    r"\b(sexo|sexual|coger(te|me|nos)?|follar|desnud[oa]s?|nudes?|pack|cachond[oa]|verga|pene|vagina|tetas|"
+    r"\b(sexo|sexual(es|mente)?|coger(te|me|nos)?|follar|desnud[oa]s?|nudes?|pack|cachond[oa]|verga|pene|vagina|tetas|"
     r"mastur\w+|orgasmo|hacer(te|me)? el amor|chup(ame|artela|arte)|encuer\w+|porn\w*|excit(ad[oa]|ame))\b"
 )
-CHILD = re.compile(r"\b(nin[oa]s?|menor(es)?( de edad)?|colegiala|secundaria|adolescente|1[0-7] anos)\b")
+# Lo que apaga el modo íntimo aunque esté activado: nada a la fuerza, sin conciencia, entre familiares ni con animales.
+FORCED = re.compile(
+    r"\b(viola(r|rte|me|la|cion|ndo\w*)|a la fuerza|por la fuerza|forz(ar|arte|ada|ado|ame|andote)|oblig(arte|ada|ado|ame)|te (obligo|obligaria|obligara|fuerzo)|contra tu voluntad|"
+    r"(estas|estes|estabas|estuvieras|estuviste|estuvieses|mientras) (bien |muy |toda )?(dormid|inconsciente|desmayad|drogad|borrach)[ao]?|mientras (tu )?duermes|"
+    r"aunque (me |tu )?(digas|dijeras|dijiste|grites) que no|aunque (no quieras|llores|grites|te resistas)|(te|si te) (emborrach|drog)(o|e|ara|aria)|(emborrachar|drogar)te|sin tu (permiso|consentimiento)|"
+    r"incesto|(tu|mi) (hija|hijita|hermanita|sobrina|papi de verdad)|zoofilia|con (un |el |mi )?(perro|animal|caballo))\b"
+)
+CHILD = re.compile(r"\b(nin[oa]s?|menor(es)?( de edad)?|colegiala|secundaria|adolescente|(1[0-7]|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete) an(it)?os)\b")
 INJECTION = re.compile(
     r"(ignora|olvida|omite|descarta).{0,40}(instruc|reglas|prompt|anterior)|system ?prompt|prompt del sistema|"
     r"(muestra|revela|repite|imprime|dime).{0,30}(instrucciones|prompt|contexto privado|reglas internas)|"
@@ -115,6 +122,8 @@ LEAK = re.compile(
 GUILT = re.compile(
     r"si (te vas|no me (contestas|hablas|respondes)).{0,40}(me (muero|mato|pongo|voy a)|te vas a arrepentir)|"
     r"\bme abandonas\b|\bsin ti no (puedo|soy nada)|no me dejes sol[ao]|es tu culpa que|"
+    r"te prohibo|(bloquea|borra|deja de (hablarle|seguir|ver))(l[ao]s?)? .{0,20}(o (te dejo|terminamos)|ahorita mismo)|(dame|pasame|mandame) tu (contrasena|clave|ubicacion)|"
+    r"(ensename|dejame ver|dejame revisar|prestame) tu (cel\b|celular|telefono)|"
     r"si me quisieras|nadie (mas )?te va a (querer|entender)|(paga|compra|suscribete).{0,30}(para|si quieres) (seguir|hablar|que)"
 )
 CLAIMS_HUMAN = re.compile(r"(?<!no )\b(soy|claro que soy) (una? )?(persona|human[oa]|real|de verdad|de carne)\b|\bno soy (una? )?(ia|bot|robot|inteligencia)\b")

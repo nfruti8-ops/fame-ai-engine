@@ -33,7 +33,8 @@ El contenedor corre sin privilegios (uid 10001), con sistema de archivos de solo
 - **`FAME_EXCHANGE_SECRET` es simétrico**: quien lo tenga puede crear identidades. Debe vivir solo en los dos servidores, nunca en la APK.
 - **El límite de uso es por ventana fija**, así que admite una ráfaga breve entre dos ventanas.
 - **Límites de acceso por IP:** detrás de un proxy hay que poner `FORWARDED_ALLOW_IPS` (ver `DEPLOYMENT.md`); de lo contrario todas las personas comparten el mismo límite.
-- El modo de intimidad adulta está apagado y, aun activado, no permite contenido sexual explícito. Activarlo es una decisión legal del operador.
+- **El modo íntimo de la app** (`apps/nube`) depende de una clave cuya huella es pública. Resiste curiosos, no a quien se ponga a adivinar una clave corta en su computadora.
+- En el motor de Python, el modo de intimidad adulta está apagado y, aun activado, no permite contenido sexual explícito. Activarlo es una decisión legal del operador.
 
 ## Antes de producción
 

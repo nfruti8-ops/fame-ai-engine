@@ -3,7 +3,8 @@
   "name": "FAME: servidor para el celular",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
   "features": { "ghcr.io/devcontainers/features/docker-in-docker:2": {}, "ghcr.io/devcontainers/features/github-cli:1": {} },
-  "hostRequirements": { "cpus": 4, "memory": "16gb", "storage": "32gb" },
+  // El equipo básico, que tienen todas las cuentas. Con 4 núcleos contesta más rápido y las horas gratis duran la mitad.
+  "hostRequirements": { "cpus": 2, "memory": "8gb", "storage": "32gb" },
   "forwardPorts": [8085],
   "portsAttributes": { "8085": { "label": "FAME (cifrado)", "onAutoForward": "silent" } },
   // Se repite cada vez que se abre: arranca lo que esté apagado y no borra nada.

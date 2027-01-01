@@ -1,4 +1,4 @@
-# Servidor aislado. «motor» tiene el modelo, los chats en memoria y la clave, y NO tiene red. «puerta» tiene red y no tiene nada más.
+# Servidor aislado. «motor» tiene el modelo, los chats en memoria y la llave privada, y NO tiene red. «puerta» tiene red y no tiene nada más.
 name: fame-prueba
 x-cerrado: &cerrado
   image: fame-prueba
@@ -15,9 +15,21 @@ services:
     build: .
     network_mode: none
     pids_limit: 200
-    mem_limit: 14g
-    environment: {SOCKET: /enlace/motor.sock, MODELO: /modelos/gemma-4-E4B_q4_0-it.gguf, CODIGO_ARCHIVO: /clave, HILOS: "${HILOS:-4}"}
-    volumes: ["${MODELOS:?}:/modelos:ro", "${CLAVE:?}:/clave:ro", "enlace:/enlace"]
+    mem_limit: "${MEMORIA:-14848m}"
+    # GOMP_SPINCOUNT: los hilos del modelo ceden el procesador al esperarse entre sí. Sin esto, en cuanto ella hablaba el modelo casi se detenía, y su voz tardaba más.
+    # RED=0: el servidor es solo para Lía; la red de 1,500 personajes queda apagada, sin borrar nada. RED=1 la enciende.
+    environment: {GOMP_SPINCOUNT: "3000", SOCKET: /enlace/motor.sock, MODELO: /modelos/gemma-4-E4B_q4_0-it.gguf, VISTA: /modelos/gemma-4-E4B-it-mmproj.gguf, MODELO_GRANDE: /modelos/gemma-4-26B-A4B-it-UD-Q2_K_XL.gguf, VISTA_GRANDE: /modelos/gemma-4-26B-mmproj-F16.gguf, RED: "${RED:-0}", LIGERO_DESDE: "${LIGERO_DESDE:-}", MODELO_LLAMADA: /modelos/gemma-4-E2B_q4_0-it.gguf, SENTIDO: /modelos/multilingual-e5-small-q8_0.gguf, LENTO: "${LENTO:-}", LLAVE: /llave, HILOS: "${HILOS:-4}", CASA: /casa, ABIERTO: "${ABIERTO:-}"}
+    volumes: ["${MODELOS:?}:/modelos:ro", "${LLAVE:?}:/llave:ro", "${CASA:?}:/casa", "enlace:/enlace", "voz:/voz"]
+  voz:
+    <<: *cerrado
+    profiles: [voz]
+    image: fame-voz
+    build: ../voz/lia
+    network_mode: none
+    pids_limit: 40
+    mem_limit: 1200m
+    cpu_shares: 4096  # si coinciden, la voz va antes que el modelo: es lo que se está esperando oír
+    volumes: ["${MODELOS:?}/voz:/modelos:ro", "voz:/voz"]
   puerta:
     <<: *cerrado
     depends_on: [motor]
@@ -25,7 +37,8 @@ services:
     environment: {SOCKET: /enlace/motor.sock, PORT: "8085"}
     pids_limit: 40
     mem_limit: 128m
-    ports: ["127.0.0.1:8085:8085"]
+    ports: ["${ABRIR:-127.0.0.1}:8085:8085"]
     volumes: ["enlace:/enlace"]
 volumes:
+  voz: {driver_opts: {type: tmpfs, device: tmpfs, o: "uid=${UID_:?},gid=${GID_:?},mode=0700"}}
   enlace: {driver_opts: {type: tmpfs, device: tmpfs, o: "uid=${UID_:?},gid=${GID_:?},mode=0700"}}

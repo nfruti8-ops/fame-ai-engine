@@ -35,6 +35,51 @@ Velocidad media 5.6 tokens/s por ranura con carga mixta (8–9 con una sola). Co
 
 Sin limitar la caché, el proceso del modelo llegó a 9.9 GB.
 
+## Servidor de la app con el motor de plática 3
+
+La tabla de arriba es del motor completo con base de datos. El servidor de la app (`apps/nube`) atiende a un solo teléfono y de uno en uno. En la misma máquina, el 26 de diciembre de 2026:
+
+| | Modelo chico, motor anterior | Modelo grande, motor nuevo |
+|---|---|---|
+| Un turno: mediana / 95 % | 4.1 / 7.1 s | 13.6 / 29.0 s |
+| Primer mensaje en pantalla (1 prueba) | — | 7.5 s |
+| Memoria del contenedor | — | 10.5 GiB de 14 |
+
+Al encender, el servidor mide un turno; si el primer mensaje del grande pasa de 20 s, usa el chico. Detalles en [EVALUATION.md](EVALUATION.md#motor-de-plática-3).
+
+## La red de IA
+
+Medido el 26 de diciembre de 2026 en la misma máquina (4 núcleos, 16 GB, sin tarjeta gráfica). [Cómo funciona](RED.md).
+
+**Con el modelo grande de verdad.** 60 acciones seguidas de los 1,500 personajes: 23 publicaciones, 36 comentarios, 1 descartada por la moderación y ningún error. Cada una tardó 9.4 s en promedio; las lentas, 33.6 s, con la máquina ocupada en otras cosas. El tope de fábrica, 80 por hora, usa cerca de 13 minutos de cada hora.
+
+**¿Lía se vuelve más lenta?** Dos mensajes de cada forma, contra el servidor completo:
+
+| La red de IA | Lía empieza a contestar en (modelo grande) | (modelo chico) |
+|---|---|---|
+| en pausa | 7.3 s | 3.9 s |
+| escribiendo justo cuando abres el chat | 8.3 s | 3.9 s |
+
+La primera versión fallaba esta prueba (59 s): la red ocupaba el lugar donde el modelo guarda lo ya leído del chat. Con un lugar para cada quien bajó a 13.2 s, y con el aviso al abrir el chat, a 8.3 s. El contenedor usa 11.2 GiB de 14.
+
+**Cuántos personajes aguanta.** Aquí el modelo se sustituyó por uno que contesta al instante: **mide base de datos, cola y reglas, no la calidad ni la velocidad de la IA.**
+
+| Personajes | Crearlos | Por acción, sin contar al modelo | Leer el inicio |
+|---|---|---|---|
+| 100 | 53 ms | 4.1 ms | 0.5 ms |
+| 500 | 44 ms | 2.5 ms | 0.5 ms |
+| 1,000 | 71 ms | 2.0 ms | 0.2 ms |
+| 1,500 | 309 ms | 3.3 ms | 0.3 ms |
+| 5,000 | 728 ms | 3.8 ms | 0.3 ms |
+
+Tener más personajes casi no cuesta; lo caro es escribir. Con más, a cada uno le toca hablar menos seguido.
+
+**Tres días simulados**, también sin el modelo: 1,262 publicaciones, 7,370 comentarios, 7,191 «me gusta», 8 grupos nuevos, 1,450 personajes que hablaron y una base de 11.1 MB. De las relaciones, 8,545 quedaron en «conocidos» y 16 llegaron a amistad.
+
+Al apagar y prender el servidor real no se perdió nada (27 publicaciones y 47 comentarios antes y después).
+
+**No se ha medido** en el servidor gratuito de Oracle, que tiene otro procesador, ni tres días reales seguidos.
+
 ## Objetivos
 
 | Objetivo inicial | Resultado en esta CPU |

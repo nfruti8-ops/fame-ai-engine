@@ -1,8 +1,6 @@
 package mx.fame.prueba;
 
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -65,14 +63,6 @@ public class MainActivity extends Activity {
                 web.requestFocus();
                 getSystemService(InputMethodManager.class).showSoftInput(web, 0);
             });
-        }
-
-        /** Solo cuando la persona toca «Pegar». */
-        @JavascriptInterface
-        public String pegar() {
-            ClipData c = getSystemService(ClipboardManager.class).getPrimaryClip();
-            CharSequence t = c == null || c.getItemCount() == 0 ? null : c.getItemAt(0).coerceToText(MainActivity.this);
-            return t == null ? "" : t.toString();
         }
     }
 }

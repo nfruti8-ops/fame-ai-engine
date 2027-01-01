@@ -1,7 +1,6 @@
 (function () {
   "use strict";
   const M = globalThis.Motor, N = globalThis.Nativo, app = document.getElementById("app");
-  const GB = (b) => (b / 1e9).toFixed(1) + " GB";
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
   /** Crea elementos sin HTML: lo que escriban la persona o el modelo siempre es texto. */
@@ -18,63 +17,59 @@
 
   // ---------------------------------------------------------------- servidor
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
-  const LINK = /(https:\/\/[^\s\/#]+|http:\/\/127\.0\.0\.1:\d+)\/?#([\w-]{43})(?![\w-])/;
-  const X = globalThis.Cifrado;
-  let keys = null, keysOf = "";
-  /** Todo va cifrado con la clave del enlace, y la clave no se envía. text/plain evita la consulta previa del navegador, que algunos túneles rechazan. */
-  async function api(route, body) {
-    if (keysOf !== cfg.code) { keys = await X.claves(cfg.code); keysOf = cfg.code; }
-    const sealed = await X.sellar(keys.ida, JSON.stringify(body), route), stop = new AbortController(), t = setTimeout(() => stop.abort(), 280000);
-    let r, text;
+  // El servidor publica aquí su dirección y sus llaves PÚBLICAS cada vez que enciende. La app no lleva ninguna clave.
+  const WHERE = globalThis.FAME_PRUEBA || (location.protocol === "file:" ? "https://raw.githubusercontent.com/nfruti8-ops/fame-ai-engine/conexion/conexion.json" : "/conexion.json");
+  const HOST = /^(https:\/\/[a-z0-9-]+-8085\.app\.github\.dev|http:\/\/127\.0\.0\.1:\d+)$/;
+  const X = globalThis.Cifrado, RESTING = "Los personajes están descansando ahora. Intenta más tarde.";
+  let link = null;
+  async function connect() {
+    let c = null;
     try {
-      r = await fetch(cfg.url + route, { method: "POST", headers: { "Content-Type": "text/plain" }, body: sealed, signal: stop.signal });
-      text = await r.text();
-    } catch { throw new Error("No se pudo llegar al servidor. Revisa tu internet y que esté encendido."); } finally { clearTimeout(t); }
-    if (r.status === 401 && text.includes('"codigo"')) throw Object.assign(new Error("La clave no es la de este servidor. Cámbiala en «Cambiar de servidor»."), { status: 401 });
-    let j;
-    try { j = JSON.parse(await X.abrir(keys.vuelta, text, route + "|" + X.id(sealed))); } catch { throw new Error("El servidor está apagado o cerrado al público. Enciéndelo e intenta otra vez."); }
-    if (j.estado === 200) return j.cuerpo;
-    throw Object.assign(new Error(j.cuerpo.error), { status: j.estado });
+      const r = await fetch(WHERE + "?" + Math.floor(Date.now() / 60000)), j = r.ok ? await r.json() : null;
+      if (j && j.v === 2) { c = { url: j.url || location.origin, kem: j.kem, x: j.x }; if (!HOST.test(c.url) && c.url !== location.origin) c = null; }
+    } catch { /* sin red o sin publicar: vale la última que funcionó */ }
+    if (c) save("conexion", c); else c = load("conexion", null);
+    if (!c) throw new Error(navigator.onLine === false ? "No tienes internet. Revisa tu conexión." : RESTING);
+    link = { url: c.url, ses: await X.sesion(c) };
   }
-  /** El servidor se duerme cuando nadie lo usa, para no gastar. Lo despierta y va contando cómo va. */
+  /** Todo va cifrado. text/plain evita la consulta previa del navegador, que algunos túneles rechazan. */
+  async function exchange(route, body) {
+    if (!link) await connect();
+    const { url, ses } = link, m = await X.pedir(ses, JSON.stringify({ ...body, pase: pase() }), route), stop = new AbortController(), t = setTimeout(() => stop.abort(), 280000);
+    try {
+      const r = await fetch(url + route, { method: "POST", headers: { "Content-Type": "text/plain" }, body: m.datos, signal: stop.signal });
+      return JSON.parse(await X.leer(ses, await r.text(), route, m.id));
+    } catch { return null; } finally { clearTimeout(t); }
+  }
+  /** Identifica a este navegador ante el servidor, que solo atiende a un teléfono. Se crea aquí, al azar. */
+  const pase = () => { let p = load("pase", ""); if (!p) { p = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, ""); save("pase", p); } return p; };
+  async function api(route, body) {
+    let j = await exchange(route, body);
+    if (!j) { link = null; j = await exchange(route, body); } // el servidor pudo cambiar de dirección o de llave: la busca otra vez
+    if (!j) { link = null; throw new Error(navigator.onLine === false ? "No tienes internet. Revisa tu conexión." : RESTING); }
+    if (j.estado === 200) return j.cuerpo;
+    throw Object.assign(new Error(j.estado === 502 ? "No pude contestar esta vez." : j.cuerpo.error), { status: j.estado });
+  }
   let waking = null;
-  const awake = (tell) => (waking = waking || (async () => {
-    for (let fase = "", errors = 0; ; ) {
-      const s = await api("/v1/estado", { fase });
-      fase = s.fase;
-      if (fase === "listo") return;
-      if (fase === "error") { if (++errors > 3) throw new Error("El servidor no pudo encender el modelo."); await wait(3000); }
-      tell(fase === "descargando" ? `despertando al servidor, ${Math.floor(s.avance * 100)} %` : "despertando al servidor, ya casi");
-    }
+  const awake = () => (waking = waking || (async () => {
+    for (let i = 0; i < 12; i++) { const s = await api("/v1/estado", {}); if (s.fase === "listo") return; await wait(1000); }
+    throw new Error(RESTING);
   })().finally(() => { waking = null; }));
   const payload = (c) => ({ personaje: c.ch.slug, nombre: cfg.name || "", recuerdos: c.chat.memories, mensajes: c.chat.messages.filter((m) => m.role !== "notice").slice(-1000).map(({ role, text, at }) => ({ role, text, at })) });
 
   window.atras = () => { if (view === "chat") { people(); return true; } if (view === "ajustes") { open(current.ch.slug); return true; } return false; };
 
-  // ---------------------------------------------------------------- inicio y conexión
-  const next = () => (!cfg.adult ? welcome() : !cfg.url ? connect() : people());
+  // ---------------------------------------------------------------- inicio
   function welcome() {
     view = "inicio";
-    const ok = h("input", { type: "checkbox" }), name = h("input", { type: "text", maxLength: 40, placeholder: "Cómo te llamas (opcional)", value: cfg.name || "" });
-    const go = h("button", { className: "fuerte", disabled: true, onclick: () => { cfg.adult = true; cfg.name = name.value.trim(); save("cfg", cfg); next(); } }, "Continuar");
-    ok.addEventListener("change", () => (go.disabled = !ok.checked));
-    show(h("div", { className: "pantalla" }, h("h1", {}, "FAME, versión de prueba"),
-      h("p", {}, "Chatea con seis personajes. Son personajes de inteligencia artificial, no personas."),
-      h("p", { className: "suave" }, "Tus mensajes van cifrados a tu servidor para generar la respuesta, y no se guardan ahí. Los chats se guardan en este teléfono. La IA puede equivocarse o inventar cosas."),
-      name, h("label", { className: "fila" }, ok, h("span", {}, "Tengo 18 años o más")), go));
-  }
-  function connect() {
-    view = "conectar";
-    const box = h("input", { type: "text", placeholder: "https://…/#…", autocomplete: "off", autocapitalize: "off", spellcheck: false }), status = h("p", { role: "status" });
-    const go = h("button", { className: "fuerte", onclick: async () => {
-      const m = LINK.exec(box.value);
-      if (!m) { status.textContent = "Esa línea no está completa. Debe empezar con https:// y llevar un # con la clave."; return; }
-      const old = { url: cfg.url, code: cfg.code };
-      cfg.url = m[1]; cfg.code = m[2]; go.disabled = true; status.textContent = "Conectando…";
-      try { await api("/v1/estado", {}); save("cfg", cfg); people(); } catch (e) { Object.assign(cfg, old); go.disabled = false; status.textContent = e.status === 401 ? "La clave no es correcta. Copia la línea completa." : e.message; }
-    } }, "Conectar");
-    show(h("div", { className: "pantalla" }, h("h1", {}, "Conecta tu servidor"), h("p", {}, "Pega la línea que te dio el servidor al publicarlo."), box,
-      N && h("button", { onclick: () => { box.value = N.pegar(); } }, "Pegar"), go, status, cfg.url && h("button", { onclick: people }, "Cancelar")));
+    const ok = h("input", { type: "checkbox" }), name = h("input", { type: "text", maxLength: 40, placeholder: "Tu nombre", autocomplete: "off", value: cfg.name || "" });
+    const go = h("button", { className: "fuerte", disabled: true, onclick: () => { cfg.adult = true; cfg.name = name.value.trim(); save("cfg", cfg); people(); } }, "Registrarme");
+    const check = () => (go.disabled = !(ok.checked && name.value.trim()));
+    ok.addEventListener("change", check); name.addEventListener("input", check);
+    show(h("div", { className: "pantalla" }, h("h1", {}, "Te damos la bienvenida a FAME"),
+      h("p", {}, "Regístrate y chatea con seis personajes. Son inteligencia artificial, no personas, y pueden equivocarse."),
+      name, h("label", { className: "fila" }, ok, h("span", {}, "Tengo 18 años o más")), go,
+      h("p", { className: "suave" }, "Tu perfil y tus chats se guardan solo en este teléfono. Los mensajes viajan cifrados para poder contestarte.")));
   }
 
   // ---------------------------------------------------------------- personajes
@@ -85,8 +80,7 @@
   function people() {
     view = "lista"; current = null;
     show(h("div", { className: "pantalla" }, h("h1", {}, "¿Con quién quieres hablar?"),
-      M.characters.map((ch) => { const last = chatOf(ch.slug).messages.filter((m) => m.role !== "notice").pop(); return h("button", { className: "persona", onclick: () => open(ch.slug) }, face(ch), h("div", {}, h("b", {}, `${ch.name}, ${ch.age}`), h("span", {}, last ? last.text : ch.occupation))); }),
-      h("button", { onclick: connect }, "Cambiar de servidor")));
+      M.characters.map((ch) => { const last = chatOf(ch.slug).messages.filter((m) => m.role !== "notice").pop(); return h("button", { className: "persona", onclick: () => open(ch.slug) }, face(ch), h("div", {}, h("b", {}, `${ch.name}, ${ch.age}`), h("span", {}, last ? last.text : ch.occupation))); })));
   }
 
   // ---------------------------------------------------------------- chat
@@ -103,8 +97,8 @@
       h("form", { onsubmit: (e) => { e.preventDefault(); const t = input.value.trim(); if (!t) return; input.value = ""; send(c, t); } }, input, h("button", { className: "fuerte", "aria-label": "Enviar" }, "➤")));
     draw(c);
     if (!c.warmed && !c.busy) {
-      c.warmed = c.busy = true; c.note = "conectando…"; draw(c);
-      awake((t) => { c.note = t; draw(c); }).then(() => { c.note = "preparando el chat…"; draw(c); return api("/v1/preparar", payload(c)); })
+      c.failed = null; c.warmed = c.busy = true; c.note = "conectando…"; draw(c);
+      awake().then(() => api("/v1/preparar", payload(c)))
         .catch((e) => { c.warmed = false; if (e.status !== 429) c.failed = e.message; }).then(() => { c.busy = false; c.note = ""; draw(c); run(c); });
     } else run(c);
   }
@@ -117,7 +111,7 @@
     const items = c.chat.messages.slice(-120).map((m) => (m.role === "notice" ? (m.kind === "ayuda" ? helpCard() : h("div", { className: "aviso" }, m.text)) : h("div", { className: "b " + m.role }, m.text)));
     if (!c.chat.messages.length) items.push(h("div", { className: "aviso" }, `${c.ch.name} es un personaje de IA. ${c.ch.bio}`));
     if (c.typing) items.push(h("div", { className: "b character escribiendo", "aria-label": "Escribiendo" }, h("i"), h("i"), h("i")));
-    if (c.failed) items.push(h("div", { className: "aviso" }, c.failed, h("br"), h("button", { onclick: () => { c.failed = null; run(c); } }, "Reintentar")));
+    if (c.failed) items.push(h("div", { className: "aviso" }, c.failed, h("br"), h("button", { onclick: () => { c.failed = null; c.warmed ? run(c) : open(c.ch.slug); } }, "Reintentar")));
     c.state.textContent = c.note ? c.note : c.typing ? "escribiendo…" : M.life(c.ch, Date.now()).activity;
     fill(c.thread, items);
     c.thread.scrollTop = c.thread.scrollHeight;
@@ -142,7 +136,7 @@
         seen = c.chat.messages.length;
         try { r = await api("/v1/responder", payload(c)); } catch (e) {
           if (e.status !== 503) throw e; // se durmió: lo despierta y repite
-          await awake((t) => { c.note = t; draw(c); }); c.note = "";
+          await awake();
           r = await api("/v1/responder", payload(c));
         }
       } while (c.chat.messages.length !== seen && (c.again = (c.again || 0) + 1) < 3);
@@ -171,7 +165,6 @@
 
   // Algunos teclados no salen solos dentro de una app como esta: al tocar un campo se le pide a Android que lo abra.
   if (N) document.addEventListener("click", (e) => { if (e.target.matches && e.target.matches("input[type=text]")) { e.target.focus(); N.teclado(); } });
-  const link = LINK.exec(location.href); // abierto desde el navegador con la dirección completa
-  if (link) { cfg.url = link[1]; cfg.code = link[2]; save("cfg", cfg); history.replaceState(null, "", location.pathname); }
-  next();
+  delete cfg.url; delete cfg.code; save("cfg", cfg); // la versión 0.3 pedía pegar una línea
+  cfg.adult && cfg.name ? people() : welcome();
 })();

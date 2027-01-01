@@ -14,7 +14,7 @@ const assert = (c, m) => { if (!c) throw new Error("FALLO: " + m); console.log("
   await p.click("#login-form .primary");
   await p.waitForSelector("#link[data-state=on]");
   assert((await p.locator("#characters button").count()) === 6, "seis personajes");
-  await p.click("#characters button:has-text('Mía')");
+  await p.click("#characters button:has-text('Lía')");
   await p.waitForSelector("#link[data-state=on]");
   const tab = (t) => p.click(`#tabs button:has-text('${t}')`);
   await tab("Ajustes");
