@@ -18,6 +18,8 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -33,7 +35,7 @@ import mx.fame.app.nucleo.Servidor
 import mx.fame.app.nucleo.Trato
 
 @Composable
-fun Lia(cual: String) = when (cual) { "trato" -> PantallaTrato(); "animo" -> PantallaAnimo(); "iniciativa" -> PantallaIniciativa(); "voz" -> PantallaVoz(); "tareas" -> PantallaTareas(); "informes" -> PantallaInformes(); else -> Nucleo() }
+fun Lia(cual: String) = when (cual) { "trato" -> PantallaTrato(); "modo" -> PantallaModo(); "animo" -> PantallaAnimo(); "iniciativa" -> PantallaIniciativa(); "voz" -> PantallaVoz(); "tareas" -> PantallaTareas(); "informes" -> PantallaInformes(); else -> Nucleo() }
 
 @Composable private fun quien() = LocalFame.current.personajes.first { it.pareja }
 /** Lo que el servidor dice de su voz en este momento; no se da por lista sin preguntarle. */
@@ -52,8 +54,9 @@ private fun Nucleo() {
     Hoja("LÍA CORE", "El estado de cada parte, en este momento") {
         Grupo("Cómo es contigo") {
             Renglon("Conversación", nota = when { f.ajeno -> "Tu servidor no reconoce esta app. Toca para entrar con tu clave"; vivo == null -> "Comprobando"; vivo == true -> "Encendida, solo para este teléfono"; else -> "El servidor está descansando" }, icono = Ico.CHAT, alTocar = { if (f.ajeno) capas.pedirEntrada() else nav.ir(Ruta.Charla(p.slug)) })
+            Renglon("Modo", nota = ModoLia.de(k.modo).let { "${it.titulo}. ${it.nota}" }, icono = Ico.CHISPA, alTocar = ir("modo"))
             Renglon("Cómo te trata", nota = (if (k.complaciente) "Complaciente" else "Celos, coqueteo, límites") + if (v.clave.isNotEmpty()) " · modo íntimo activado" else "", icono = Ico.CORAZON, alTocar = ir("trato"))
-            Renglon("Ánimo", nota = if (!k.animoActivo) "Apagado" else "Ahora: ${Emociones.enPalabras(c.animo ?: Animo(), k.celos, t)}", icono = Ico.CARA, alTocar = ir("animo"))
+            Renglon("Ánimo", nota = if (!k.animoActivo) "Apagado" else Emociones.enPalabras(Emociones.estado(c.animo ?: Animo(), k.celos, t)), icono = Ico.CARA, alTocar = ir("animo"))
             Renglon("Memoria", nota = if (c.recuerdos.size == 1) "1 recuerdo" else "${c.recuerdos.size} recuerdos", icono = Ico.CHISPA, alTocar = { nav.ir(Ruta.Recuerdos(p.slug)) })
             Renglon("Escribe primero", nota = when { !v.ajustes.escribePrimero -> "Apagado"; t < i.pausa -> "En pausa hasta ${horaODia(i.pausa, t).lowercase()}"; else -> "Hasta ${i.alDia} al día, de ${i.desde}:00 a ${i.hasta}:00" }, icono = Ico.CAMPANA, alTocar = ir("iniciativa"))
             Renglon("Voz", nota = voz, icono = Ico.MICROFONO, alTocar = ir("voz"))
@@ -74,6 +77,7 @@ private fun Nucleo() {
 private fun PantallaTrato() {
     val f = LocalFame.current; val capas = LocalCapas.current; val p = quien(); val k = f.vida.ajustes.trato; fun pon(g: (Trato) -> Trato) = f.ajustar { it.copy(trato = g(it.trato)) }
     @Composable fun Nivel(t: String, v: Int, op: List<Pair<Int, String>>, alElegir: (Int) -> Unit) = Caja { Texto(t, estilo = Letra.fuerte); LetraHasta(1.05f) { Segmentos(op, v, alElegir = alElegir) } }
+    @Composable fun Nivel2(t: String, v: String, op: List<Pair<String, String>>, alElegir: (String) -> Unit) = Caja { Texto(t, estilo = Letra.fuerte); LetraHasta(1.05f) { Segmentos(op, v, alElegir = alElegir) } }
     val tres = listOf(0 to "Poco", 1 to "Normal", 2 to "Mucho")
     Hoja("Cómo te trata", "Se nota desde el siguiente mensaje") {
         Grupo { RenglonInterruptor("Complaciente", k.complaciente, "Hace lo que le pides, sin decirte que no ni poner pretextos", Ico.CORAZON) { v -> pon { it.copy(complaciente = v) } } }
@@ -83,6 +87,7 @@ private fun PantallaTrato() {
             Nivel("Coqueteo", k.coqueteo, tres) { v -> pon { it.copy(coqueteo = v) } }
             Nivel("Romance", k.romance, tres) { v -> pon { it.copy(romance = v) } }
             Nivel("Groserías", k.lenguaje, listOf(0 to "Ninguna", 1 to "Normal", 2 to "Con confianza")) { v -> pon { it.copy(lenguaje = v) } }
+            Nivel2("Apodos de cariño", k.apodos, listOf("el" to "De él", "ella" to "De ella", "neutro" to "Neutros", "no" to "Ninguno")) { v -> pon { it.copy(apodos = v) } }
             RenglonInterruptor("Atrevida", k.sensual == 2, "Más insinuaciones y doble sentido", Ico.CHISPA) { v -> pon { it.copy(sensual = if (v) 2 else 1) } }
         }
         Nota("Sus celos son en juego: nunca te controla, amenaza ni te hace sentir culpa.")
@@ -130,11 +135,22 @@ fun Capas.pedirClave() = hoja("Modo íntimo") { c ->
     }
 }
 
+/** Un modo a la vez. Lo mismo se logra escribiéndole «ponte coqueta» o «modo seria». */
+@Composable
+private fun PantallaModo() {
+    val f = LocalFame.current; val p = quien(); val k = f.vida.ajustes.trato; val va = ModoLia.de(k.modo)
+    Hoja("Modo", "Cómo quieres que ande ${p.name}") {
+        Grupo { ModoLia.entries.forEach { m -> Renglon(m.titulo, Modifier.semantics { selected = m == va }, nota = m.nota, alTocar = { f.ajustar { it.copy(trato = it.trato.copy(modo = m.clave)) } }) { if (m == va) Icono(Ico.PALOMA, tam = 20.dp) } } }
+        Nota("También se lo puedes escribir o decir en la llamada: «ponte celosa», «modo romántico» o «quita el modo». Si algo te duele o hay una emergencia, el modo se hace a un lado. Lo que tengas apagado en «Cómo te trata» sigue apagado.")
+    }
+}
+
 @Composable
 private fun PantallaAnimo() {
     val f = LocalFame.current; val p = quien(); val t = ahoraVivo(); val k = f.vida.ajustes.trato; val x = f.chat(p.slug).animo ?: Animo()
     Hoja("Ánimo", "Cambia de a poquito con lo que platican") {
         Grupo { RenglonInterruptor("Que se le note el ánimo", k.animoActivo, "Si lo apagas, siempre está en su estado normal", Ico.CARA) { v -> f.ajustar { it.copy(trato = it.trato.copy(animoActivo = v)) } } }
+        if (k.animoActivo) Grupo { Renglon(Emociones.enPalabras(Emociones.estado(x, k.celos, t)), nota = if (k.modo != ModoLia.LIBRE.clave) "Pero manda el modo ${ModoLia.de(k.modo).titulo.lowercase()}" else "Dura un rato, baja poco a poco y se compone platicando", icono = Ico.PULSO) }
         Grupo("Cómo anda ahora") { Rasgo.entries.forEach { r -> Renglon(r.titulo) { Texto(Emociones.palabra(x, r, k.celos, t).replaceFirstChar { it.uppercase() }, estilo = Letra.menor, color = color.suave) } } }
         if (x.sucesos.isNotEmpty()) Grupo("Qué lo movió") { x.sucesos.asReversed().take(20).forEach { s -> Renglon(s.que) { Texto(horaODia(s.a, t), estilo = Letra.cifras(Letra.nota), color = color.tenue) } } }
         if (x.sucesos.isNotEmpty()) Boton("Volver a su estado normal", Modifier.fillMaxWidth(), Tono.SUAVE, Ico.GIRAR) { f.cambiarChat(p.slug) { it.copy(animo = null) } }
@@ -149,7 +165,7 @@ private fun PantallaIniciativa() {
     Hoja("Escribe primero") {
         Grupo { RenglonInterruptor("Que ${p.name} te escriba primero", a.escribePrimero, "Cuando llevan rato sin hablar", Ico.CHAT) { v -> f.ajustar { it.copy(escribePrimero = v) } } }
         if (a.escribePrimero) {
-            Grupo("De qué te escribe") { for ((k, n) in listOf("dia" to "Lo que está haciendo", "platica" to "Algo que platicaron", "planes" to "Tus planes, para saber cómo te fue", "manana" to "Lo que hará mañana o qué se va a poner", "curiosidad" to "Algo que le da curiosidad de ti", "carino" to "Solo por cariño")) RenglonInterruptor(n, k in i.motivos) { v -> pon { it.copy(motivos = if (v) it.motivos + k else it.motivos - k) } } }
+            Grupo("De qué te escribe") { for ((k, n) in listOf("dia" to "Lo que está haciendo", "platica" to "Algo que platicaron", "planes" to "Tus planes, para saber cómo te fue", "manana" to "Lo que hará mañana o qué se va a poner", "curiosidad" to "Algo que le da curiosidad de ti", "chisme" to "Un chisme de sus amigas", "recuerdo" to "Algo que le contaste hace días", "propuesta" to "Algo que pueden hacer juntos", "carino" to "Solo por cariño")) RenglonInterruptor(n, k in i.motivos) { v -> pon { it.copy(motivos = if (v) it.motivos + k else it.motivos - k) } } }
             Grupo("Cuándo") { Hora("Desde", i.desde) { h -> pon { it.copy(desde = h) } }; Hora("Hasta", i.hasta) { h -> pon { it.copy(hasta = h) } }; Caja { Texto("Máximo al día", estilo = Letra.fuerte); Segmentos(listOf(2 to "2", 4 to "4", 6 to "6", 8 to "8"), i.alDia) { v -> pon { it.copy(alDia = v) } } } }
             if (t < i.pausa) Boton("Quitar la pausa (hasta ${horaODia(i.pausa, t).lowercase()})", Modifier.fillMaxWidth(), Tono.SUAVE) { pon { it.copy(pausa = 0) } } else Boton("Pausar 24 horas", Modifier.fillMaxWidth(), Tono.SUAVE, Ico.RELOJ) { pon { it.copy(pausa = System.currentTimeMillis() + 86_400_000) } }
             Nota("Después de dos mensajes sin respuesta deja de insistir y espera a que escribas. Lo escribe el modelo en el momento: si el servidor está apagado, no llega nada. A veces lo cuenta en un audio, y también puede llamarte de la nada; las llamadas se apagan en Voz.")

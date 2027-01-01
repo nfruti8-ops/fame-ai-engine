@@ -129,12 +129,14 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
             timbrar(id, true)
             return true
         }
+        val modo = if (pareja && "crisis" !in r.marcas && fotos.isEmpty()) cambiarModo(t) else null
         val propone = if (pareja && "crisis" !in r.marcas && citada == null) Planeador.detectar(t, ahora, chat(id).recuerdos)?.takeIf { permiso(it.que) != Permiso.NUNCA } else null
         cambiarChat(id) { c ->
             val nuevos = buildList {
                 add(Mensaje(nuevoId(), YO, t, ahora, fotos, responde, estado = Estado.ENVIANDO))
                 if ("crisis" in r.marcas) add(Mensaje(nuevoId(), AYUDA, "", ahora)) // antes que la respuesta: el modelo tarda
                 if (!citada.isNullOrEmpty()) add(Mensaje(nuevoId(), AVISO, citada, ahora))
+                if (modo != null) add(Mensaje(nuevoId(), AVISO, avisoDeModo(modo), ahora))
             }
             val nuevo = if (propone == null) motor.recordar(t, ahora)?.let(Memoria::preparar) else null
             c.copy(mensajes = c.mensajes + nuevos, recuerdos = if (nuevo == null) c.recuerdos else Memoria.sumar(c.recuerdos, nuevo), borrador = "", archivado = false,
@@ -291,7 +293,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
             while (alTelefono) delay(500)
             sintetizarNota.withLock {
                 if (va.rota) return null
-                val a = System.currentTimeMillis(); intentar { hacerVoz(t, perfil, siente, false, de, ambiente, 45_000) }.also { if (it == null && System.currentTimeMillis() - a > 20_000 && ++va.tardanzas >= 2) va.rota = true }
+                val a = System.currentTimeMillis(); intentar { hacerVoz(t, perfil, siente, de in chats && esPareja(de) && bajito(chat(de)), de, ambiente, 45_000) }.also { if (it == null && System.currentTimeMillis() - a > 20_000 && ++va.tardanzas >= 2) va.rota = true }
             }?.let { return it }
             if (va.rota) return null
             if (i < TOMAS) delay(reposo * i)
@@ -572,6 +574,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         }
         val citada = if (crisis) null else citar(id, t, ahora)
         if (!citada.isNullOrEmpty()) cambiarChat(id) { it.copy(mensajes = it.mensajes + Mensaje(nuevoId(), AVISO, citada, ahora)) }
+        if (!crisis && esPareja(id)) cambiarModo(t)
         val lista = adivinada?.takeIf { it.id == id && citada == null && mismo(it.texto, t) && !(it.fin.isCompleted && it.fin.fallo()) }
         if (lista == null) soltarAdivinada() else adivinada = null
         val animo = animoTras(c, t, revision.marcas, ahora)
@@ -748,7 +751,7 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         if (t < vida.escribeEn) return false
         val antes = chat(p.slug)
         val (motivo, plan) = motivoPara(antes, t) ?: return false
-        val audio = vida.ajustes.voz.notas && motivo in listOf("dia", "manana", "platica") && antes.mensajes.takeLast(12).none { it.nota != null } && Random.nextInt(3) == 0
+        val audio = vida.ajustes.voz.notas && motivo in listOf("dia", "manana", "platica", "chisme") && antes.mensajes.takeLast(12).none { it.nota != null } && Random.nextInt(3) == 0
         val j = alcance.launch {
             val l = try { servidor.responder(p.slug, vida.perfil.nombre, antes.recuerdos, if (antes.llamada.isEmpty()) turnos(antes, p.slug) else historialLia(antes), primero = true, x = contexto(antes, motivo, plan?.text.orEmpty(), audio = audio)) } catch (e: Fallo) { return@launch }
             if (chat(p.slug).mensajes.size != antes.mensajes.size) return@launch // le escribiste mientras tanto: contesta a eso
@@ -796,14 +799,20 @@ class Fame(val motor: Motor, dir: File, private val alcance: CoroutineScope, don
         val clave = if (vida.adulto && !c.esGrupo) vida.clave else ""
         if (!esPareja(c.id)) return Servidor.Contexto(evitar = k.evitar, clave = clave, motivo = motivo, plan = plan, siente = if (c.esGrupo) null else c.siente, pausa = c.pausa, cita = citaDicha[c.id].takeIf { motivo == null }, audio = audio)
         val animo = Rasgo.entries.associate { it.clave to if (k.animoActivo || it == Rasgo.CELOS && k.celos == 0) Emociones.nivel(c.animo ?: Animo(), it, k.celos, t) else 1 }.filterValues { it != 1 }
-        return Servidor.Contexto(animo, mapOf("coqueteo" to k.coqueteo, "romance" to k.romance, "sensual" to k.sensual, "lenguaje" to k.lenguaje).filterValues { it != 1 }, k.evitar, clave, propuestas[c.id]?.que?.clave, motivo, plan, c.siente, c.pausa, citaDicha[c.id].takeIf { motivo == null }, audio, k.complaciente)
+        return Servidor.Contexto(animo, mapOf("coqueteo" to k.coqueteo, "romance" to k.romance, "sensual" to k.sensual, "lenguaje" to k.lenguaje).filterValues { it != 1 }, k.evitar, clave, propuestas[c.id]?.que?.clave, motivo, plan, c.siente, c.pausa, citaDicha[c.id].takeIf { motivo == null }, audio, k.complaciente, k.modo, k.apodos, if (k.animoActivo) Emociones.estado(c.animo ?: Animo(), k.celos, t) else null)
     }
+
+    /** «Ponte celosa», «modo romántico»: se queda así hasta que pidas otro. Devuelve el modo si cambió. */
+    private fun cambiarModo(t: String): ModoLia? = ModoLia.pide(t)?.takeIf { it.clave != vida.ajustes.trato.modo }?.also { m -> ajustar { it.copy(trato = it.trato.copy(modo = m.clave)) } }
+    private fun avisoDeModo(m: ModoLia) = if (m == ModoLia.LIBRE) "Lía vuelve a andar a su manera" else "Lía está en modo ${m.titulo.lowercase()}. Escribe «quita el modo» para que ande a su manera."
+    /** Con sueño habla más bajito. */
+    private fun bajito(c: Chat) = vida.ajustes.trato.let { k -> k.modo == ModoLia.DORMILONA.clave || k.modo == ModoLia.LIBRE.clave && k.animoActivo && Emociones.estado(c.animo ?: Animo(), k.celos, System.currentTimeMillis()).let { it.que == Humor.DORMILONA } }
 
     /** De qué te va a escribir. Un plan tuyo que ya llegó va antes que todo lo demás. */
     private fun motivoPara(c: Chat, t: Long): Pair<String, Recuerdo?>? {
         val m = vida.ajustes.iniciativa.motivos
         if ("planes" in m) Memoria.porSeguir(c.recuerdos, t)?.let { return "planes" to it }
-        return (m - "planes").filter { it != "platica" || c.mensajes.count { x -> !x.esAviso } >= 8 }.randomOrNull()?.let { it to null }
+        return (m - "planes").filter { it != "platica" && it != "recuerdo" || c.mensajes.count { x -> !x.esAviso } >= 8 }.filter { it != "recuerdo" || c.recuerdos.isNotEmpty() }.randomOrNull()?.let { it to null }
     }
 
     /** null si quedó activado; si no, por qué. La clave la revisa el servidor: la app no la conoce. */

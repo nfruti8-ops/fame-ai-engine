@@ -204,7 +204,7 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
     class Turno(val rol: String, val texto: String, val a: Long, val vio: Mirada? = null)
 
     /** Cómo anda el personaje y cómo quieres que te trate. El servidor revisa cada valor. */
-    class Contexto(val animo: Map<String, Int> = emptyMap(), val trato: Map<String, Int> = emptyMap(), val evitar: List<String> = emptyList(), val clave: String = "", val tarea: String? = null, val motivo: String? = null, val plan: String = "", val siente: Sentir? = null, val pausa: Boolean = false, /** La llamada para después: cuándo, «sin hora» o «cancelada». */ val cita: String? = null, /** Que lo cuente en una nota de voz larga. */ val audio: Boolean = false, /** Le da gusto en lo que le pide. */ val complaciente: Boolean = false)
+    class Contexto(val animo: Map<String, Int> = emptyMap(), val trato: Map<String, Int> = emptyMap(), val evitar: List<String> = emptyList(), val clave: String = "", val tarea: String? = null, val motivo: String? = null, val plan: String = "", val siente: Sentir? = null, val pausa: Boolean = false, /** La llamada para después: cuándo, «sin hora» o «cancelada». */ val cita: String? = null, /** Que lo cuente en una nota de voz larga. */ val audio: Boolean = false, /** Le da gusto en lo que le pide. */ val complaciente: Boolean = false, /** Clave del modo que escogiste. */ val modo: String? = null, val apodos: String? = null, val estado: mx.fame.app.lia.EstadoDeAnimo? = null)
 
     /** Lo que dijo y cómo quedó: qué sintió y si lo íntimo está en pausa (null si el servidor todavía es el anterior). */
     class Respuesta(val burbujas: List<String>, val siente: String? = null, val pausa: Boolean? = null)
@@ -239,6 +239,7 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
         if (x.trato.isNotEmpty()) putJsonObject("trato") { x.trato.forEach { (k, v) -> put(k, v) } }
         if (x.evitar.isNotEmpty()) putJsonArray("evitar") { x.evitar.take(8).forEach { add(it.take(40)) } }
         if (x.clave.isNotEmpty()) put("clave", x.clave)
+        x.modo?.let { put("modo", it) }; x.apodos?.let { put("apodos", it) }; x.estado?.let { e -> putJsonObject("estado") { put("que", e.que.clave); put("fuerza", e.fuerza); put("por", e.por.clave); put("hace", e.hace) } }
         x.siente?.let { putJsonObject("siente") { put("e", it.e); put("a", it.a) } }; if (x.pausa) put("pausa", true)
         if (x.audio) put("audio", true); if (x.complaciente) put("complace", true); x.cita?.let { put("cita", it) }; x.tarea?.let { put("tarea", it) }; x.motivo?.let { put("motivo", it); put("plan", x.plan.take(300)) }
     }
@@ -289,7 +290,7 @@ class Servidor(private val donde: String, private val guardada: () -> Conexion?,
             return (u to null).takeIf { SITIO.matches(u) && ('.' in u || "localhost" in u) }
         }
         /** El servidor más viejo con el que esta app hace todo. */
-        private const val MINIMA = "3.12.0"
+        private const val MINIMA = "3.13.0"
         fun alDia(v: String): Boolean {
             fun n(x: String) = x.split('.').map { it.toIntOrNull() ?: 0 }.let { l -> List(3) { l.getOrElse(it) { 0 } } }
             return n(v).zip(n(MINIMA)).firstOrNull { (a, b) -> a != b }?.let { (a, b) -> a > b } ?: true

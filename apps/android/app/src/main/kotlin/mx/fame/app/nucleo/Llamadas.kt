@@ -51,6 +51,9 @@ object Llamadas {
     /** Lo que quiere que diga no dice si lo pide: «mándame un audio diciendo que te mando un beso». */
     private val loQueDiga = Regex("""\b(?:diciendo\w*|(?:que|donde|en (?:el|la) que) (?:solo |nomas )?(?:me |le |nos )?digas?|y (?:me |le )?di(?:me|le|gas)?)\b.*""")
     private val suVoz = Regex("""\b(?:quiero|quisiera|dejame|necesito|extrano|se me antoja) (?:oir|oirte|escuchar|escucharte)(?: tu voz)?$|\b(?:cuenta|di|platica|explica)(?:me|melo)\b.*\bcon tu voz\b""")
+    /** «Lee esto en voz alta: …», «graba esto: …», «repite con tu voz: …». Lo que va después lo dice tal cual (servidor, alma/literal.cjs). */
+    private val fiel = Regex("""^(?:(?:oye|amor|lia|ahora|porfa|a ver) )*(?:di|dime|dilo|repite|repiteme|lee|leeme|leelo|graba|grabame) (?:(?:esto|eso|lo siguiente|exactamente|tal cual) )?(?:(?:en voz alta|con (?:tu|una) voz|en audio)(?: \w+)?|(?<=(?:graba|grabame) (?:esto|eso) )(?=\S))""")
+    private val conTuVoz = Regex("""^(?:(?:oye|amor|lia|ahora|porfa) )*(?:di|dime|dile|repite|repiteme) .{2,200} con tu voz$""")
     /** Quiere otro, o de otro tamaño: vale en cualquier parte del mensaje. */
     private val pideMas = Regex("""\b(?:(?:mas|muy|tan|bien|demasiado|super) $TAMANO|cortit[oa]s?|larguit[oa]s?|dur[oae]n? (?:muy |bien )?(?:poco|poquito|mas|menos|mucho|$DURA)|(?:solo|nomas|de) $DURA|un minuto|(?:manda|graba|echa|haz)(?:me|te)? (?:otro|uno)|alargalo|acortalo)\b""")
     /** Estas solo si es todo lo que dijo. */
@@ -61,7 +64,7 @@ object Llamadas {
     fun pideAudio(t: String, trasAudio: Boolean = false): Boolean {
         val todo = plano(t); if (todo.length > 300) return false
         val x = todo.replace(loQueDiga, "").trim()
-        if (directo.containsMatchIn(x) || soloAudio.matches(x) || suVoz.containsMatchIn(todo)) return true
+        if (directo.containsMatchIn(x) || soloAudio.matches(x) || suVoz.containsMatchIn(todo) || fiel.containsMatchIn(todo) || conTuVoz.containsMatchIn(todo)) return true
         if (porAudio.containsMatchIn(x) && quiereOir.containsMatchIn(x) && !mioElAudio.containsMatchIn(x)) return true
         if (!trasAudio || deOtraCosa.containsMatchIn(x)) return false
         return pideMas.containsMatchIn(x) || pideMasSolo.matches(x) || (x.length < todo.length && otroQueDiga.matches(x))

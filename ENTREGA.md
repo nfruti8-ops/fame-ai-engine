@@ -11,6 +11,21 @@ El ZIP contiene el proyecto completo para revisión y despliegue. La app instala
 - En **Voz** elige **Lia voz 1** o **Lia voz 2**. La elección se aplica a los chats individuales. También puedes apagar el ambiente, las notas espontáneas o las llamadas por iniciativa del personaje.
 - En una nota de voz, toca **Reproducir** o **Ver texto**. El audio se prepara en cuanto llega el mensaje. Se conservan hasta 24 tomas en memoria temporal. Si una toma ya salió de la memoria, se genera otra vez al tocarla. Si la síntesis falla, se vuelve a grabar con su misma voz (hasta la 3.8 se leía con la del teléfono).
 
+## 3.13.0 y app 3.15: LIA 2.0
+
+Modos, ánimo con causa, su gente, apodos que varían y frases exactas en audio. Cómo está hecho y qué le falta: [docs/LIA-2.0.md](docs/LIA-2.0.md).
+
+- **Modos.** Libre, normal, romántica, celosa, coqueta, traviesa, seria, enojada y dormilona. En su perfil → **Modo**, o escríbele «ponte coqueta» y «quita el modo».
+- **«Di esto en audio: te amo, papi».** Dice esas palabras y nada más. También con tono: «repite en audio con voz coqueta: ven acá».
+- **Ánimo.** Le dura, baja poco a poco y se compone platicando. En su perfil → **Ánimo** ves cómo anda y por qué.
+- **Su gente.** Sofi, Luna, Diego, Emiliano y Beto, cada uno con su historia. Son parte de su personaje: si preguntas si existen, te dice la verdad.
+- **Apodos.** Cambian solos. En **Cómo te trata** eliges de él, de ella, neutros o ninguno.
+- **Escribe como persona.** A veces se le va un acento, alarga una palabra o se ríe distinto, y casi nunca pone un emoji.
+- **Audios.** En frases cortas su voz arrancaba con un soplido y un silencio, como tartamudeo: ya no.
+
+- La app 3.14 funciona con este servidor: entiende los modos por escrito y las frases exactas. Con el servidor de antes, la 3.15 funciona pero sin modos.
+- Volver atrás: servidor `respaldo/servidor-3.12.0`; app `respaldo/app-3.14`, publicada con un número de versión más alto. No hay que desinstalar.
+
 ## 3.12.0 y app 3.14: otra vez solo Lía, sin «1, 2, 3», sin audios trabados y más ella
 
 **Se quitó lo nuevo.** LÍA AGENTE, sus niveles y la conexión con la laptop ya no están ni en la app ni en el servidor. El código quedó guardado en la rama `respaldo/agente-y-laptop`. Tus chats con Lía, su memoria y sus voces no se tocaron. Se queda **Ajustes → Servidor**, que sirve para mudarse a otro servidor.

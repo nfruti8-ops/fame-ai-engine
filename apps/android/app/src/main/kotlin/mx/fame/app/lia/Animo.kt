@@ -21,6 +21,18 @@ enum class Rasgo(val clave: String, val titulo: String, val base: Float, val min
 @Serializable data class SucesoDeAnimo(val a: Long, val que: String)
 @Serializable data class Animo(val v: Map<String, Float> = emptyMap(), val a: Long = 0, val sucesos: List<SucesoDeAnimo> = emptyList())
 
+/** Su ánimo con nombre: qué tan fuerte (1 a 3), por qué y hace cuántos minutos. Las claves son las del servidor (alma/animo.cjs). */
+data class EstadoDeAnimo(val que: Humor, val fuerza: Int, val por: Por, val hace: Int)
+enum class Humor(val clave: String, val palabra: String) {
+    FELIZ("feliz", "feliz"), ENAMORADA("enamorada", "enamorada"), CARINOSA("carinosa", "cariñosa"), COQUETA("coqueta", "coqueta"), CELOSA("celosa", "celosa"), ENOJADA("enojada", "enojada"), TRISTE("triste", "triste"), MELANCOLICA("melancolica", "melancólica"),
+    TIMIDA("timida", "tímida"), TRAVIESA("traviesa", "traviesa"), JUGUETONA("juguetona", "juguetona"), ABURRIDA("aburrida", "aburrida"), EMOCIONADA("emocionada", "emocionada"), PREOCUPADA("preocupada", "preocupada"), DORMILONA("dormilona", "con sueño"),
+}
+enum class Por(val clave: String, /** Como se guarda en [SucesoDeAnimo]; vacío si no viene de algo que dijiste. */ val suceso: String, val dicho: String) {
+    CARINO("carino", "Le diste cariño", "porque le diste cariño"), OTRA("otra", "Mencionaste a alguien más", "porque mencionaste a alguien más"), PERDON("perdon", "Le pediste perdón", "porque le pediste perdón"), BUENO("bueno", "Le contaste algo bueno", "por lo bueno que le contaste"),
+    DIFICIL("dificil", "Le contaste algo difícil", "por lo difícil que le contaste"), ELLA("ella", "Le preguntaste por ella", "porque te interesaste por ella"), FEO("feo", "Le hablaste feo", "porque le hablaste feo"), VOLVIO("volvio", "Volviste después de unos días", "porque volviste"),
+    NOCHE("noche", "", "porque ya es tarde"), DIA("dia", "", "así amaneció hoy"),
+}
+
 /** Cambia poquito con cada cosa que pasa, tiene topes y con las horas vuelve a su estado normal. */
 object Emociones {
     /** Lo más que un solo mensaje puede mover un rasgo. */
@@ -73,6 +85,41 @@ object Emociones {
     }
 
     fun palabra(x: Animo, r: Rasgo, celos: Int, t: Long) = when (nivel(x, r, celos, t)) { 0 -> r.bajo; 2 -> r.alto; else -> if (r == Rasgo.FRUSTRACION) r.bajo else r.normal }.let { if (r == Rasgo.FRUSTRACION && valor(x, r, celos, t) in BAJO..ALTO) r.normal else it }
+
+    /** Cuántas horas tarda cada estado en bajar a la mitad. */
+    private val DURA = mapOf(Humor.CELOSA to 3f, Humor.ENOJADA to 3f, Humor.TRISTE to 6f, Humor.PREOCUPADA to 8f, Humor.EMOCIONADA to 4f, Humor.CARINOSA to 4f, Humor.FELIZ to 4f)
+    /**
+     * El estado que manda ahora. Se repasa lo que pasó en el último día, en orden: cada cosa sube un estado y puede bajar otros (un perdón baja el enojo), y entre una y otra todos se van calmando.
+     * Así dura varias pláticas, cambia poco a poco y se compone hablando. Si nada pesa, queda el ánimo con que amaneció, que es el mismo toda la mañana o toda la tarde.
+     */
+    fun estado(x: Animo, celos: Int, t: Long): EstadoDeAnimo {
+        val f = HashMap<Humor, Float>(); val porque = HashMap<Humor, Pair<Por, Long>>(); var antes = 0L
+        fun pasan(hasta: Long) { if (antes > 0) f.keys.toList().forEach { f[it] = f.getValue(it) * .5f.pow((hasta - antes).coerceAtLeast(0) / 3_600_000f / (DURA[it] ?: 4f)) }; antes = hasta }
+        for (s in x.sucesos) {
+            if (t - s.a !in 0..86_400_000L) continue; val p = Por.entries.find { it.suceso == s.que && it.suceso.isNotEmpty() } ?: continue; pasan(s.a)
+            fun sube(e: Humor, k: Float) { if (k > 0) { f[e] = ((f[e] ?: 0f) + k).coerceAtMost(3f); porque[e] = p to s.a } }; fun baja(k: Float, vararg e: Humor) = e.forEach { f[it] = ((f[it] ?: 0f) - k).coerceAtLeast(0f) }
+            when (p) {
+                Por.CARINO -> { baja(.7f, Humor.CELOSA, Humor.ENOJADA, Humor.TRISTE); sube(Humor.CARINOSA, .8f) }
+                Por.OTRA -> sube(Humor.CELOSA, floatArrayOf(0f, .6f, 1f, 1.3f)[celos.coerceIn(0, 3)])
+                Por.PERDON -> baja(1.4f, Humor.ENOJADA, Humor.CELOSA, Humor.TRISTE)
+                Por.BUENO -> sube(Humor.EMOCIONADA, 1.2f)
+                Por.DIFICIL -> { baja(1f, Humor.CELOSA, Humor.ENOJADA); sube(Humor.PREOCUPADA, 1.3f) }
+                Por.ELLA -> sube(Humor.FELIZ, .6f)
+                Por.FEO -> { sube(Humor.ENOJADA, 1.2f); sube(Humor.TRISTE, .5f) }
+                Por.VOLVIO -> sube(Humor.CARINOSA, .8f)
+                else -> {}
+            }
+        }
+        pasan(t); val (e, v) = f.maxByOrNull { it.value }?.toPair() ?: (Humor.FELIZ to 0f); val c = Calendar.getInstance().apply { timeInMillis = t }; val h = c[Calendar.HOUR_OF_DAY]
+        if (v >= .35f) { val (p, a) = porque.getValue(e); return EstadoDeAnimo(if (e == Humor.CARINOSA && v >= 1.8f) Humor.ENAMORADA else e, if (v < .9f) 1 else if (v < 1.9f) 2 else 3, p, ((t - a) / 60_000).toInt()) }
+        if (h >= 23 || h < 7) return EstadoDeAnimo(Humor.DORMILONA, if (h in 1..5) 2 else 1, Por.NOCHE, 0)
+        if (valor(x, Rasgo.INTERES, celos, t) < .4f) return EstadoDeAnimo(Humor.ABURRIDA, 1, Por.DIA, 0)
+        val dia = (c[Calendar.YEAR] * 400 + c[Calendar.DAY_OF_YEAR]) * 2 + if (h >= 15) 1 else 0
+        return EstadoDeAnimo(DIARIO[(dia * 7919 + dia / 3).mod(DIARIO.size)], 1, Por.DIA, 0)
+    }
+    private val DIARIO = listOf(Humor.JUGUETONA, Humor.COQUETA, Humor.FELIZ, Humor.TRAVIESA, Humor.CARINOSA, Humor.ENAMORADA, Humor.JUGUETONA, Humor.TIMIDA, Humor.FELIZ, Humor.MELANCOLICA, Humor.TRAVIESA)
+    /** «Bastante celosa, porque mencionaste a alguien más». */
+    fun enPalabras(e: EstadoDeAnimo) = "${listOf("", "un poquito ", "bastante ", "muy ")[e.fuerza]}${e.que.palabra}, ${e.por.dicho}".replaceFirstChar { it.uppercase() }
 
     /** Lo que más se le nota ahorita, en palabras. */
     fun enPalabras(x: Animo, celos: Int, t: Long): String = Rasgo.entries.filter { it != Rasgo.CELOS || celos > 0 }.filter { nivel(x, it, celos, t) != 1 && !(it == Rasgo.FRUSTRACION && nivel(x, it, celos, t) == 0) }.sortedByDescending { kotlin.math.abs(valor(x, it, celos, t) - .5f) }.take(3).joinToString(", ") { palabra(x, it, celos, t) }.ifEmpty { "tranquila y cariñosa" }

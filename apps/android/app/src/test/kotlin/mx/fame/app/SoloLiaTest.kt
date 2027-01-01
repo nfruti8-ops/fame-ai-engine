@@ -106,6 +106,6 @@ class SoloLiaTest {
     }
 
     @Test fun `sabe si el servidor esta al dia`() {
-        for (v in listOf("3.12.0", "3.12", "3.12.1", "3.13", "4")) assertTrue(v, Servidor.alDia(v)); for (v in listOf("", "3.8", "3.9", "3.10.0", "3.8.5", "2.9")) assertFalse(v, Servidor.alDia(v))
+        for (v in listOf("3.13.0", "3.13", "3.13.1", "3.14", "4")) assertTrue(v, Servidor.alDia(v)); for (v in listOf("", "3.8", "3.9", "3.12.0", "3.8.5", "2.9")) assertFalse(v, Servidor.alDia(v))
     }
 }

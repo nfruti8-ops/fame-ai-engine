@@ -194,11 +194,15 @@ data class Trato(
     val animoActivo: Boolean = true,
     /** Hace lo que le pides sin negarse ni poner pretextos. */
     val complaciente: Boolean = false,
+    /** Clave de [mx.fame.app.lia.ModoLia]. */
+    val modo: String = "libre",
+    /** Cómo te dice de cariño: «el», «ella», «neutro» o «no». */
+    val apodos: String = "el",
 )
 
 /** Cuándo y de qué te puede escribir sin que le hables. */
 @Serializable
-data class Iniciativa(val desde: Int = 9, val hasta: Int = 23, val alDia: Int = 8, val motivos: Set<String> = MOTIVOS, val pausa: Long = 0) { companion object { val MOTIVOS = setOf("dia", "platica", "planes", "carino", "manana", "curiosidad") } }
+data class Iniciativa(val desde: Int = 9, val hasta: Int = 23, val alDia: Int = 8, val motivos: Set<String> = MOTIVOS, val pausa: Long = 0) { companion object { val MOTIVOS = setOf("dia", "platica", "planes", "carino", "manana", "curiosidad", "chisme", "recuerdo", "propuesta") } }
 
 @Serializable
 data class AjustesDeVoz(val voz: String? = null, val velocidad: Float = 1f, val leerSolo: Boolean = false, /** Ya leyó que el teléfono puede mandar el audio a Google. */ val avisado: Boolean = false, val vozLia: Int = 1, val notas: Boolean = true, val ambiente: Boolean = true, val entrantes: Boolean = true, /** En la llamada suelta un «a ver…» mientras piensa. */ val reacciona: Boolean = true)
