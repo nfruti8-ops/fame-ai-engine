@@ -37,7 +37,7 @@ async function start() {
         // Dos lugares: en uno vive el chat y en el otro la llamada (ver «lugarDe»). Con uno solo, cada cosa obligaría a releer completa la plática con Lía.
         "-c", String(CELDAS), "-np", "2", "--kv-unified", "--kv-unified-per-slot", "8192", "--no-cache-idle-slots", "-b", "512",
         "--swa-full", "--reasoning", "off", "--cache-ram", cual === GRANDE ? "384" : "1024", ...(cual === GRANDE ? ["-ctk", "q8_0", "-ctv", "q8_0"] : []), // lo leído ocupa la mitad (1 GB menos): sin eso, el grande no cabía completo y releía partes del disco
-        ...(cual.vista ? ["--mmproj", cual.vista] : ["--no-mmproj"]), "--no-webui", "--no-slots"], { stdio: ["ignore", "ignore", "pipe"] });
+        ...(cual.vista ? ["--mmproj", cual.vista, "--image-max-tokens", process.env.DETALLE || "510"] : ["--no-mmproj"]), "--no-webui", "--no-slots"], { stdio: ["ignore", "ignore", "pipe"] });
       proceso = p; tardanzas = 0; delChat = 0; ocupa.fill(0); otroLugar(); let tail = ""; p.stderr.on("data", (d) => (tail = (tail + d).slice(-1500)));
       const dead = new Promise((_, no) => { p.on("error", no); p.on("exit", (c) => no(new Error("el modelo se cerró (" + c + ")"))); });
       dead.catch(() => {});
@@ -152,7 +152,8 @@ async function pensar(messages, grammar, tope, señal, temperature = 0.95) {
   return { texto, leidos: n.prompt_n || 0, escritos: n.predicted_n || 0, ms: Date.now() - t };
 }
 /** Alguien va a platicar: la red suelta el modelo. La app lo avisa al abrir un chat, para que esté libre cuando mande el mensaje. */
-const cede = (porLigero = false) => { ultimoChat = Date.now(); deLaRed?.abort(); deLlave?.abort(); if (!porLigero) alGrande(); };
+/** Con `deLaptop`, quien habla es el propio agente: pedir su voz no puede cortar lo que él mismo está escribiendo. */
+const cede = (porLigero = false, deLaptop = false) => { ultimoChat = Date.now(); deLaRed?.abort(); if (!deLaptop) deLlave?.abort(); if (!porLigero) alGrande(); };
 /**
  * En una llamada contesta el modelo ligero. Mientras nadie habla, el grande va leyendo la plática, por si toca algo delicado: eso siempre lo contesta él.
  * En cuanto ella tiene que contestar o se está haciendo su voz, el grande se congela para no quitarle máquina, y después sigue donde iba.
@@ -190,8 +191,10 @@ async function leerDeAPoco({ messages, chat_template_kwargs }, señal) {
   }
   hayLlamada = true;
 }
-/** Cuántas fichas ocupa una petición del agente. */
-async function fichas({ messages }) { const p = async (r, b) => (await fetch(LLM + r, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b), signal: AbortSignal.timeout(20000) })).json(); try { return (await p("/tokenize", { content: (await p("/apply-template", { messages, chat_template_kwargs: A.FIRME.chat_template_kwargs })).prompt })).tokens.length; } catch { return 0; } }
+/** Las fichas de una petición del agente: cuántas son, y cuáles, para saber después qué parte ya está leída. */
+async function fichas({ messages }) { const p = async (r, b) => (await fetch(LLM + r, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b), signal: AbortSignal.timeout(20000) })).json(); try { return (await p("/tokenize", { content: (await p("/apply-template", { messages, chat_template_kwargs: A.FIRME.chat_template_kwargs })).prompt, add_special: true, parse_special: true })).tokens; } catch { return []; } }
+/** Hasta dónde son iguales dos lecturas. */
+const igualHasta = (a, b) => { let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++; return i; };
 let turno = 0, luego = null;
 const yaNo = () => { turno++; clearTimeout(luego); };
 function porSiMarca(ch, chat, vez = 0) {
@@ -206,7 +209,7 @@ function porSiMarca(ch, chat, vez = 0) {
  * Otra app usa el modelo solo cuando el dueño no está platicando ni en una llamada. Si él escribe a la mitad, se suelta y se vuelve a intentar después.
  * Usa el espacio de la red, no el de los chats: así no borra lo que ya se leyó de la plática.
  */
-let deLlave = null, filaLlaves = Promise.resolve(), enFila = 0;
+let deLlave = null, /** El agente leyendo por adelantado. */ lectura = null, filaLlaves = Promise.resolve(), enFila = 0;
 const QUIETO = +process.env.QUIETO || 15000, ESPERA = +process.env.ESPERA_LLAVE || 100000;
 function prestado(job, señal, quieto = QUIETO) {
   if (enFila >= 4) throw new Bad(429, "Hay varias peticiones antes. Intenta en un momento.");
@@ -347,7 +350,7 @@ const routes = {
   /** Con la clave, este teléfono pasa a ser el dueño y el anterior deja de serlo. */
   "/v1/entrar": async (b, who) => { const h = huella(b); if (!h) throw new Bad(400, "petición no válida"); const si = await fair(who, () => clave(b.clave, "fuera")); if (si && !ABIERTO) mudar(h); return { valida: si }; },
   /** Espera hasta 20 s a que el modelo encienda. */
-  "/v1/estado": async () => { cede(true); for (let i = 0; i < 40 && state.phase !== "listo"; i++) await sleep(500); return { fase: state.phase, version: ENTREGA, voz: conVoz, ...(state.modelo ? { modelo: state.modelo } : {}) }; },
+  "/v1/estado": async (b) => { cede(true, b.llave !== undefined); for (let i = 0; i < 40 && state.phase !== "listo"; i++) await sleep(500); return { fase: state.phase, version: ENTREGA, voz: conVoz, ...(state.modelo ? { modelo: state.modelo } : {}) }; },
   "/v1/preparar": async (b, who) => { const { ch, chat } = chatFrom(b); ready(); await fair(who, () => queued(() => P.warm(ch, chat, { llm, vec }))); return {}; },
   /** Por teléfono: lee la plática mientras la otra persona habla. Si el modelo ya está en algo, no hace falta. */
   "/v1/adelantar": async (b, who) => {
@@ -365,7 +368,7 @@ const routes = {
     if (!(M.characters.some(c => c.slug === b.personaje) || red?.personaje(str(b.personaje, 80))) || ![1, 2].includes(b.voz) || !texto || !DE_ANIMO.has(b.siente))
       throw new Bad(400, "voz no válida");
     if (M.inspectInput(texto).block) throw new Bad(422, "ese contenido no está permitido");
-    cede(true);
+    cede(true, b.llave !== undefined);
     const di = (t) => urge(() => require("./voz.cjs").sintetizar({ texto: hablado(t), voz: b.voz, siente: b.siente, suave: b.suave === true, ambiente: ["calle", "movimiento"].includes(b.ambiente) ? b.ambiente : "" }, señal, alPedazo)), llano = texto.replace(/[¡¿]/g, "").replace(/[!?]+/g, ".");
     let pcm = await di(texto); if (!pcm && !señal?.aborted && llano !== texto) pcm = await di(llano); // hay frases que con «¡!» no le salen; así no cambia a la voz del teléfono a media plática
     if (!pcm) throw new Bad(503, "Voz temporalmente no disponible");
@@ -377,11 +380,18 @@ const routes = {
    */
   "/v1/agente": async (b, who, manda, señal) => propio(async () => {
     let pide = A.armar(b, M); ready(); yaNo();
-    if (pide.herramientas && (await fichas(pide)) > 8192 - 60 - pide.largo) pide = A.armar(b, M, Date.now(), true); // el código y las tablas ocupan más de lo que parece
-    if (b.leer === true) { if (!waiting && !deLlave) await prestado((s) => leerDeAPoco({ messages: pide.messages, chat_template_kwargs: A.FIRME.chat_template_kwargs }, s), señal, 0).catch(() => {}); hayLlamada = false; return {}; }
+    let son = await fichas(pide); if (pide.herramientas && son.length > 8192 - 60 - pide.largo) { pide = A.armar(b, M, Date.now(), true); son = await fichas(pide); } // el código y las tablas ocupan más de lo que parece
+    const antes = lectura; antes?.abort(); // lo que se leía ya no importa: esto trae más
+    if (b.leer === true) {
+      const yo = (lectura = new AbortController()); if (!waiting && (!deLlave || antes)) await prestado((s) => leerDeAPoco({ messages: pide.messages, chat_template_kwargs: A.FIRME.chat_template_kwargs }, s), señal ? AbortSignal.any([yo.signal, señal]) : yo.signal, 0).catch(() => {});
+      if (lectura === yo) lectura = null; hayLlamada = false; return {};
+    }
     const t = Date.now(); let vez = 0;
-    const r = await fair("agente:" + (huella(b) || who), () => prestado((s) => { if (vez++) manda?.({ otra: true }); const l = (body, al, fin) => llm(body, al, 400000, s, fin); return pide.herramientas ? A.paso(pide, { llm: l, M, manda: (x) => manda?.(x) }) : A.contestar(pide, { llm: l, M, alTrozo: (x) => manda?.({ trozo: x }) }); }, señal, 0), true);
-    console.log("agente:", r.usa ? "pidió " + r.usa : "contestó", "en", ((Date.now() - t) / 1000).toFixed(1), "s"); return r; // sin contenido
+    const r = await fair("agente:" + (huella(b) || who), () => prestado((s) => {
+      if (vez++) manda?.({ otra: true }); const ya = leidoEnOtro; let empezo = false; const l = (body, al, fin) => llm(body, (x) => { empezo = true; return al(x); }, 400000, s, fin);
+      return (pide.herramientas ? A.paso(pide, { llm: l, M, manda: (x) => manda?.(x) }) : A.contestar(pide, { llm: l, M, alTrozo: (x) => manda?.({ trozo: x }) })).finally(() => { leidoEnOtro = empezo ? son : son.slice(0, igualHasta(ya, son)); }); // lo leído se queda: el siguiente mensaje sigue desde ahí
+    }, señal, 0), true);
+    console.log("agente:", r.usa ? "pidió " + r.usa : "contestó", "en", ((Date.now() - t) / 1000).toFixed(1), "s", pide.midio || ""); return r; // sin contenido
   }),
   /** Las llaves del dueño: verlas, crear una (se muestra una sola vez) o borrarla. */
   "/v1/llaves": async (b) => propio(() => (b.accion === "mirar" ? { nombre: enlaces.mirar(b.codigo).nombre } : b.accion === "aceptar" ? enlaces.aceptar(b.codigo, (nombre) => llaves.nueva({ nombre, puede: [LAPTOP] })) : b.accion === "crear" ? llaves.nueva(b) : b.accion === "borrar" ? llaves.borrar(str(b.id, 20)) : llaves.ver())),
@@ -426,7 +436,7 @@ const routes = {
     if (!imagenes.length) throw new Bad(400, "petición no válida");
     if (!cual.vista) throw new Bad(501, "Este servidor todavía no puede ver fotos.");
     ready();
-    const v = await fair(who, () => queued(() => M.mirar(imagenes, b.video === true, llm)));
+    const v = await fair(who, () => queued(() => M.mirar(imagenes, b.video === true, llm, { busca: str(b.busca ?? "", 200).replace(/[«»\s]+/g, " ").trim(), pantalla: b.pantalla === true })));
     if (v.menores && v.sexual) throw new Bad(422, "ese contenido no está permitido");
     return v;
   },

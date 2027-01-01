@@ -8,6 +8,7 @@ const texto = (x, n = 6000) => { if (typeof x !== "string" || x.length > n) thro
 
 /**
  * `sistema`: lo que cambia de una computadora a otra. { cifra, descifra, abrir, mostrar, enlace, copiar, avisar, correr, equipo }
+ * `sistema.fuentes()`: lo que se puede enseñar, con su miniatura; `sistema.captura(id)`: esa ventana o pantalla en uno o varios JPEG.
  * `aviso`: la dirección pública donde se lee cuál es el servidor. `cada`: milisegundos entre preguntas mientras se espera el sí del celular.
  * `red`: el buscador. `trae`: fetch.
  * `sistema.oido`: { hay(), abre(alOir) → promesa, pon(muestras), cierra() }. Sin él, no se puede hablar pero lo demás sigue igual.
@@ -15,11 +16,11 @@ const texto = (x, n = 6000) => { if (typeof x !== "string" || x.length > n) thro
 class App extends EventEmitter {
   constructor({ casa, documentos, sistema, red, trae, version = "", aviso = "", cada = 3000, ahora = Date.now }) {
     super(); Object.assign(this, { sistema, trae, version, ahora, aviso, cada }); this.almacen = Almacen.crear(casa); this.ajustes = { ...AJUSTES, ...(this.almacen.leer("ajustes") || {}) }; this.actividad = this.almacen.leer("actividad")?.l || [];
-    this.viva = this.#hazViva(); this.vivaDe = ""; this.servidor = null; this.enlace = { como: "sin codigo", dice: "", version: "", modelo: "" }; this.#cargarEnlace();
-    this.agente = new Agente({ almacen: this.almacen, archivos: (de) => Archivos.crear(path.join(documentos, "ORIGEN"), path.join(casa, "papelera"), de), red, ahora, correr: (c) => sistema.correr(c), nombre: () => this.ajustes.nombre, pedir: (c, va, s) => this.#pedir(c, va, s) });
+    /** `vista`: la imagen que se acaba de escoger. `dejada`: lo que se puede volver a ver en esta plática sin preguntar. Ninguna se guarda en el disco. */ this.vista = null; this.dejada = null; this.viva = this.#hazViva(); this.vivaDe = ""; this.servidor = null; this.enlace = { como: "sin codigo", dice: "", version: "", modelo: "" }; this.#cargarEnlace();
+    this.agente = new Agente({ almacen: this.almacen, archivos: (de) => Archivos.crear(path.join(documentos, "ORIGEN"), path.join(casa, "papelera"), de), red, ahora, correr: (c) => sistema.correr(c), ver: (p, id) => this.#ver(p, id), dejado: (p, id) => p.usa === "mirar" && p.con?.donde === "pantalla" && this.dejada?.de === id, nombre: () => this.ajustes.nombre, pedir: (c, va, s) => this.#pedir(c, va, s) });
     this.agente.on("cambio", (x) => this.#cambio(x)); this.agente.on("raro", (e) => console.error("agente:", e.message)); this.agente.on("avisos", () => this.#relojes()); this.agente.on("hizo", (id, p, bien) => this.#anotar(p.usa, Object.values(p.con || {}).find((v) => typeof v === "string") || "", bien));
-    const deViva = (f) => (id, x) => { if (id === this.vivaDe) f(x); }; for (const k of ["escribe", "usa", "otra"]) this.agente.on(k, deViva((x) => this.viva[k](x))); this.agente.on("fallo", deViva(() => this.viva.corto("No pude contestarte. En la pantalla dice por qué."))); this.agente.on("pregunta", deViva(() => this.viva.corto("Para eso necesito tu permiso. Contéstame en la pantalla.")));
-    this.agente.on("termina", (id, t) => { if (this.viva.prendida) { if (id === this.vivaDe) this.viva.termina(t); } else if (this.ajustes.leer) this.leer(t).catch((e) => console.error("voz:", e.message)); this.sistema.avisar("Ya terminó", t.replace(/[#*`|]/g, "").trim().slice(0, 140), false); }); this.agente.on("pregunta", (id, p) => this.sistema.avisar("Necesita tu permiso", `Quiere borrar «${p.con.nombre || "una tarea"}».`, false)); this.#relojes();
+    const deViva = (f) => (id, x) => { if (id === this.vivaDe) f(x); }; for (const k of ["escribe", "usa", "otra"]) this.agente.on(k, deViva((x) => this.viva[k](x))); this.agente.on("fallo", deViva(() => this.viva.corto("No pude contestarte. En la pantalla dice por qué."))); this.agente.on("pregunta", deViva((p) => this.viva.corto(p.usa === "mirar" ? "Escoge en la pantalla qué me enseñas." : "Para eso necesito tu permiso. Contéstame en la pantalla.")));
+    this.agente.on("termina", (id, t) => { if (this.viva.prendida) { if (id === this.vivaDe) { this.viva.termina(t); setTimeout(() => this.viva.prendida && this.agente.adelanta(), 30).unref?.(); } } else if (this.ajustes.leer) this.leer(t).catch((e) => console.error("voz:", e.message)); this.sistema.avisar("Ya terminó", t.replace(/[#*`|]/g, "").trim().slice(0, 140), false); }); this.agente.on("pregunta", (id, p) => this.sistema.avisar("Necesita tu permiso", p.usa === "mirar" ? `Quiere ver ${p.con.donde === "camara" ? "por la cámara" : "tu pantalla"}.` : `Quiere borrar «${p.con.nombre || "una tarea"}».`, false)); this.#relojes();
   }
   // ---- hablar
   #hazViva() {
@@ -28,8 +29,13 @@ class App extends EventEmitter {
       oido: { abre: (f) => { if (!this.sistema.oido?.hay()) throw fallo("A esta instalación le falta el oído. Vuelve a instalar ORIGEN.", 501); return this.sistema.oido.abre(f); }, cierra: () => this.sistema.oido?.cierra() },
       enviar: (t) => { this.vivaDe = this.agente.platica.id; this.agente.enviar(t, { voz: true }); }, detener: () => this.agente.detener(this.vivaDe),
       decir: async (f, s) => { const r = await this.servidor.seguido("/v1/decir", Leer.frase(f), (j) => { if (j.pcm && !s.aborted) { this.viva.sono(); manda({ pcm: j.pcm }); } }, s, 60000); if (r?.pcm && !s.aborted) { this.viva.sono(); manda({ pcm: r.pcm }); } },
-      empieza: () => { this.callar(); this.vozId = (this.vozId || 0) + 1; manda({ empieza: true }); }, acaba: () => manda({ fin: true }), callar: () => manda({ calla: true }), baja: (si) => manda({ baja: si }), avisa: (e) => this.#decir({ viva: e }),
+      empieza: () => { this.callar(); this.vozId = (this.vozId || 0) + 1; manda({ empieza: true }); }, acaba: () => manda({ fin: true }), callar: () => manda({ calla: true }), baja: (si) => manda({ baja: si }), avisa: (e) => { this.#decir({ viva: e }); this.#adelanta(e); },
     });
+  }
+  /** Mientras hablas, el servidor ya va leyendo lo que se te entiende: al callar le falta poco. Pocas veces, para no cansarlo. */
+  #adelanta(e) {
+    const o = this.oyendo || (this.oyendo = { largo: 0, veces: 0 }); if (e.como !== "oye") { o.largo = o.veces = 0; return; }
+    if (e.parcial.length >= o.largo + 14 && o.veces < 3) { o.largo = e.parcial.length; o.veces++; this.agente.adelanta(e.parcial); }
   }
   /** Empieza o termina la plática hablada. El micrófono lo abre la pantalla, y solo mientras dura. */
   async hablar(si, silencio = false) {
@@ -43,7 +49,7 @@ class App extends EventEmitter {
     this.dicta = true; this.#decir({ dicta: true }); try { await this.sistema.oido.abre((x) => { if (x.falla) this.dictar(false); else if (x.parcial || x.dijo) this.emit("dictado", x.dijo ? { dijo: x.dijo } : { parcial: x.parcial }); }); } catch (e) { this.dicta = false; this.#decir({ dicta: false }); throw e; }
   }
   // ---- estado
-  estado() { const g = this.agente; return { version: this.version, enlace: this.enlace, ajustes: this.ajustes, manos: Manos.MANOS.map(({ id, titulo, hace, usa }) => ({ id, titulo, hace, usa })), niveles: NIVELES, cuaderno: g.cuaderno, platica: g.platica, vivo: g.vivo, fallos: g.fallos, ocupado: g.ocupado, viva: this.viva.e, dicta: !!this.dicta, oido: !!this.sistema.oido?.hay(), actividad: this.actividad.slice(-200) }; }
+  estado() { const g = this.agente; return { version: this.version, enlace: this.enlace, ajustes: this.ajustes, manos: Manos.MANOS.map(({ id, titulo, hace, usa }) => ({ id, titulo, hace, usa })), niveles: NIVELES, cuaderno: g.cuaderno, platica: g.platica, vivo: g.vivo, fallos: g.fallos, ocupado: g.ocupado, viva: this.viva.e, dicta: !!this.dicta, oido: !!this.sistema.oido?.hay(), dejada: this.dejada, actividad: this.actividad.slice(-200) }; }
   #cambio(x) { const g = this.agente, o = { fallos: g.fallos, ocupado: g.ocupado, vivo: g.vivo }; if (x.cuaderno) o.cuaderno = g.cuaderno; if (x.platica) { o.platica = g.platica; o.cuaderno = g.cuaderno; } this.emit("estado", o); }
   #decir(o) { this.emit("estado", o); }
   #anotar(que, dato, bien = true) { this.actividad = [...this.actividad, { a: this.ahora(), que, dato: String(dato).slice(0, 90), ...(bien ? {} : { mal: true }) }].slice(-500); this.almacen.guardar("actividad", { l: this.actividad }); this.#decir({ actividad: this.actividad.slice(-200) }); }
@@ -111,6 +117,7 @@ class App extends EventEmitter {
     leer: (t) => { if (this.viva.prendida) throw fallo("Primero termina de hablar con ella.", 409); return this.leer(texto(t, 20000)); }, callar: () => this.callar(),
     hablar: (x) => this.hablar(x === true), silenciar: (x) => this.viva.silencio(x === true), callo: () => this.viva.callo(), dictar: (x) => this.dictar(x === true),
     mirar: async (jpeg) => { if (!this.ajustes.camara) throw fallo("La cámara está apagada en Ajustes.", 412); return this.mirar(texto(jpeg, 400000)); },
+    fuentes: () => this.sistema.fuentes(), ensenar: (x) => this.ensenar(x), dejarDeEnsenar: () => { this.dejada = this.vista = null; this.#decir({ dejada: null }); this.#anotar("tapar", ""); },
     // la app
     ajustes: (o) => this.#ajustar(o), copiar: (t) => this.sistema.copiar(texto(t, 300000)), enlace: (u) => { if (!/^https?:\/\/[^\s]+$/.test(texto(u, 2000))) throw fallo("Ese enlace no se puede abrir.", 400); return this.sistema.enlace(u); }, borrarActividad: () => { this.actividad = []; this.almacen.guardar("actividad", { l: [] }); this.#decir({ actividad: [] }); },
   };
@@ -126,6 +133,18 @@ class App extends EventEmitter {
   async mirar(jpeg) {
     if (!this.servidor) throw fallo("Primero conecta esta computadora con tu servidor.", 412); if (!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(jpeg)) throw fallo("Esa foto no se puede usar.", 400);
     try { const r = await this.servidor.pedir("/v1/ver", { imagenes: [jpeg] }, { tope: 240000 }); this.#anotar("foto", ""); return { ve: String(r.se_ve || r.descripcion || "").trim() }; } catch (e) { this.#anotar("foto", "", false); if (e.codigo === 401) this.#mal(e); throw e; }
+  }
+  // ---- los ojos
+  /** Lo que la persona escogió enseñar. Con `dejar`, eso mismo se puede volver a ver en esta plática sin preguntar, hasta que lo quite o cierre la app. */
+  async ensenar({ fuente = "", nombre = "", dejar = false, jpeg = "" } = {}) {
+    const p = this.agente.platica; if (jpeg) { if (!this.ajustes.camara) throw fallo("La cámara está apagada en Ajustes.", 412); if (!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(texto(jpeg, 400000))) throw fallo("Esa foto no se puede usar.", 400); this.vista = { de: p.id, imagenes: [jpeg], nombre: "la cámara", pantalla: false }; }
+    else { const n = texto(nombre, 300).slice(0, 80), imagenes = await this.sistema.captura(texto(fuente, 200)); if (this.agente.platica.id !== p.id) return; this.vista = { de: p.id, imagenes, nombre: n, pantalla: true }; if (dejar === true) { this.dejada = { de: p.id, fuente, nombre: n }; this.#decir({ dejada: this.dejada }); this.#anotar("ensenar", n); } }
+    if (this.agente.platica.pregunta && this.agente.platica.falta?.usa === "mirar") this.agente.responder(true); else this.vista = null;
+  }
+  async #ver(p, id) {
+    let v = this.vista; this.vista = null; if (v?.de !== id) { const d = this.dejada; if (d?.de !== id || p.con?.donde !== "pantalla") return { mal: "No alcanzó a enseñarte nada. Dile que te lo pida otra vez." }; v = { de: id, nombre: d.nombre, pantalla: true, imagenes: await this.sistema.captura(d.fuente).catch((e) => { this.dejada = null; this.#decir({ dejada: null }); throw e; }) }; }
+    try { const r = await this.servidor.pedir("/v1/ver", { imagenes: v.imagenes, busca: String(p.con?.busca || "").trim().slice(0, 200) || "qué es y qué dice", pantalla: v.pantalla }, { tope: 240000 }); return r.se_ve ? { ve: `Esto se ve en ${v.nombre}: ${r.se_ve}${/\d/.test(r.se_ve) ? " (Es lo que se alcanza a leer en una imagen: un número o código puede salir mal. Si de él depende algo, dile que lo confirme.)" : ""}` } : { mal: "No se distinguió nada." }; }
+    catch (e) { if (e.codigo === 422) return { mal: "Esa imagen no se puede describir aquí." }; if (e.codigo === 501) return { mal: e.message }; this.vista = v; if (e.codigo === 401) this.#mal(e); throw e; } // si falló el internet, «Intentar otra vez» usa la misma imagen
   }
   #ajustar(o) {
     const n = { ...this.ajustes }; if (["auto", "claro", "oscuro"].includes(o.tema)) n.tema = o.tema; if ([0.9, 1, 1.15, 1.3].includes(o.letra)) n.letra = o.letra; for (const k of ["quieto", "panel", "prendido", "camara", "microfono", "leer"]) if (typeof o[k] === "boolean") n[k] = o[k];

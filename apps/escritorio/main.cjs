@@ -1,6 +1,6 @@
 // La ventana de ORIGEN. La pantalla no tiene acceso a nada de la computadora: solo puede pedir lo que está en `acciones` (nucleo/app.cjs).
 "use strict";
-const { app, BrowserWindow, utilityProcess, ipcMain, shell, clipboard, Notification, safeStorage, session, nativeTheme, Menu, dialog } = require("electron"), path = require("path");
+const { app, BrowserWindow, desktopCapturer, screen, utilityProcess, ipcMain, shell, clipboard, Notification, safeStorage, session, nativeTheme, Menu, dialog } = require("electron"), path = require("path");
 if (process.env.ORIGEN_CASA) app.setPath("userData", process.env.ORIGEN_CASA); // para las pruebas
 const ID = "mx.fame.origen"; app.setName("ORIGEN"); if (process.platform === "win32") app.setAppUserModelId(ID);
 const { App } = require("./nucleo/app.cjs"), { crear: buscador } = require("./nucleo/investigar.cjs"), { correr } = require("./programas.cjs"), HOJA = path.join(__dirname, "www", "index.html");
@@ -16,7 +16,21 @@ const CARPETA = process.env.ORIGEN_OIDO || path.join(process.resourcesPath, "oid
   },
   pon(m) { if (this.alOir) this.p?.postMessage(m); }, termina() { this.p?.postMessage({ termina: true }); }, cierra() { const f = this.alOir; setTimeout(() => { if (this.alOir === f) this.alOir = null; }, 400); clearTimeout(this.reloj); this.reloj = setTimeout(() => this.mata(), 600000); }, mata() { const p = this.p; this.p = null; this.alOir = null; p?.kill(); },
 };
+const PANTALLA = (id) => id.startsWith("screen:"), espera = (ms) => new Promise((f) => setTimeout(f, ms)), falla = (t) => Object.assign(new Error(t), { codigo: 409 });
+/** La imagen en JPEG, completa y sin pasarse de lo que cabe en una petición. En dos mitades tardaba el doble y perdía los encabezados de las tablas. */
+const jpeg = (img) => { for (let c = 88; ; c -= 12) { const j = img.toJPEG(c); if (j.length * 1.34 < 390000 || c < 30) return j.toString("base64"); } };
 const sistema = {
+  /** Lo que se puede enseñar ahora: las pantallas y las ventanas abiertas, menos esta. */
+  async fuentes() {
+    const de = (t) => desktopCapturer.getSources({ types: [t], thumbnailSize: { width: 400, height: 250 } }).catch(() => []), l = [...(await de("screen")), ...(await de("window"))], yo = w?.getMediaSourceId().split(":")[1], n = l.filter((s) => PANTALLA(s.id)).length; let k = 0;
+    return l.filter((s) => !s.thumbnail.isEmpty() && (PANTALLA(s.id) || (s.name && s.id.split(":")[1] !== yo))).slice(0, 25).map((s) => ({ id: s.id, nombre: PANTALLA(s.id) ? (n > 1 ? `Pantalla ${++k}` : "Toda la pantalla") : s.name.slice(0, 120), pantalla: PANTALLA(s.id), foto: s.thumbnail.toDataURL() }));
+  },
+  /** Una sola imagen, en el momento. Al enseñar la pantalla completa, esta ventana se hace invisible para la captura: se ve lo que hay detrás. */
+  async captura(id) {
+    const d = screen.getAllDisplays().reduce((x, y) => (y.size.width * y.scaleFactor > x.size.width * x.scaleFactor ? y : x)), a = Math.min(1920, Math.round(d.size.width * d.scaleFactor)), tapa = PANTALLA(id) && process.platform === "win32" && w; if (tapa) { w.setContentProtection(true); await espera(120); }
+    try { const s = (await desktopCapturer.getSources({ types: [PANTALLA(id) ? "screen" : "window"], thumbnailSize: { width: a, height: Math.round((a * d.size.height) / d.size.width) } })).find((x) => x.id === id); if (!s) throw falla("Esa ventana ya se cerró. Escoge otra."); if (s.thumbnail.isEmpty()) throw falla("Esa ventana está minimizada. Ábrela y vuelve a intentar."); return [jpeg(s.thumbnail)]; }
+    finally { if (tapa) w?.setContentProtection(false); }
+  },
   oido,
   cifra(t) { if (!safeStorage.isEncryptionAvailable()) throw Object.assign(new Error("Esta computadora no deja guardar la llave de forma segura."), { codigo: 500 }); return safeStorage.encryptString(t).toString("base64"); }, descifra: (t) => safeStorage.decryptString(Buffer.from(t, "base64")),
   async abrir(f) { const e = await shell.openPath(f); if (e) throw Object.assign(new Error("Windows no pudo abrirlo."), { codigo: 500 }); }, mostrar: (f) => shell.showItemInFolder(f), enlace: (u) => shell.openExternal(u), copiar: (t) => clipboard.writeText(t), correr, equipo: () => require("os").hostname(),

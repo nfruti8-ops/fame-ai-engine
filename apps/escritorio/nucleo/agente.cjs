@@ -12,13 +12,14 @@ const sobran = (n, tope) => (n <= tope ? 0 : Math.ceil((n - tope) / 40) * 40);
 
 /**
  * Avisa con «cambio» cada vez que algo se mueve: { cuaderno }, { platica } o { vivo }.
+ * `dejado(paso, plática)`: la persona ya dio permiso para eso en esta plática.
  * `pedir(cuerpo, alLlegar, señal)` manda la petición y entrega lo que va pasando: {trozo}, {piensa}, {usa}, y {otra} cuando hay que borrar lo escrito y empezar de nuevo.
  */
 class Agente extends EventEmitter {
-  constructor({ almacen, archivos, red, correr, pedir, nombre = () => "", zona = () => Intl.DateTimeFormat().resolvedOptions().timeZone, ahora = Date.now }) {
-    super(); Object.assign(this, { almacen, archivos: typeof archivos === "function" ? archivos((id) => this.enProyecto(id)) : archivos, pedir, nombre, zona, ahora });
+  constructor({ almacen, archivos, red, correr, ver, dejado = () => false, pedir, nombre = () => "", zona = () => Intl.DateTimeFormat().resolvedOptions().timeZone, ahora = Date.now }) {
+    super(); Object.assign(this, { almacen, archivos: typeof archivos === "function" ? archivos((id) => this.enProyecto(id)) : archivos, pedir, dejado, nombre, zona, ahora });
     this.cuaderno = { ...VACIO, ...(almacen.leer("cuaderno") || {}) }; this.platica = almacen.platica(this.cuaderno.abierta) || this.#limpia(); /** Plática → lo que está haciendo en este momento. */ this.vivo = {}; this.fallos = {}; this.trabajos = new Map(); this.turno = Promise.resolve(); this.leyendo = null;
-    this.manos = Manos.crear({ archivos: this.archivos, red, correr, ahora, libro: () => this.cuaderno, anotar: (f) => this.#anotar(f), platicas: () => this.#todas(), recordar: (t) => this.saber(t, this.cuaderno.proyecto), avisar: (t, a) => this.#avisar(t, a) });
+    this.manos = Manos.crear({ archivos: this.archivos, red, correr, ver, ahora, libro: () => this.cuaderno, anotar: (f) => this.#anotar(f), platicas: () => this.#todas(), recordar: (t) => this.saber(t, this.cuaderno.proyecto), avisar: (t, a) => this.#avisar(t, a) });
   }
   #limpia() { return { id: nuevoId(), lineas: [], borrador: "", detenida: false, pasos: [], falta: null, pregunta: false, sitios: [], proyecto: this.cuaderno.proyecto }; }
   *#todas() { for (const x of this.cuaderno.platicas) { const p = this.#de(x.id); if (p.lineas.length) yield p; } }
@@ -48,7 +49,12 @@ class Agente extends EventEmitter {
   /** Al ver la pantalla: sigue con lo que quedó a medias, o va leyendo la plática para contestar antes. */
   entrar() {
     const p = this.platica; if (this.pendiente(p)) { if (!p.detenida && !p.pregunta && !this.fallos[p.id]) this.#contestar(p.id); }
-    else if (!this.leyendo && !this.ocupado) { const s = (this.leyendo = new AbortController()); Promise.resolve(this.pedir(this.cuerpo(p, true), () => {}, s.signal)).catch(() => {}).finally(() => { if (this.leyendo === s) this.leyendo = null; }); }
+    else if (!this.leyendo && !this.ocupado) this.adelanta();
+  }
+  /** Que el servidor vaya leyendo la plática, sin contestar. `dice`: lo que se le alcanza a oír a la persona, aunque no haya acabado; así, cuando calle, casi todo está leído. */
+  adelanta(dice = "") {
+    if (this.ocupado) return; const p = this.platica, s = new AbortController(); this.leyendo?.abort(); this.leyendo = s;
+    Promise.resolve(this.pedir(this.cuerpo(dice ? { ...p, lineas: [...p.lineas, { id: "", mio: true, texto: dice, a: this.ahora(), voz: true }] } : p, true), () => {}, s.signal)).catch(() => {}).finally(() => { if (this.leyendo === s) this.leyendo = null; });
   }
   seguir(id = this.platica.id) { delete this.fallos[id]; this.#cambiar(id, (p) => ({ ...p, detenida: false })); this.#contestar(id); }
   /** Tu respuesta a lo que pidió permiso para hacer. */
@@ -84,7 +90,7 @@ class Agente extends EventEmitter {
           const r = await this.#enTurno(() => (mio() ? this.pedir(this.cuerpo(this.#de(id)), (x) => mio() && this.#llega(id, x), s.signal) : null)); if (!mio()) return; if (!r.usa) { this.#termina(id, r); return; }
           if (this.#de(id).pasos.length >= DEMASIADOS) throw new Fallo("Se me hizo muy largo y no llegué a nada. Pídemelo por partes.", 508); f = this.#paso(r); this.#cambiar(id, (p) => ({ ...p, falta: f }));
         }
-        if (Manos.delicado(f) && !f.permitido) { this.#cambiar(id, (p) => ({ ...p, pregunta: true })); this.emit("pregunta", id, f); return; }
+        if (Manos.delicado(f) && !f.permitido && !this.dejado(f, id)) { this.#cambiar(id, (p) => ({ ...p, pregunta: true })); this.emit("pregunta", id, f); return; }
         this.#vivo(id, (v) => ({ ...v, piensa: f.piensa, paso: f.paso, hace: f, escribe: "", revisa: false })); const t = this.ahora(), en = this.#de(id);
         const r = f.salio ? { texto: f.salio, bien: !f.mal } : !this.puede().includes(f.usa) ? { texto: "Esa herramienta está apagada.", bien: false } : await this.manos.hacer(f, en, en.lineas.filter((x) => x.mio).pop()?.texto || "", (x) => this.#sitio(id, x)); if (!mio()) return;
         this.#cambiar(id, (p) => ({ ...p, pasos: [...p.pasos, { ...f, salio: r.texto, mal: !r.bien, a: t, tardo: this.ahora() - t }], falta: null })); this.emit("hizo", id, f, r.bien); this.#vivo(id, (v) => ({ ...v, piensa: "", paso: 0, hace: null }));

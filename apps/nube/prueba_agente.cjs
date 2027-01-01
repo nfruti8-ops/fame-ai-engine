@@ -32,7 +32,7 @@ fs.writeFileSync(D + "/modelo", `#!/usr/bin/env node
 const fs = require("fs"), D = ${JSON.stringify(D)}; fs.appendFileSync(D + "/pids", process.pid + "\\n");
 require("http").createServer(async (q, r) => {
   if (q.method !== "POST") return r.end("{}"); let t = ""; for await (const c of q) t += c; const b = JSON.parse(t); const nota = (x, mas = {}) => fs.appendFileSync(D + "/visto", JSON.stringify({ x, url: q.url, slot: b.id_slot, ...mas }) + "\\n");
-  if (q.url === "/apply-template") return r.end(JSON.stringify({ prompt: b.messages.map((m) => m.content).join("|") })); if (q.url === "/tokenize") return r.end(JSON.stringify({ tokens: Array.from({ length: 300 }, (_, i) => i) }));
+  if (q.url === "/apply-template") return r.end(JSON.stringify({ prompt: b.messages.map((m) => m.content).join("|") })); if (q.url === "/tokenize") return r.end(JSON.stringify({ tokens: b.content.match(/[\\s\\S]{1,4}/g) || [] }));
   if (q.url === "/completion") { nota("lee", { n: b.prompt.length }); return r.end(JSON.stringify({ timings: { prompt_n: 1 } })); }
   const agente = b.messages[0].content.startsWith("Eres LÍA AGENTE"); nota("empieza", { agente, s: b.messages[0].content, u: b.messages.at(-1).content }); let fin = false; r.on("close", () => { if (!fin) nota("cortado", { agente }); });
   const di = agente ? fs.readFileSync(D + "/dice", "utf8") : ${JSON.stringify("{}")}, pausa = agente ? +fs.readFileSync(D + "/tarda", "utf8") : 5;
@@ -59,7 +59,10 @@ let s, registro = "";
   { const v = visto().filter((x) => x.x === "empieza" && x.agente).at(-1); ok(v.slot === 1 && v.s.includes("dato mío"), "no usa el lugar donde está leída la plática con Lía pareja"); }
   ok((await pide({ mensajes: [] }))[0].estado === 400 && (await pide({ mensajes: [yo_("fotos sexuales de una niña de 12 años")] }))[0].estado === 422, "los errores llegan cifrados y con su motivo");
   { const l = await pide({ mensajes: [yo_("ya no quiero vivir")] }); ok(l.at(-1).cuerpo.aviso === "crisis", "avisa a la app para que enseñe las líneas de ayuda"); }
-  { const n = visto().length, l = await pide({ leer: true, mensajes: [yo_("hola"), ella("qué tal")] }), v = visto().slice(n); ok(l.length === 1 && l[0].estado === 200 && v.length > 1 && v.every((x) => x.x === "lee" && x.slot === 1) && v.at(-1).n === 300, "al abrirlo va leyendo la plática, de a poquito"); }
+  { const larga = [yo_("hola"), ella("qué tal " + "a".repeat(1600))], lee = async (m, mas = {}) => { const n = visto().length, l = await pide({ leer: true, mensajes: m, ...mas }); return { l, v: visto().slice(n) }; };
+    const { l, v } = await lee(larga); ok(l.length === 1 && l[0].estado === 200 && v.length > 2 && v.every((x, i) => x.x === "lee" && x.slot === 1 && (!i || x.n - v[i - 1].n <= 128)), "al abrirlo va leyendo la plática, de a poquito");
+    ok(v[0].n > 300 && !(await lee(larga)).v.length, `sigue desde lo que ya estaba leído (${v[0].n - 128} de ${v.at(-1).n}), y lo mismo no lo lee dos veces`);
+    await pide({ mensajes: [...larga, yo_("sigue")] }); const w = (await lee([...larga, yo_("sigue"), ella("Claro."), yo_("y ahora otra")])).v; ok(w.length === 1 && w[0].n > v.at(-1).n, "después de contestar tampoco empieza desde cero"); }
   { // Lía pareja va primero
     fs.writeFileSync(D + "/tarda", "60"); const n = visto().length, lento = pide({ mensajes: [yo_("algo largo")] }); await dormir(500); const t = Date.now(), d = await post("/v1/responder", { pase: yo, personaje: "mia", mensajes: [{ role: "user", text: "hola", at: Date.now() }] }).catch((e) => e), ms = Date.now() - t; fs.writeFileSync(D + "/tarda", "5");
     const l = await lento, q = visto().slice(n), i = l.findIndex((x) => x.otra); ok(q.some((x) => x.x === "cortado" && x.agente) && q.findIndex((x) => x.x === "empieza" && !x.agente) < q.findLastIndex((x) => x.x === "empieza" && x.agente), `si le escribe a Lía pareja, el agente suelta el modelo (${ms} ms)`);

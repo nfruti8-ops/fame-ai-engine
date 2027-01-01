@@ -11,21 +11,22 @@ const MANOS = [
   { id: "MEMORIA", titulo: "Memoria del trabajo", hace: "Guarda datos y decisiones, y busca en lo que ya platicaron", usa: ["recordar", "decidir", "buscar_memoria"] },
   { id: "ARCHIVOS", titulo: "Archivos", hace: "Lee y escribe solo en la carpeta ORIGEN de tus documentos", usa: ["archivos", "leer_archivo", "guardar_archivo", "agregar_archivo", "cambiar_archivo", "borrar_archivo"] },
   { id: "PROGRAMAS", titulo: "Probar programas", hace: "Corre JavaScript encerrado: sin internet, sin tus archivos y por pocos segundos", usa: ["correr_js"] },
+  { id: "OJOS", titulo: "Ver la pantalla o la cámara", hace: "Solo cuando hace falta, y tú escoges qué enseñarle. Es una imagen, no video, y no se guarda", usa: ["mirar"] },
 ];
 /** Letras que se le dan a leer de una vez: más llenan su atención y la hacen lenta. */
 const LEE = 1800, MUCHAS = 200, VAN = ["pendiente", "en curso", "hecha"], VACIAS = new Set("que del los las una uno por para con como cual sobre dijo dije fue".split(" "));
 const txt = (p, k) => (typeof p.con?.[k] === "string" ? p.con[k] : ""), mayus = (t) => t.replace(/^./u, (c) => c.toUpperCase()), sinPunto = (t) => t.trim().replace(/\.+$/, "");
-/** Borrar siempre se pregunta, sin importar qué más esté permitido. */
-const delicado = (p) => p.usa === "borrar_archivo" || (p.usa === "tarea_cambia" && txt(p, "estado") === "borrar");
+/** Borrar siempre se pregunta, sin importar qué más esté permitido. Ver también: quien escoge qué se enseña es la persona. */
+const delicado = (p) => p.usa === "borrar_archivo" || p.usa === "mirar" || (p.usa === "tarea_cambia" && txt(p, "estado") === "borrar");
 const ordenar = (l) => [...l].sort((a, b) => (b.va === "en curso") - (a.va === "en curso") || a.prioridad - b.prioridad || (a.para || Infinity) - (b.para || Infinity) || a.n - b.n);
 /** A veces envuelve el archivo en ``` como si fuera un mensaje. */
 const sinCerca = (t) => { const m = /^\s*```[\w-]*\n([\s\S]*?)\n?```\s*$/.exec(t); return m && !m[1].includes("```") ? m[1] : t.trimEnd(); };
 const no = (texto) => ({ texto, bien: false }), si = (texto, bien = true) => ({ texto, bien });
 
 /**
- * `libro()` da el cuaderno y `anotar(f)` lo cambia. `platicas()` da las guardadas. `recordar` y `avisar` dicen si se pudo. `correr(codigo)` devuelve lo que imprimió.
+ * `libro()` da el cuaderno y `anotar(f)` lo cambia. `platicas()` da las guardadas. `recordar` y `avisar` dicen si se pudo. `correr(codigo)` devuelve lo que imprimió. `ver(paso, plática)` manda la imagen que la persona escogió y dice qué se ve.
  */
-function crear({ archivos, red, libro, anotar, platicas, recordar, avisar, correr, ahora = Date.now }) {
+function crear({ archivos, red, libro, anotar, platicas, recordar, avisar, correr, ver, ahora = Date.now }) {
   const falta = (pr, p) => { const l = archivos.lista(pr).map((x) => x.nombre); return no(`No existe «${txt(p, "nombre")}». ` + (l.length ? `Hay: ${l.slice(0, 12).join(", ")}.` : "No hay archivos.")); };
   /** Un archivo largo se escribe en varios pasos: se le recuerda en qué palabra iba. */
   const sigue = (p, t) => (p.cortado ? ` Se cortó porque no cupo completo. Continúa con agregar_archivo justo después de: «${t.slice(-90).replace(/\n/g, " ").trim()}»` : "");
@@ -86,6 +87,7 @@ function crear({ archivos, red, libro, anotar, platicas, recordar, avisar, corre
       return si(l.map((f) => `[${sitio({ titulo: f.titulo.slice(0, 140), sitio: f.sitio, url: f.url })}] ${f.titulo.slice(0, 90)} (${f.sitio}${f.fecha ? ", " + f.fecha : ""})\n${f.texto.startsWith("Titular de noticia") ? "Solo es un titular." : f.texto.slice(0, 190)}`).join("\n") + "\n" + nota);
     },
     leer_pagina: leerPagina,
+    async mirar(p, en) { const r = await ver(p, en.id); return r.ve ? si(r.ve) : no(r.mal); },
     async cambio(p, en, pide, sitio) {
       const de = txt(p, "de").toUpperCase(), a = txt(p, "a").toUpperCase(); if (!/^[A-Z]{3}$/.test(de) || !/^[A-Z]{3}$/.test(a)) return no("Usa claves de tres letras, como USD y MXN.");
       const r = await red.cambio(de, a), n = sitio({ titulo: `Tipo de cambio ${de} a ${a}`, sitio: r.sitio, url: r.sitio === "frankfurter.dev" ? "https://frankfurter.dev" : "https://www.exchangerate-api.com" }); return si(`[${n}] 1 ${de} = ${String(+r.valor.toFixed(4))} ${a}, al ${r.fecha} (${r.sitio})`);

@@ -75,7 +75,7 @@ const apuntes = (l) => l.map((p, i) => (p.mal ? p : p.usa === "leer_archivo" ? {
 function turnos(m, pasos, chica, N = NIVELES.medio) {
   const [caben, quedan] = chica ? [N.caben[0] * 0.6, N.caben[1] * 0.56] : N.caben, l = [], corta = (t, n) => (t.length > n + 40 ? t.slice(0, n) + "… (recortado)" : t);
   const paso = (p) => { l.push({ role: "assistant", content: C.pinta(p), ...(p.cuerpo?.length > 300 ? { corto: C.pinta({ ...p, cuerpo: `(${p.cuerpo.length} letras)` }) } : {}) }, { role: "user", content: C.resultado(p), corto: C.resultado({ ...p, salio: corta(p.salio, 200) }) }); };
-  for (const x of m) if (x.role === "user") l.push({ role: "user", content: x.text + (x.voz ? " (voz)" : ""), pide: true }); else { x.pasos.forEach(paso); if (x.text) l.push({ role: "assistant", content: x.voz ? `CONTESTA:\n${x.text}` : `PIENSA${x.paso ? " " + x.paso : ""}: ${x.piensa || "Ya puedo contestar."}\nCONTESTA:\n${x.text}` }); }
+  for (const x of m) if (x.role === "user") l.push({ role: "user", content: x.text + (x.voz ? " (voz)" : ""), pide: true }); else { x.pasos.forEach(paso); if (x.text) l.push({ role: "assistant", content: x.voz ? `DI: ${x.text}` : `PIENSA${x.paso ? " " + x.paso : ""}: ${x.piensa || "Ya puedo contestar."}\nCONTESTA:\n${x.text}` }); }
   const ultima = l.findLastIndex((x) => x.pide); pasos.forEach(paso); let i = 0, n = 0; const v = l.map((x) => x.content);
   for (let j = 0; j < l.length; j++) {
     n += v[j].length; if (n <= caben) continue;
@@ -139,9 +139,9 @@ async function paso(pide, { llm, M, manda = () => {} }, corrige = null) {
   let dado = 0, dijo = false, uso = false, malo = false, gasto = 0;
   const t = await llm({ ...FIRME, messages: juntos(messages.map((m) => ({ role: m.role, text: m.content }))), grammar, max_tokens: pide.largo, temperature: pide.otra ? 0.6 : 0.3, seguido: true }, (x) => {
     const r = C.lee(x); if (r.piensa && !dijo && (r.usa || r.texto !== undefined || /\n/.test(x))) { dijo = true; manda({ piensa: r.piensa, ...(r.paso ? { paso: r.paso } : {}) }); }
-    if (r.con && !uso) { uso = true; manda({ usa: r.usa, con: r.con }); } const nuevo = r.texto ?? r.cuerpo; if (nuevo === undefined || (nuevo.length - dado < 24 && !/\n$/.test(nuevo))) return;
+    if (r.con && !uso) { uso = true; manda({ usa: r.usa, con: r.con }); } const nuevo = r.texto ?? r.cuerpo; if (nuevo === undefined || (nuevo.length - dado < 24 && !/\n$/.test(nuevo) && !(pide.hablado && /[.!?…]["»)]?\s/.test(nuevo.slice(dado))))) return; // al hablar, una frase terminada sale en el momento
     if (M.inspectInput(nuevo.slice(-600)).block) { malo = true; throw new Error("se salió del tema"); } if (r.texto !== undefined && !(pide.hablado && pide.fuentes)) manda({ trozo: nuevo.slice(dado) }); dado = nuevo.length; // lo que ya se oyó no se puede corregir: si trae datos de internet, primero se revisan
-  }, (h) => (gasto = h.predicted_n || 0)).catch((e) => { if (malo) throw new Mal(422, "La respuesta no se puede entregar."); throw e; });
+  }, (h) => { gasto = h.predicted_n || 0; pide.midio = `(leyó ${h.prompt_n} en ${((h.prompt_ms || 0) / 1000).toFixed(1)}, escribió ${gasto} en ${((h.predicted_ms || 0) / 1000).toFixed(1)})`; }).catch((e) => { if (malo) throw new Mal(422, "La respuesta no se puede entregar."); throw e; });
   const cortado = gasto >= pide.largo; let r; try { r = C.lee(t, true, cortado); if (!r.usa && !sinFormulas(entero(r.texto))) throw new Error("no contestó nada"); } catch (e) { if (pide.otra) throw e; console.log("agente: otra vez,", e.message, t.length, "letras"); manda({ otra: true }); return paso({ ...pide, otra: true }, { llm, M, manda }, corrige); } // a veces cierra antes de tiempo
   if (M.inspectInput([r.texto, r.cuerpo, ...Object.values(r.con || {})].flat().join("\n")).block) throw new Mal(422, "La respuesta no se puede entregar.");
   // «Calcular 1» no es una cuenta: quería contestar y escogió mal. Se le deja solo contestar.
