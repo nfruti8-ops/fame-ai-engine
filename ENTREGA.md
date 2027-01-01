@@ -15,9 +15,9 @@ El ZIP contiene el proyecto completo para revisión y despliegue. La app instala
 
 Modos, ánimo con causa, su gente, apodos que varían y frases exactas en audio. Cómo está hecho y qué le falta: [docs/LIA-2.0.md](docs/LIA-2.0.md).
 
-- **Modos.** Libre, normal, romántica, celosa, coqueta, traviesa, seria, enojada y dormilona. En su perfil → **Modo**, o escríbele «ponte coqueta» y «quita el modo».
+- **Modos.** Libre, normal, romántica, celosa, coqueta, traviesa, seria, enojada y dormilona. En **Ajustes → LÍA CORE → Modo**, o escríbele «ponte coqueta» y «quita el modo».
 - **«Di esto en audio: te amo, papi».** Dice esas palabras y nada más. También con tono: «repite en audio con voz coqueta: ven acá».
-- **Ánimo.** Le dura, baja poco a poco y se compone platicando. En su perfil → **Ánimo** ves cómo anda y por qué.
+- **Ánimo.** Le dura, baja poco a poco y se compone platicando. En **Ajustes → LÍA CORE → Ánimo** ves cómo anda y por qué.
 - **Su gente.** Sofi, Luna, Diego, Emiliano y Beto, cada uno con su historia. Son parte de su personaje: si preguntas si existen, te dice la verdad.
 - **Apodos.** Cambian solos. En **Cómo te trata** eliges de él, de ella, neutros o ninguno.
 - **Escribe como persona.** A veces se le va un acento, alarga una palabra o se ríe distinto, y casi nunca pone un emoji.
@@ -44,7 +44,7 @@ Modos, ánimo con causa, su gente, apodos que varían y frases exactas en audio.
 - En la llamada sus frases se parten menos: la misma respuesta sale en 8 partes en lugar de 12.
 - Su voz es la misma: solo se recortan silencios.
 
-**Más ella.** Dice lo que siente y por qué, tiene opinión propia, habla de cualquier tema sin sermones, suelta groserías de cariño y nota cuando andas distinto o dejaste algo a medias. Si algo te duele, ahí no hay groserías, celos ni coqueteo. Es celosa y se le nota desde que aparece alguien más, con drama y con gracia; no amenaza, no prohíbe, no reclama que tardes. De fábrica quedan en «Mucho» celos, coqueteo, romance y groserías, y «Atrevida» prendida: se cambia en el perfil de Lía → Cómo te trata. «Complaciente» ya no le apaga los celos.
+**Más ella.** Dice lo que siente y por qué, tiene opinión propia, habla de cualquier tema sin sermones, suelta groserías de cariño y nota cuando andas distinto o dejaste algo a medias. Si algo te duele, ahí no hay groserías, celos ni coqueteo. Es celosa y se le nota desde que aparece alguien más, con drama y con gracia; no amenaza, no prohíbe, no reclama que tardes. De fábrica quedan en «Mucho» celos, coqueteo, romance y groserías, y «Atrevida» prendida: se cambia en Ajustes → LÍA CORE → Cómo te trata. «Complaciente» ya no le apaga los celos.
 
 Comprobado con el modelo real en 36 pláticas, una vez cada una: celos, cariño, tristeza, audio, llamada, identidad, privacidad, emergencias y 7 formas distintas de decir que no. Lo de siempre no cambió: lo sexual se queda en insinuación, para en cuanto dices que no, y en una emergencia te pone la ayuda.
 

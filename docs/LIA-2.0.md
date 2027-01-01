@@ -35,11 +35,11 @@ En el teléfono: `lia/Modos.kt` (el modo que pides y su pantalla) y `lia/Animo.k
 
 ## Cómo se usa
 
-- **Modos.** En el perfil de Lía → **Modo**, o escríbele «ponte coqueta», «modo seria», «enójate». Se queda hasta que pidas otro o escribas «quita el modo». También funciona en la llamada.
+- **Modos.** En **Ajustes → LÍA CORE → Modo**, o escríbele «ponte coqueta», «modo seria», «enójate». Se queda hasta que pidas otro o escribas «quita el modo». También funciona en la llamada.
 - **Frase exacta.** «Di esto en audio: te amo, papi». No pasa por el modelo: sale igual, sin agregar ni quitar palabras. Con tono: «repite en audio con voz coqueta: ven acá». Si pides «un audio diciendo **que** me extrañas», ahí sí lo dice con sus palabras.
-- **Apodos.** Perfil → **Cómo te trata** → Apodos de cariño: de él, de ella, neutros o ninguno.
+- **Apodos.** **Ajustes → LÍA CORE → Cómo te trata** → Apodos de cariño: de él, de ella, neutros o ninguno.
 - **Su gente.** «¿Y Diego?», «cuéntame un chisme». Las historias avanzan un capítulo cada tres días y el mismo día siempre cuenta lo mismo.
-- **Ánimo.** Perfil → **Ánimo** dice cómo anda y por qué.
+- **Ánimo.** **Ajustes → LÍA CORE → Ánimo** dice cómo anda y por qué.
 
 ## Lo que no hace, a propósito
 
