@@ -122,13 +122,13 @@ fun Inicio() {
         Graffiti(Mezcla.cabecera(color), Modifier.fillMaxWidth().height(270.dp).graphicsLayer { translationY = if (lista.firstVisibleItemIndex == 0) -lista.firstVisibleItemScrollOffset * .55f else -size.height; val e = 1f + jala.value / size.height; scaleY = e; scaleX = e; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 0f) })
         LazyColumn(Modifier.fillMaxSize().graphicsLayer { translationY = jala.value }, lista, PaddingValues(bottom = AltoBarra + 24.dp)) {
             item("cabeza") {
-                Encabezado {
+                Row(Modifier.statusBarsPadding().padding(start = 20.dp, end = 14.dp, top = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    Marca(Modifier.weight(1f).semantics { heading() }, tam = Letra.titular.copy(fontSize = 36.sp, fontWeight = FontWeight(800)), animada = false)
                     val n = f.vida.avisos.count { !it.visto }
                     Box { BotonRedondo(Ico.CAMPANA, "Notificaciones", fondo = color.fondo.copy(alpha = .55f)) { nav.ir(Ruta.Avisos) }; Insignia(n, Modifier.align(Alignment.TopEnd).offset(3.dp, (-2).dp), Senal.rojo) }
                 }
             }
             item("historias") { FilaHistorias(Modifier.padding(top = 16.dp, bottom = 10.dp)) }
-            item("modo") { CualLia(Modifier.padding(16.dp, 8.dp)) }
             if (!f.soloLia) item("cual") { Segmentos(listOf(0 to "Tu círculo", 1 to "Red de IA"), nav.feed, Modifier.padding(16.dp, 6.dp)) { nav.feed = it } }
             if (nav.feed == 1) { feedDeRed(f, ahora, nav) { m -> s.launch { f.red.refrescar(m) } }; return@LazyColumn }
             f.generando?.let { g -> item("generando") { Escribiendose(g, Modifier.animateItem()) } }

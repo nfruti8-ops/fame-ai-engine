@@ -38,14 +38,6 @@ class RedTest {
         assertTrue(pedidas.all { it.second["nombre"] != null && it.second["pase"] == null }) // el pase lo pone Servidor, no la red
     }
 
-    /** La laptop se acepta con su código; el teléfono nunca ve la llave. Un servidor de antes contesta otra cosa y se dice. */
-    @Test fun conectarLaptop() = runBlocking {
-        val pedidas = mutableListOf<JsonObject>(); var dice = """{"nombre":"Laptop de casa"}"""; val x = Llaves({ pedidas += it; Motor.JSON.parseToJsonElement(dice).jsonObject }) { error("no hace falta") }
-        assertEquals("Laptop de casa", x.mirar("ABCD2345")); dice = """{"id":"a","nombre":"Laptop de casa"}"""; x.aceptar("ABCD2345")
-        assertEquals(listOf("""{"accion":"mirar","codigo":"ABCD2345"}""", """{"accion":"aceptar","codigo":"ABCD2345"}"""), pedidas.map { it.toString() })
-        dice = """{"llaves":[],"comandos":[]}"""; assertEquals(Llaves.SIN_LAPTOP, runCatching { x.mirar("ABCD2345") }.exceptionOrNull()?.message)
-    }
-
     /** El valor esperado lo hizo el cliente de las otras apps (apps/nube/cliente): los dos lados tienen que entenderse. */
     @Test fun codigoDeUnaLlave() = runBlocking {
         val pedidas = mutableListOf<JsonObject>(); val x = Llaves({ pedidas += it; Motor.JSON.parseToJsonElement("""{"llave":"fame_${"A".repeat(43)}","id":"a","nombre":"n","puede":["texto"],"tope":50}""").jsonObject }) { Conexion(2, "http://127.0.0.1:8085", "AAEC", "AwQF") }

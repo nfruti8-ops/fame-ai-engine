@@ -14,8 +14,8 @@ android {
         applicationId = "mx.fame.prueba" // el mismo de la APK anterior: se instala encima y conserva los chats
         minSdk = 28
         targetSdk = 36
-        versionCode = 26
-        versionName = "3.13"
+        versionCode = 27
+        versionName = "3.14"
         buildConfigField("String", "CONEXION", "\"https://raw.githubusercontent.com/nfruti8-ops/fame-ai-engine/conexion/conexion.json\"")
     }
     signingConfigs {

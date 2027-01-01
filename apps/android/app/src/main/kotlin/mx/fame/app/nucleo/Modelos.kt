@@ -181,15 +181,15 @@ data class Ajustes(
 @Serializable
 data class Conocido(val nombre: String, val usuario: String = "", val oficio: String = "", val ciudad: String = "", val bio: String = "", val edad: Int = 0, val tz: String = "UTC", val despierta: Int = 8, val duerme: Int = 23)
 
-/** Cómo quieres que te trate. 0 poco, 1 normal, 2 mucho. */
+/** Cómo quieres que te trate. 0 poco, 1 normal, 2 mucho. De fábrica es expresiva, abierta y celosa; lo que elijas aquí manda. */
 @Serializable
 data class Trato(
     /** 0 nada, 1 poquitos, 2 normales, 3 muchos. */
-    val celos: Int = 2,
-    val coqueteo: Int = 1, val romance: Int = 1,
+    val celos: Int = 3,
+    val coqueteo: Int = 2, val romance: Int = 2,
     /** 1 nada sugerente, 2 insinuaciones. Lo explícito es aparte y va con clave. */
-    val sensual: Int = 1,
-    val lenguaje: Int = 1,
+    val sensual: Int = 2,
+    val lenguaje: Int = 2,
     val evitar: List<String> = emptyList(),
     val animoActivo: Boolean = true,
     /** Hace lo que le pides sin negarse ni poner pretextos. */
@@ -203,9 +203,15 @@ data class Iniciativa(val desde: Int = 9, val hasta: Int = 23, val alDia: Int = 
 @Serializable
 data class AjustesDeVoz(val voz: String? = null, val velocidad: Float = 1f, val leerSolo: Boolean = false, /** Ya leyó que el teléfono puede mandar el audio a Google. */ val avisado: Boolean = false, val vozLia: Int = 1, val notas: Boolean = true, val ambiente: Boolean = true, val entrantes: Boolean = true, /** En la llamada suelta un «a ver…» mientras piensa. */ val reacciona: Boolean = true)
 
+/** Un servidor que diste de alta. La huella es la de sus llaves públicas: si un día no coincide, la app no le manda nada. */
+@Serializable
+data class OtroServidor(val url: String, val huella: String)
+
 /** Todo lo que no son conversaciones. */
 @Serializable
 data class Vida(
+    /** Otro servidor tuyo, en lugar del de fábrica. */
+    val servidor: OtroServidor? = null,
     val adulto: Boolean = false,
     val perfil: Perfil = Perfil(),
     val ajustes: Ajustes = Ajustes(),
@@ -253,15 +259,7 @@ data class Vida(
     val redVisto: Long = 0,
     /** Ya se guardó aparte lo de los demás personajes: aquí solo queda lo de Lía y lo tuyo. */
     val soloLia: Boolean = false,
-    /** LÍA PAREJA o LÍA AGENTE. */
-    val modo: Modo = Modo.PAREJA,
-    /** Otro servidor tuyo, en lugar del de fábrica. */
-    val servidor: OtroServidor? = null,
 )
-
-/** Un servidor que diste de alta. La huella es la de sus llaves públicas: si un día no coincide, la app no le manda nada. */
-@Serializable
-data class OtroServidor(val url: String, val huella: String)
 
 @Serializable
 data class Conexion(val v: Int, val url: String = "", val kem: String, val x: String)

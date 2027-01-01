@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,9 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -53,7 +49,7 @@ fun LlavesDeApi() {
         Texto("Crea una llave por cada app que quieras conectar. La otra app no ve tus chats, tus recuerdos ni tus fotos, y no puede abrir el modo íntimo. Si estás platicando o en una llamada, espera su turno.", Modifier.padding(horizontal = 6.dp), Letra.cuerpo, color.suave)
         val m = mias
         if (m == null) { if (fallo != null) Vacio(Ico.CANDADO, "No se pudo", fallo!!, boton = "Reintentar") { fallo = null; otra++ } else repeat(2) { Silueta(Modifier.fillMaxWidth().height(76.dp), RoundedCornerShape(Radio.grande)) }; return@Hoja }
-        val otras = m.llaves.filter { Llaves.LAPTOP !in it.puede }; if (otras.isNotEmpty()) Grupo("Tus llaves") { otras.forEach { k -> Renglon(k.nombre, nota = "${k.hoy} de ${k.tope} hoy · " + if (k.ultima > 0) hace(k.ultima, ahora).let { if (it.first().isDigit()) "último uso hace $it" else "último uso $it" } else "sin usar", icono = Ico.CANDADO, alTocar = { capas.verLlave(k) { s.launch { try { f.llaves.borrar(k.id); capas.avisar(Ico.PALOMA, "Llave borrada") } catch (e: Fallo) { capas.avisar(Ico.CERRAR, e.message ?: "No se pudo") }; otra++ } } }) } }
+        if (m.llaves.isNotEmpty()) Grupo("Tus llaves") { m.llaves.forEach { k -> Renglon(k.nombre, nota = "${k.hoy} de ${k.tope} hoy · " + if (k.ultima > 0) hace(k.ultima, ahora).let { if (it.first().isDigit()) "último uso hace $it" else "último uso $it" } else "sin usar", icono = Ico.CANDADO, alTocar = { capas.verLlave(k) { s.launch { try { f.llaves.borrar(k.id); capas.avisar(Ico.PALOMA, "Llave borrada") } catch (e: Fallo) { capas.avisar(Ico.CERRAR, e.message ?: "No se pudo") }; otra++ } } }) } }
         Boton("Crear una llave", Modifier.fillMaxWidth(), icono = Ico.MAS) { capas.hoja("Crear una llave", alta = true) { c -> CrearLlave(m, { n, p, t -> f.llaves.crear(n, p, t) }) { codigo -> c.cerrar(); otra++; capas.entregarLlave(codigo, ctx) } } }
         Grupo("Para conectarla") {
             Renglon("Compartir instrucciones", nota = "Dáselas a quien haga la otra app, o a un asistente. No llevan tu llave.", icono = Ico.COMPARTIR, alTocar = { compartir(ctx, Llaves.INSTRUCCIONES, "Instrucciones") })
@@ -62,47 +58,10 @@ fun LlavesDeApi() {
     }
 }
 
-private fun Capas.confirmarLaptop(nombre: String, si: () -> Unit) = dialogo("Conectar laptop") { c ->
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Texto("¿Conectar «$nombre»?", estilo = Letra.titulo)
-        Texto("Podrá usar el agente, la voz y la vista de fotos de tu servidor. No ve tus chats con Lía ni tus recuerdos. Acepta solo si tú pediste ese código en tu computadora.", color = color.suave)
-        Boton("Conectar", Modifier.fillMaxWidth()) { c.cerrar(); si() }
-        Boton("Cancelar", Modifier.fillMaxWidth(), Tono.SUAVE) { c.cerrar() }
-    }
-}
-
-/** Conectar la laptop: ella enseña un código y aquí se escribe. Así no hay que copiar ninguna llave. */
-@Composable
-fun MiLaptop() {
-    val f = LocalFame.current; val capas = LocalCapas.current; val ctx = LocalContext.current; val s = rememberCoroutineScope(); val ahora = ahoraVivo(); val codigo = rememberTextFieldState()
-    var mias by remember { mutableStateOf<List<LlaveApi>?>(null) }; var fallo by remember { mutableStateOf<String?>(null) }; var error by remember { mutableStateOf<String?>(null) }; var otra by remember { mutableIntStateOf(0) }; var ocupado by remember { mutableStateOf(false) }
-    LaunchedEffect(otra) { try { mias = f.llaves.ver().llaves.filter { Llaves.LAPTOP in it.puede }; fallo = null } catch (e: CancellationException) { throw e } catch (e: Exception) { fallo = (e as? Fallo)?.message ?: "No se pudo cargar." } }
-    fun conectar() {
-        val c = codigo.text.filter { it.isLetterOrDigit() }.toString().uppercase(); if (ocupado || c.length != Llaves.LARGO_LAPTOP) return; ocupado = true; error = null
-        s.launch {
-            try { val nombre = f.llaves.mirar(c); capas.confirmarLaptop(nombre) {
-                s.launch { try { f.llaves.aceptar(c); codigo.edit { replace(0, length, "") }; otra++; capas.avisar(Ico.PALOMA, "Listo, tu laptop ya puede entrar") } catch (e: Fallo) { error = e.message } }
-            } } catch (e: Fallo) { error = e.message } finally { ocupado = false }
-        }
-    }
-    Hoja("Mi laptop", "Usa el agente en tu computadora") {
-        Texto("Abre ORIGEN en tu laptop. Te va a enseñar un código de 8 letras y números: escríbelo aquí.", Modifier.padding(horizontal = 6.dp), Letra.cuerpo, color.suave)
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Campo(codigo, "Código de la laptop", icono = Ico.LAPTOP, maximo = 12, teclas = KeyboardOptions(KeyboardCapitalization.Characters, false, KeyboardType.Ascii, ImeAction.Done), alEnviar = { conectar() })
-            error?.let { Texto(it, Modifier.padding(horizontal = 6.dp), color = Senal.rojo) }
-            Boton("Conectar", Modifier.fillMaxWidth(), activo = codigo.text.count { it.isLetterOrDigit() } == Llaves.LARGO_LAPTOP, ocupado = ocupado) { conectar() }
-        }
-        val m = mias
-        Grupo { Renglon("Conectarla con un código largo", nota = "Si tu servidor no es el de fábrica o el código corto no sirve", icono = Ico.COPIAR, alTocar = { if (!ocupado) { ocupado = true; error = null; s.launch { try { capas.entregarLlave(f.llaves.crear("Mi laptop", listOf(Llaves.LAPTOP), 50), ctx); otra++ } catch (e: Fallo) { error = e.message } finally { ocupado = false } } } }) }
-        if (m == null) { if (fallo != null) Vacio(Ico.CANDADO, "No se pudo", fallo!!, boton = "Reintentar") { fallo = null; otra++ } }
-        else if (m.isNotEmpty()) Grupo("Computadoras conectadas") { m.forEach { k -> Renglon(k.nombre, nota = "Conectada " + hace(k.creada, ahora).let { if (it.first().isDigit()) "hace $it" else it }, icono = Ico.LAPTOP, alTocar = { capas.verLlave(k) { s.launch { try { f.llaves.borrar(k.id); otra++; capas.avisar(Ico.BASURA, "Esa computadora ya no entra") } catch (e: Fallo) { capas.avisar(Ico.AYUDA, e.message ?: "No se pudo") } } } }) } }
-    }
-}
-
 private fun Capas.verLlave(k: LlaveApi, alBorrar: () -> Unit) = hoja(k.nombre) { c ->
     CuerpoHoja(k.nombre, "${k.usos} usos en total, hasta ${k.tope} al día") { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Texto("Puede: " + k.puede.joinToString(", ") { titulo(it).lowercase() } + ".", color = color.suave)
-        Texto(if (Llaves.LAPTOP in k.puede) "Si la borras, esa computadora deja de entrar al momento. Lo que tenga guardado se queda en ella." else "Si la borras, la app que la usa deja de funcionar al momento.", estilo = Letra.menor, color = color.suave)
+        Texto("Si la borras, la app que la usa deja de funcionar al momento.", estilo = Letra.menor, color = color.suave)
         BotonSostener("Sostén para borrar", Modifier.fillMaxWidth()) { c.cerrar(); alBorrar() }
     } }
 }

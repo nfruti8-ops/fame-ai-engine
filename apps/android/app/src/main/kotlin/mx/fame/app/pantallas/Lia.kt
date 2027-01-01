@@ -77,7 +77,7 @@ private fun PantallaTrato() {
     val tres = listOf(0 to "Poco", 1 to "Normal", 2 to "Mucho")
     Hoja("Cómo te trata", "Se nota desde el siguiente mensaje") {
         Grupo { RenglonInterruptor("Complaciente", k.complaciente, "Hace lo que le pides, sin decirte que no ni poner pretextos", Ico.CORAZON) { v -> pon { it.copy(complaciente = v) } } }
-        Nota("También deja de lado los celos y los reclamos. No cambia los límites de FAME, y si algo no se puede hacer por aquí te lo dice en vez de fingir.")
+        Nota("Sigue siendo celosa si así la tienes, pero no te pone peros. No cambia los límites de FAME, y si algo no se puede hacer por aquí te lo dice en vez de fingir.")
         Grupo("Su forma de ser") {
             Nivel("Celos", k.celos, listOf(0 to "Nada", 1 to "Poquitos", 2 to "Normal", 3 to "Muchos")) { v -> pon { it.copy(celos = v) } }
             Nivel("Coqueteo", k.coqueteo, tres) { v -> pon { it.copy(coqueteo = v) } }

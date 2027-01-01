@@ -11,16 +11,41 @@ El ZIP contiene el proyecto completo para revisión y despliegue. La app instala
 - En **Voz** elige **Lia voz 1** o **Lia voz 2**. La elección se aplica a los chats individuales. También puedes apagar el ambiente, las notas espontáneas o las llamadas por iniciativa del personaje.
 - En una nota de voz, toca **Reproducir** o **Ver texto**. El audio se prepara en cuanto llega el mensaje. Se conservan hasta 24 tomas en memoria temporal. Si una toma ya salió de la memoria, se genera otra vez al tocarla. Si la síntesis falla, se vuelve a grabar con su misma voz (hasta la 3.8 se leía con la del teléfono).
 
+## 3.12.0 y app 3.14: otra vez solo Lía, sin «1, 2, 3», sin audios trabados y más ella
+
+**Se quitó lo nuevo.** LÍA AGENTE, sus niveles y la conexión con la laptop ya no están ni en la app ni en el servidor. El código quedó guardado en la rama `respaldo/agente-y-laptop`. Tus chats con Lía, su memoria y sus voces no se tocaron. Se queda **Ajustes → Servidor**, que sirve para mudarse a otro servidor.
+
+**«un poquito 1. pero no te pases 2. ni me hagas drama 3».** Lía solo podía mandar cuatro mensajes. Si quería mandar otro, metía varios en el último y los numeraba. Y como luego lo veía en la plática, lo repetía.
+
+- El tope quedó holgado, hasta siete, y cada respuesta lleva un número distinto de mensajes: de tres a seis, o siete si está contando algo.
+- Si aun así se le escapa un número, el servidor separa los mensajes y lo quita. Los números que sí son un dato («a las 3», «faltan 2») se quedan.
+- Los que ya están en tu plática no se borran, pero ella ya no los ve.
+- Era el mismo defecto detrás de otras rarezas al final de una respuesta («100% normal 100%…», «error de dedo»). Con el modelo real, en 23 pláticas salió 4 veces antes del arreglo; al repetir esas 4 y otras 5, ninguna.
+
+**Audios trabados.** El audio leía esos números en voz alta, con una pausa en cada uno. Con el texto de la captura: antes 6.6 segundos con tres silencios de medio segundo; sin los números, 3.3 segundos y ninguno. Además:
+
+- Un silencio a media frase dura 0.34 segundos cuando mucho; llegaba a 0.6. Si la frase no lleva comas ni puntos, 0.16.
+- Entre frases de un audio largo hay 0.17 segundos menos.
+- En la llamada sus frases se parten menos: la misma respuesta sale en 8 partes en lugar de 12.
+- Su voz es la misma: solo se recortan silencios.
+
+**Más ella.** Dice lo que siente y por qué, tiene opinión propia, habla de cualquier tema sin sermones, suelta groserías de cariño y nota cuando andas distinto o dejaste algo a medias. Si algo te duele, ahí no hay groserías, celos ni coqueteo. Es celosa y se le nota desde que aparece alguien más, con drama y con gracia; no amenaza, no prohíbe, no reclama que tardes. De fábrica quedan en «Mucho» celos, coqueteo, romance y groserías, y «Atrevida» prendida: se cambia en el perfil de Lía → Cómo te trata. «Complaciente» ya no le apaga los celos.
+
+Comprobado con el modelo real en 36 pláticas, una vez cada una: celos, cariño, tristeza, audio, llamada, identidad, privacidad, emergencias y 7 formas distintas de decir que no. Lo de siempre no cambió: lo sexual se queda en insinuación, para en cuanto dices que no, y en una emergencia te pone la ayuda.
+
+- La app 3.11 y las de después funcionan con este servidor. En la 3.12 y la 3.13, LÍA AGENTE deja de contestar.
+- Volver atrás: servidor `respaldo/servidor-3.10.0`; app `respaldo/app-3.13`, publicada con un número de versión más alto. No hay que desinstalar.
+
 ## 3.10.0 y app 3.13: LÍA AGENTE ya hace cosas
 
-Antes solo contestaba. Ahora trabaja por pasos: busca en internet, abre páginas, hace cuentas, lleva tus tareas y recordatorios, guarda archivos, prueba programas y recuerda lo que decidieron. Todo está en [docs/AGENTE.md](docs/AGENTE.md).
+Antes solo contestaba. Ahora trabaja por pasos: busca en internet, abre páginas, hace cuentas, lleva tus tareas y recordatorios, guarda archivos, prueba programas y recuerda lo que decidieron. Todo está en la guía del agente (rama `respaldo/agente-y-laptop`).
 
 - **Ves lo que hace.** Mientras trabaja sale qué está pensando y qué usa; al terminar, los pasos, cuánto tardó, de qué páginas salió y los archivos que dejó.
 - **Tú mandas.** Para borrar algo te pregunta. No manda mensajes ni correos, no compra ni entra a cuentas. En **+ → Qué puede usar** apagas lo que no quieras. Con **detener** se para al momento.
 - **Proyectos.** Cada uno con sus pláticas, archivos, tareas y memoria. Botón **+ → Proyecto**.
 - **Si cierras la app, sigue donde iba,** desde el paso en que se quedó.
 - **Tres niveles,** debajo del selector de modo: instantáneo, medio y alto. Es el mismo modelo; cambia cuánto trabaja y cuánto escribe.
-- **Tu laptop.** En **Ajustes → Mi laptop** se acepta la app de escritorio con un código corto. Guía: [docs/LAPTOP.md](docs/LAPTOP.md).
+- **Tu laptop.** En **Ajustes → Mi laptop** se acepta la app de escritorio con un código corto. Guía: rama `respaldo/agente-y-laptop`.
 - **No inventa cifras.** Si da un número que no salió en lo que leyó, se le regresa una vez; si insiste, te avisa.
 
 Medido con el modelo grande en una copia de 4 hilos, sin tarjeta de video, una vez cada cosa:
@@ -47,7 +72,7 @@ Lía pareja no cambió: en 39 peticiones distintas, lo que el servidor le manda 
 
 Lía pareja no cambió: en 39 peticiones distintas (chat, audios, llamadas, crisis, clave) lo que el servidor le manda al modelo es idéntico, letra por letra, al de la 3.8.5.
 
-Medido con el modelo real, en 4 hilos de un Xeon: 15 de 15 trabajos bien, empieza a contestar en 1 a 2.5 segundos y termina en 3 a 22; un texto de 270 palabras, 48. Más en [docs/AGENTE.md](docs/AGENTE.md).
+Medido con el modelo real, en 4 hilos de un Xeon: 15 de 15 trabajos bien, empieza a contestar en 1 a 2.5 segundos y termina en 3 a 22; un texto de 270 palabras, 48. Más en la guía del agente (rama `respaldo/agente-y-laptop`).
 
 **Copia completa.** La carpeta `FAME-respaldo` trae el proyecto, el instalador, la app, la voz de Lía y el buscador de recuerdos. En otro servidor se instala con un renglón y la app se cambia en Ajustes → Servidor → **Cambiar de servidor**. El modelo (11.7 GB) no cabe en un mensaje: el instalador lo baja y comprueba que sea idéntico, y `bash instalar.sh guardar` hace la copia con todo adentro en un disco tuyo. Guía: [docs/RESPALDO.md](docs/RESPALDO.md).
 

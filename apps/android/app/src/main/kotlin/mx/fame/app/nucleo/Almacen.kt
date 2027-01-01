@@ -53,16 +53,6 @@ class Almacen(private val dir: File, private val alcance: CoroutineScope) {
     fun guardar(c: Chat) = luego(File(chats, c.id + ".json")) { Motor.JSON.encodeToString(Chat.serializer(), c) }
     fun borrarChat(id: String) { val f = File(chats, "$id.json"); ultimos.remove(f.path); synchronized(this) { f.delete() } }
 
-    // LÍA AGENTE tiene su propia carpeta: lo suyo no se mezcla con los chats.
-    private val agente get() = File(dir, "agente").apply { mkdirs() }
-    val delAgente = File(dir, "agente")
-    private val platicas get() = File(agente, "platicas").apply { mkdirs() }
-    fun cuaderno() = leer(File(agente, "agente.json"), Cuaderno.serializer())
-    fun platica(id: String) = File(platicas, "$id.json").let { f -> ultimos[f.path]?.let { volcar(f.path) }; leer(f, Platica.serializer()) }
-    fun guardar(c: Cuaderno) = luego(File(agente, "agente.json")) { Motor.JSON.encodeToString(Cuaderno.serializer(), c) }
-    fun guardar(p: Platica) = luego(File(platicas, p.id + ".json")) { Motor.JSON.encodeToString(Platica.serializer(), p) }
-    fun borrarPlatica(id: String) { val f = File(platicas, "$id.json"); ultimos.remove(f.path); synchronized(this) { f.delete() } }
-
     /** Al salir de la app, asegura los cambios pendientes. */
     @Synchronized fun yaMismo() = ultimos.keys.toList().forEach(::volcar)
     fun ocupado() = dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
